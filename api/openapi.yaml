@@ -1,0 +1,402 @@
+openapi: 3.0.3
+info:
+  title: Offline Quiz Platform API
+  version: 0.1.0
+  description: |
+    Contract between the frontend and the Spring Boot server.
+    Phones send answers and receive ranks. Scoring and ranking happen on the server only.
+    Correct answers are never sent to phones.
+servers:
+  - url: http://localhost:8080/api
+tags:
+  - name: Lecturer
+  - name: Student
+
+components:
+  securitySchemes:
+    lecturerAuth:
+      type: http
+      scheme: bearer
+      description: JWT from POST /auth/login
+    studentToken:
+      type: http
+      scheme: bearer
+      description: Token returned by POST /sessions/{pin}/join
+
+  parameters:
+    Pin:
+      name: pin
+      in: path
+      required: true
+      schema: { type: string, example: "123456" }
+    LapNumber:
+      name: n
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1, example: 1 }
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string, example: session_not_open }
+        message: { type: string }
+
+    QuestionInput:
+      type: object
+      required: [lap, position, text, options, correctOption, seconds]
+      properties:
+        lap: { type: integer, example: 1 }
+        position: { type: integer, example: 1 }
+        topic: { type: string, example: Permissions }
+        text: { type: string }
+        options:
+          type: object
+          description: Option ids A to D mapped to text
+          example: { A: "ls", B: "cd", C: "rm", D: "pwd" }
+        correctOption: { type: string, enum: [A, B, C, D] }
+        seconds: { type: integer, example: 20 }
+
+    QuizInput:
+      type: object
+      required: [title, questions]
+      properties:
+        title: { type: string }
+        questions:
+          type: array
+          items: { $ref: "#/components/schemas/QuestionInput" }
+
+    Quiz:
+      type: object
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        questionCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+
+    SessionCreated:
+      type: object
+      properties:
+        pin: { type: string, example: "123456" }
+        unlockCode: { type: string, example: OPEN42 }
+        fallbackCode: { type: string }
+        laps: { type: integer }
+        status: { type: string, enum: [created, open, running, ended] }
+
+    JoinRequest:
+      type: object
+      required: [indexNumber, name, deviceId]
+      properties:
+        indexNumber: { type: string, example: "20481234" }
+        name: { type: string }
+        deviceId: { type: string }
+
+    JoinResponse:
+      type: object
+      properties:
+        token: { type: string }
+        quizTitle: { type: string }
+        laps:
+          type: array
+          items:
+            type: object
+            properties:
+              lap: { type: integer }
+              url: { type: string, example: /api/sessions/123456/laps/1 }
+              questionCount: { type: integer }
+
+    LapFile:
+      type: object
+      description: |
+        Served encrypted in production. In prototype mode the server may return it
+        as plain JSON (no correctOption either way). Options are already shuffled per student.
+      properties:
+        lap: { type: integer }
+        questions:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              position: { type: integer }
+              topic: { type: string }
+              text: { type: string }
+              options:
+                type: object
+                additionalProperties: { type: string }
+              seconds: { type: integer }
+
+    UnlockRequest:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, example: OPEN42 }
+
+    KeyResponse:
+      type: object
+      properties:
+        lap: { type: integer }
+        key: { type: string, description: Base64 AES key for that lap file }
+
+    AnswerItem:
+      type: object
+      required: [questionId, timeMs]
+      properties:
+        questionId: { type: integer }
+        option:
+          type: string
+          nullable: true
+          enum: [A, B, C, D]
+          description: Original option id. Null means timed out.
+        timeMs: { type: integer, example: 8200 }
+
+    AnswerBatch:
+      type: object
+      required: [answers]
+      properties:
+        answers:
+          type: array
+          description: Every answer not yet acknowledged
+          items: { $ref: "#/components/schemas/AnswerItem" }
+
+    RankRow:
+      type: object
+      properties:
+        rank: { type: integer }
+        name: { type: string }
+        correct: { type: integer }
+        totalTimeMs: { type: integer }
+
+    AnswerReply:
+      type: object
+      properties:
+        acknowledged:
+          type: array
+          items: { type: integer }
+          description: Question ids the server has stored
+        rank: { type: integer }
+        participants: { type: integer }
+        correct: { type: integer }
+        top10:
+          type: array
+          items: { $ref: "#/components/schemas/RankRow" }
+        nextLapKey: { $ref: "#/components/schemas/KeyResponse" }
+        final: { type: boolean, description: False while the ranking is provisional }
+
+    LiveSnapshot:
+      type: object
+      description: Sent over server-sent events every 2 to 3 seconds
+      properties:
+        status: { type: string }
+        reported: { type: integer }
+        participants: { type: integer }
+        ranking:
+          type: array
+          items: { $ref: "#/components/schemas/RankRow" }
+        questions:
+          type: array
+          items:
+            type: object
+            properties:
+              questionId: { type: integer }
+              percentCorrect: { type: number }
+              optionCounts:
+                type: object
+                example: { A: 120, B: 30, C: 5, D: 10 }
+              avgTimeMs: { type: integer }
+              timedOut: { type: integer }
+              flag: { type: string, enum: [none, needs_reteaching, strong] }
+
+paths:
+  /auth/login:
+    post:
+      tags: [Lecturer]
+      summary: Lecturer login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username: { type: string }
+                password: { type: string }
+      responses:
+        "200":
+          description: JWT
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  displayName: { type: string }
+        "401": { description: Bad credentials }
+
+  /quizzes:
+    get:
+      tags: [Lecturer]
+      summary: List the lecturer's quizzes
+      security: [{ lecturerAuth: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Quiz" }
+    post:
+      tags: [Lecturer]
+      summary: Create a quiz with its questions
+      security: [{ lecturerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QuizInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Quiz" }
+
+  /sessions:
+    post:
+      tags: [Lecturer]
+      summary: Create a session from a quiz. Returns PIN and unlock code.
+      security: [{ lecturerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quizId, laps]
+              properties:
+                quizId: { type: integer }
+                laps: { type: integer, example: 4 }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionCreated" }
+
+  /sessions/{pin}/start:
+    post:
+      tags: [Lecturer]
+      summary: Open the unlock window (students can now enter the code)
+      security: [{ lecturerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/Pin" }]
+      responses:
+        "200": { description: Session status is now running }
+
+  /sessions/{pin}/end:
+    post:
+      tags: [Lecturer]
+      summary: Close the session
+      security: [{ lecturerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/Pin" }]
+      responses:
+        "200": { description: Session ended }
+
+  /sessions/{pin}/live:
+    get:
+      tags: [Lecturer]
+      summary: Live stream of ranking, question stats and progress (server-sent events)
+      security: [{ lecturerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/Pin" }]
+      responses:
+        "200":
+          description: text/event-stream. Each event is a LiveSnapshot JSON.
+          content:
+            text/event-stream:
+              schema: { $ref: "#/components/schemas/LiveSnapshot" }
+
+  /sessions/{pin}/report:
+    get:
+      tags: [Lecturer]
+      summary: Summary as JSON, or Excel with ?format=xlsx
+      security: [{ lecturerAuth: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/Pin" }
+        - name: format
+          in: query
+          schema: { type: string, enum: [json, xlsx], default: json }
+      responses:
+        "200": { description: Report }
+
+  /sessions/{pin}/join:
+    post:
+      tags: [Student]
+      summary: Join with index number and name. Returns a token and the lap list.
+      parameters: [{ $ref: "#/components/parameters/Pin" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JoinRequest" }
+      responses:
+        "200":
+          description: Joined
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JoinResponse" }
+        "404": { description: Unknown PIN }
+        "409": { description: Session already ended }
+
+  /sessions/{pin}/laps/{n}:
+    get:
+      tags: [Student]
+      summary: Lap file (cacheable, no correct answers)
+      security: [{ studentToken: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/Pin" }
+        - { $ref: "#/components/parameters/LapNumber" }
+      responses:
+        "200":
+          description: Lap file
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LapFile" }
+
+  /sessions/{pin}/unlock:
+    post:
+      tags: [Student]
+      summary: Enter the unlock code. Returns the lap 1 key.
+      security: [{ studentToken: [] }]
+      parameters: [{ $ref: "#/components/parameters/Pin" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UnlockRequest" }
+      responses:
+        "200":
+          description: Lap 1 key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/KeyResponse" }
+        "403": { description: Wrong code or session not started }
+
+  /sessions/{pin}/answers:
+    post:
+      tags: [Student]
+      summary: Send a batch of unacknowledged answers. Safe to retry.
+      security: [{ studentToken: [] }]
+      parameters: [{ $ref: "#/components/parameters/Pin" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AnswerBatch" }
+      responses:
+        "200":
+          description: Acknowledged ids, latest rank, top 10 and the next lap key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnswerReply" }
+        "401": { description: Bad token }
+        "422": { description: Impossible time or outside the session window }
