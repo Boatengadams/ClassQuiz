@@ -1,164 +1,22 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Card, Icon, ProgressBar, StatCard } from "./components/Foundation";
-import type { LecturerQuiz } from "./data/lecturerMockData";
+import type { Quiz, Session, SessionReport, SessionState } from "./api/types";
+import { createSession, endSession, getSessionState, removeParticipant, unlockLap } from "./api/sessions";
+import { getLiveResults, getSessionReport } from "./api/results";
 
-type SessionView = "list" | "setup" | "live";
-type LiveState = "waiting" | "running" | "ended";
-
-const recentSessions = [
-  { id: "s1", title: "Cell Biology · Group A", quiz: "Cell Biology Challenge", date: "Today, 09:00", participants: 487, status: "Complete" },
-  { id: "s2", title: "Genetics revision", quiz: "Genetics Review", date: "Yesterday, 14:30", participants: 362, status: "Complete" },
-  { id: "s3", title: "Lab safety induction", quiz: "Laboratory Safety", date: "May 18, 11:00", participants: 198, status: "Complete" },
-];
-
-function SessionQrCode({ pin }: { pin: string }) {
-  const size = 21;
-  const digits = pin.padEnd(6, "0").split("").map(Number);
-  function inFinder(x: number, y: number, originX: number, originY: number) {
-    const localX = x - originX;
-    const localY = y - originY;
-    if (localX < 0 || localX > 6 || localY < 0 || localY > 6) return false;
-    return localX === 0 || localX === 6 || localY === 0 || localY === 6 || (localX >= 2 && localX <= 4 && localY >= 2 && localY <= 4);
-  }
-  const cells = Array.from({ length: size * size }, (_, index) => {
-    const x = index % size;
-    const y = Math.floor(index / size);
-    const finder = inFinder(x, y, 0, 0) || inFinder(x, y, 14, 0) || inFinder(x, y, 0, 14);
-    const reserved = (x < 8 && y < 8) || (x > 12 && y < 8) || (x < 8 && y > 12);
-    const data = !reserved && ((x * 3 + y * 5 + digits[(x + y) % digits.length]) % 4 < 2);
-    return finder || data ? { x, y } : null;
-  }).filter(Boolean) as { x: number; y: number }[];
-  return (
-    <svg className="session-qr-code" viewBox="0 0 21 21" role="img" aria-label={`QR code preview for session PIN ${pin}`} shapeRendering="crispEdges">
-      {cells.map((cell) => <rect key={`${cell.x}-${cell.y}`} x={cell.x} y={cell.y} width="1" height="1" fill="currentColor" />)}
-    </svg>
-  );
+type SessionView="list"|"setup"|"live";
+function SessionQrCode({pin}:{pin:string}){const size=21;const digits=pin.padEnd(6,"0").split("").map(Number);function finder(x:number,y:number,a:number,b:number){const px=x-a,py=y-b;return px>=0&&px<=6&&py>=0&&py<=6&&(px===0||px===6||py===0||py===6||(px>=2&&px<=4&&py>=2&&py<=4));}const cells=Array.from({length:size*size},(_,i)=>{const x=i%size,y=Math.floor(i/size),f=finder(x,y,0,0)||finder(x,y,14,0)||finder(x,y,0,14),r=(x<8&&y<8)||(x>12&&y<8)||(x<8&&y>12);return f||(!r&&((x*3+y*5+digits[(x+y)%digits.length])%4<2))?{x,y}:null;}).filter(Boolean) as {x:number;y:number}[];return <svg className="session-qr-code" viewBox="0 0 21 21" role="img" aria-label={`QR code preview for session PIN ${pin}`} shapeRendering="crispEdges">{cells.map(c=><rect key={`${c.x}-${c.y}`} x={c.x} y={c.y} width="1" height="1" fill="currentColor"/>)}</svg>;}
+export function SessionsScreen({quizzes}:{quizzes:Quiz[]}){const [view,setView]=useState<SessionView>("list");const [quizId,setQuizId]=useState(quizzes.find(q=>q.status==="Ready")?.id||"");const [title,setTitle]=useState("");const [session,setSession]=useState<Session|null>(null);const [state,setState]=useState<SessionState|null>(null);const [report,setReport]=useState<SessionReport|null>(null);const [participants,setParticipants]=useState<{id:string;name:string}[]>([]);const [error,setError]=useState("");const [busy,setBusy]=useState(false);const [copied,setCopied]=useState(false);const quiz=quizzes.find(q=>q.id===quizId);
+ useEffect(()=>{if(!session)return;let alive=true;const refresh=async()=>{try{const s=await getSessionState(session.pin);if(alive){setState(s);if(s.status==="live")void getLiveResults(session.pin,"creator").then(result=>{if(alive)setParticipants(result.participants||[]);}).catch(()=>{});if(s.status==="ended")void getSessionReport(session.pin).then(setReport).catch(()=>{});}}catch(e){if(alive)setError(e instanceof Error?e.message:"Could not refresh session.");}};void refresh();const timer=window.setInterval(()=>void refresh(),4000);return()=>{alive=false;window.clearInterval(timer);};},[session?.pin]);
+ async function create(){if(!quiz)return;setBusy(true);setError("");try{const created=await createSession({quizId:quiz.id,title:title.trim()});setSession(created);setState({status:created.status,unlocked:created.status==="live",currentLap:1});setView("live");}catch(e){setError(e instanceof Error?e.message:"Could not create session.");}finally{setBusy(false);}}
+ async function copy(){if(session){await navigator.clipboard?.writeText(session.pin);setCopied(true);window.setTimeout(()=>setCopied(false),1600);}}
+ async function begin(){if(!session)return;setBusy(true);try{const next=await unlockLap(session.pin,{lap:1});setState(next);}catch(e){setError(e instanceof Error?e.message:"Could not start quiz.");}finally{setBusy(false);}}
+ if(view==="setup")return <div className="session-setup-screen"><header className="lecturer-page-heading"><div><span className="screen-kicker">Session setup</span><h1>Start a live session</h1><p>Choose a ready quiz and prepare the room.</p></div><Button variant="ghost" onClick={()=>setView("list")}>Cancel</Button></header><Card className="session-setup-card"><label><span>Session name</span><input value={title} onChange={e=>setTitle(e.currentTarget.value)}/></label><label><span>Quiz</span><select value={quizId} onChange={e=>setQuizId(e.currentTarget.value)}>{quizzes.filter(q=>q.status==="Ready").map(q=><option value={q.id} key={q.id}>{q.title} · {q.status}</option>)}</select></label>{quiz&&<div className="selected-quiz-summary"><Icon name="quiz"/><span><strong>{quiz.title}</strong><small>{quiz.questions.length} questions · {quiz.laps} laps · {quiz.defaultSeconds}s default</small></span></div>}{error&&<p role="alert">{error}</p>}<Button disabled={!quizId||!title.trim()||busy} onClick={()=>void create()}>{busy?"Creating":"Create session"}</Button></Card></div>;
+ if(view==="live"&&session)return <div className="live-control-screen"><header className="lecturer-page-heading"><div><span className="screen-kicker">Live control</span><h1>{title}</h1><p>{session.title}</p></div><span className={`live-state-pill is-${state?.status||"waiting"}`}><span/>{state?.status||"Waiting room"}</span></header><div className="live-hero-grid"><Card className="session-access-card"><div className="session-pin-card"><span>Student join code</span><strong>{session.pin}</strong><button onClick={()=>void copy()}><Icon name={copied?"check":"quiz"} size={18}/>{copied?"Copied":"Copy code"}</button></div><div className="session-qr-wrap"><SessionQrCode pin={session.pin}/><span>Scan to join</span></div></Card><StatCard label="Students connected" value={participants.length?String(participants.length):"—"} detail="Live session"/><StatCard label="Current lap" value={`${state?.currentLap||1} / ${session.laps}`} detail={state?.unlocked?"In progress":"Not started"}/></div><Card className="live-control-card"><div><span className="live-control-icon"><Icon name="quiz"/></span><span><strong>{state?.status==="live"?`Lap ${state.currentLap} is running`:state?.status==="ended"?"Session complete":"Waiting for students"}</strong><small>{state?.status==="ended"?"The final report is now available.":"Students remain on the Get ready screen until you start."}</small></span></div>{error&&<p role="alert">{error}</p>}<div className="live-control-actions">{state?.status==="waiting"&&<Button disabled={busy} onClick={()=>void begin()}>Start quiz</Button>}{state?.status==="live"&&<><Button disabled={busy} onClick={()=>{void unlockLap(session.pin,{lap:state.currentLap+1}).then(setState).catch(e=>setError(String(e)));}}>Unlock next lap</Button><Button variant="destructive" disabled={busy} onClick={()=>{setBusy(true);void endSession(session.pin).then(setState).catch(e=>setError(e instanceof Error?e.message:"Could not end session.")).finally(()=>setBusy(false));}}>End session</Button></>}</div>{participants.length>0&&<section className="insight-list"><h2>Participants</h2>{participants.map(player=><div key={player.id}><span><strong>{player.name}</strong></span><Button variant="destructive" onClick={()=>{void removeParticipant(session.pin,player.id).then(()=>setParticipants(list=>list.filter(p=>p.id!==player.id))).catch(e=>setError(e instanceof Error?e.message:"Could not remove participant."));}}>Remove</Button></div>)}</section>}{state?.status==="ended"&&<Button onClick={()=>setView("list")}>Return to sessions</Button>}{report&&<p>{report.aggregate.participants} students · {report.aggregate.averageAccuracy}% average accuracy</p>}</Card></div>;
+ return <div className="sessions-screen"><header className="lecturer-page-heading"><div><span className="screen-kicker">Classroom delivery</span><h1>Sessions</h1><p>Create a room, share its PIN and control when the quiz begins.</p></div><Button onClick={()=>setView("setup")}>New session</Button></header><div className="session-overview-grid"><StatCard label="Sessions this month" value="—" detail="Session report data"/><StatCard label="Students reached" value="—" detail="Across sessions"/><StatCard label="Average completion" value="—" detail="Completed sessions"/></div><section className="recent-sessions"><div className="section-title-row"><h2>Recent sessions</h2><span>Last 30 days</span></div><div className="library-state"><span><Icon name="inbox"/></span><h2>Session history is not available yet</h2><p>Session history will appear when the API returns it.</p></div></section></div>;
 }
-
-export function SessionsScreen({ quizzes }: { quizzes: LecturerQuiz[] }) {
-  const readyQuizzes = quizzes.filter((quiz) => quiz.status === "Ready");
-  const [view, setView] = useState<SessionView>("list");
-  const [selectedQuizId, setSelectedQuizId] = useState(readyQuizzes[0]?.id ?? quizzes[0]?.id ?? "");
-  const [sessionName, setSessionName] = useState("Morning class");
-  const [liveState, setLiveState] = useState<LiveState>("waiting");
-  const [lap, setLap] = useState(1);
-  const [lapSeconds, setLapSeconds] = useState(8);
-  const [sessionPin, setSessionPin] = useState("123456");
-  const [editingPin, setEditingPin] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const selectedQuiz = quizzes.find((quiz) => quiz.id === selectedQuizId);
-  const totalLaps = selectedQuiz?.laps ?? 4;
-
-  useEffect(() => {
-    if (liveState !== "running") return;
-    const timer = window.setInterval(() => {
-      setLapSeconds((current) => {
-        if (current > 1) return current - 1;
-        if (lap < totalLaps) {
-          setLap((currentLap) => currentLap + 1);
-          return 8;
-        }
-        setLiveState("ended");
-        return 0;
-      });
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [liveState, lap, totalLaps]);
-
-  function copyPin() {
-    void navigator.clipboard?.writeText(sessionPin);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1600);
-  }
-
-  function updatePin(value: string) {
-    setSessionPin(value.replace(/\D/g, "").slice(0, 6));
-  }
-
-  if (view === "setup") {
-    return (
-      <div className="session-setup-screen">
-        <header className="lecturer-page-heading"><div><span className="screen-kicker">Session setup</span><h1>Start a live session</h1><p>Choose a ready quiz and prepare the room.</p></div><Button variant="ghost" onClick={() => setView("list")}>Cancel</Button></header>
-        <Card className="session-setup-card">
-          <label><span>Session name</span><input value={sessionName} onChange={(event) => setSessionName(event.currentTarget.value)} /></label>
-          <label><span>Quiz</span><select value={selectedQuizId} onChange={(event) => setSelectedQuizId(event.currentTarget.value)}>{quizzes.map((quiz) => <option value={quiz.id} key={quiz.id}>{quiz.title} · {quiz.status}</option>)}</select></label>
-          <label><span>Student join code</span><input value={sessionPin} onChange={(event) => updatePin(event.currentTarget.value)} inputMode="numeric" maxLength={6} aria-invalid={sessionPin.length !== 6} /><small>Use any six-digit code. You can edit it later.</small>{sessionPin.length !== 6 && <small className="session-field-error"><Icon name="warning" size={15} />Enter all 6 digits.</small>}</label>
-          {selectedQuiz && <div className="selected-quiz-summary"><Icon name="quiz" /><span><strong>{selectedQuiz.title}</strong><small>{selectedQuiz.questions.length} questions · {selectedQuiz.laps} laps · {selectedQuiz.defaultSeconds}s default</small></span></div>}
-          <Button disabled={!selectedQuizId || !sessionName.trim() || sessionPin.length !== 6} onClick={() => { setLiveState("waiting"); setLap(1); setLapSeconds(8); setView("live"); }}>Create session</Button>
-        </Card>
-      </div>
-    );
-  }
-
-  if (view === "live") {
-    const participants = liveState === "waiting" ? 184 : 487;
-    return (
-      <div className="live-control-screen">
-        <header className="lecturer-page-heading"><div><span className="screen-kicker">Live control</span><h1>{sessionName}</h1><p>{selectedQuiz?.title ?? "Selected quiz"}</p></div><span className={`live-state-pill is-${liveState}`}><span />{liveState === "waiting" ? "Waiting room" : liveState === "running" ? "Live" : "Ended"}</span></header>
-        <div className="live-hero-grid">
-          <Card className="session-access-card">
-            <div className="session-pin-card">
-              <span>Student join code</span>
-              {editingPin ? <input value={sessionPin} onChange={(event) => updatePin(event.currentTarget.value)} inputMode="numeric" maxLength={6} aria-label="Edit six-digit session code" /> : <strong>{sessionPin}</strong>}
-              <div>{editingPin ? <><button disabled={sessionPin.length !== 6} onClick={() => setEditingPin(false)}><Icon name="check" size={18} />Save code</button></> : <><button onClick={copyPin}><Icon name={copied ? "check" : "quiz"} size={18} />{copied ? "Copied" : "Copy code"}</button><button onClick={() => setEditingPin(true)}><Icon name="quiz" size={18} />Edit code</button></>}</div>
-            </div>
-            <div className="session-qr-wrap"><SessionQrCode pin={sessionPin} /><span>Scan to join</span></div>
-          </Card>
-          <StatCard label="Students connected" value={String(participants)} detail={liveState === "waiting" ? "Waiting on Get ready…" : "of 500 capacity"} />
-          <StatCard label="Current lap" value={`${lap} / ${totalLaps}`} detail={liveState === "running" ? `${lapSeconds}s until automatic shift` : "Not started"} />
-        </div>
-        <Card className="live-control-card">
-          <div><span className="live-control-icon"><Icon name={liveState === "running" ? "chart" : "quiz"} /></span><span><strong>{liveState === "waiting" ? "Students are ready" : liveState === "running" ? `Lap ${lap} is running` : "Session complete"}</strong><small>{liveState === "waiting" ? "Students remain on the Get ready screen until you start." : liveState === "running" ? "Monitor responses while laps advance automatically." : "The final report is now available."}</small></span></div>
-          {liveState === "running" && <><ProgressBar value={((8 - lapSeconds) / 8) * 100} label={`Lap ${lap} progress`} /><p className="automatic-lap-note"><Icon name="refresh" size={16} />The next lap starts automatically.</p></>}
-          <div className="live-control-actions">
-            {liveState === "waiting" && <Button onClick={() => { setLapSeconds(8); setLiveState("running"); }}>Start quiz</Button>}
-            {liveState === "running" && <Button variant="destructive" onClick={() => setLiveState("ended")}>End session</Button>}
-            {liveState === "ended" && <Button onClick={() => setView("list")}>Return to sessions</Button>}
-          </div>
-        </Card>
-      </div>
-    );
-  }
-
-  return (
-    <div className="sessions-screen">
-      <header className="lecturer-page-heading"><div><span className="screen-kicker">Classroom delivery</span><h1>Sessions</h1><p>Create a room, share its PIN and control when the quiz begins.</p></div><Button onClick={() => setView("setup")}>New session</Button></header>
-      <div className="session-overview-grid"><StatCard label="Sessions this month" value="12" detail="+3 from last month" /><StatCard label="Students reached" value="1,847" detail="Across all sessions" /><StatCard label="Average completion" value="94%" detail="Last 30 days" /></div>
-      <section className="recent-sessions"><div className="section-title-row"><h2>Recent sessions</h2><span>Last 30 days</span></div>{recentSessions.map((session) => <Card className="session-row-card" key={session.id}><span className="session-row-icon"><Icon name="quiz" /></span><span><strong>{session.title}</strong><small>{session.quiz} · {session.date}</small></span><span><strong>{session.participants}</strong><small>Students</small></span><span className="session-complete"><Icon name="check" size={16} />{session.status}</span></Card>)}</section>
-    </div>
-  );
-}
-
-const topicPerformance = [
-  { topic: "Cell structure", accuracy: 88 },
-  { topic: "Cell transport", accuracy: 73 },
-  { topic: "Genetics", accuracy: 64 },
-  { topic: "Cell division", accuracy: 51 },
-];
-
-export function ReportsScreen({ quizzes }: { quizzes: LecturerQuiz[] }) {
-  const [quizId, setQuizId] = useState(quizzes[0]?.id ?? "all");
-  const selectedTitle = useMemo(() => quizzes.find((quiz) => quiz.id === quizId)?.title ?? "All quizzes", [quizzes, quizId]);
-
-  function exportReport() {
-    const rows = ["Topic,Accuracy", ...topicPerformance.map((item) => `${item.topic},${item.accuracy}%`)];
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([rows.join("\n")], { type: "text/csv" }));
-    link.download = "class-quiz-report.csv";
-    link.click();
-    URL.revokeObjectURL(link.href);
-  }
-
-  return (
-    <div className="reports-screen">
-      <header className="lecturer-page-heading"><div><span className="screen-kicker">Learning insights</span><h1>Reports</h1><p>Review participation, accuracy and topics that need attention.</p></div><Button variant="secondary" onClick={exportReport}><Icon name="chart" size={18} />Export CSV</Button></header>
-      <div className="report-filter"><label><span>Quiz</span><select value={quizId} onChange={(event) => setQuizId(event.currentTarget.value)}><option value="all">All quizzes</option>{quizzes.map((quiz) => <option value={quiz.id} key={quiz.id}>{quiz.title}</option>)}</select></label><span>Showing results for {selectedTitle}</span></div>
-      <div className="report-stat-grid"><StatCard label="Participants" value="487" detail="96% completion" /><StatCard label="Average accuracy" value="72%" detail="+4% from previous session" /><StatCard label="Average response time" value="18.4s" detail="45s question limit" /><StatCard label="Sessions" value="12" detail="Last 30 days" /></div>
-      <div className="report-grid">
-        <Card className="topic-performance-card"><div className="section-title-row"><h2>Accuracy by topic</h2><span>Correct answers</span></div><div className="topic-bars">{topicPerformance.map((item) => <div key={item.topic}><div><span>{item.topic}</span><strong>{item.accuracy}%</strong></div><ProgressBar value={item.accuracy} /></div>)}</div></Card>
-        <Card className="lap-performance-card"><div className="section-title-row"><h2>Lap performance</h2><span>4 laps</span></div><div className="lap-bars">{[78, 74, 69, 63].map((value, index) => <div key={index}><span style={{ height: `${value}%` }} /><strong>Lap {index + 1}</strong><small>{value}%</small></div>)}</div></Card>
-      </div>
-      <Card className="question-insights-card"><div className="section-title-row"><h2>Question insights</h2><span>Needs review</span></div><div className="insight-list"><div><span className="insight-rank">1</span><span><strong>What is the purpose of mitosis?</strong><small>Cell division · 49% incorrect</small></span><span className="insight-alert"><Icon name="warning" size={16} />Review</span></div><div><span className="insight-rank">2</span><span><strong>Which molecule carries genetic instructions?</strong><small>Genetics · 36% incorrect</small></span><span>64% correct</span></div><div><span className="insight-rank">3</span><span><strong>Where does photosynthesis take place?</strong><small>Photosynthesis · 18% incorrect</small></span><span>82% correct</span></div></div></Card>
-    </div>
-  );
+export function ReportsScreen(){
+ const [pin,setPin]=useState("");const [report,setReport]=useState<SessionReport|null>(null);const [error,setError]=useState("");const [busy,setBusy]=useState(false);
+ function exportReport(){if(!report)return;const rows=["Topic,Accuracy",...report.topics.map(x=>`"${x.topic.replace(/"/g,'""')}",${x.accuracy}%`)];const link=document.createElement("a");link.href=URL.createObjectURL(new Blob([rows.join("\n")],{type:"text/csv"}));link.download="class-quiz-report.csv";link.click();URL.revokeObjectURL(link.href);}
+ return <div className="reports-screen"><header className="lecturer-page-heading"><div><span className="screen-kicker">Learning insights</span><h1>Reports</h1><p>Review participation, accuracy and topics that need attention.</p></div><Button variant="secondary" disabled={!report} onClick={exportReport}><Icon name="chart" size={18}/>Export CSV</Button></header><div className="report-filter"><label><span>Session PIN</span><input inputMode="numeric" value={pin} onChange={e=>setPin(e.currentTarget.value.replace(/\D/g,"").slice(0,6))}/></label><Button disabled={pin.length!==6||busy} onClick={()=>{setBusy(true);setError("");void getSessionReport(pin).then(setReport).catch(e=>setError(e instanceof Error?e.message:"Could not load report.")).finally(()=>setBusy(false));}}>{busy?"Loading":"Load report"}</Button><span>{report?`Showing results for ${report.title}`:"Enter a session PIN to load results."}</span></div>{error&&<p role="alert">{error}</p>}{report?<><div className="report-stat-grid"><StatCard label="Participants" value={String(report.aggregate.participants)} detail="Completed session"/><StatCard label="Average accuracy" value={`${report.aggregate.averageAccuracy}%`} detail="Across participants"/><StatCard label="Average response time" value={report.aggregate.averageResponseTime} detail="All questions"/><StatCard label="Sessions" value={String(report.aggregate.sessions)} detail={report.title}/></div><div className="report-grid"><Card className="topic-performance-card"><div className="section-title-row"><h2>Accuracy by topic</h2><span>Correct answers</span></div><div className="topic-bars">{report.topics.map(t=><div key={t.topic}><div><span>{t.topic}</span><strong>{t.accuracy}%</strong></div><ProgressBar value={t.accuracy}/></div>)}</div></Card><Card className="lap-performance-card"><div className="section-title-row"><h2>Lap performance</h2><span>{report.laps.length} laps</span></div><div className="lap-bars">{report.laps.map(x=><div key={x.lap}><span style={{height:`${x.accuracy}%`}}/><strong>Lap {x.lap}</strong><small>{x.accuracy}%</small></div>)}</div></Card></div><Card className="question-insights-card"><div className="section-title-row"><h2>Question insights</h2><span>Needs review</span></div><div className="insight-list">{report.questions.map((q,i)=><div key={`${q.text}-${i}`}><span className="insight-rank">{i+1}</span><span><strong>{q.text}</strong><small>{q.topic} · {q.incorrectPercent}% incorrect</small></span><span>{100-q.incorrectPercent}% correct</span></div>)}</div></Card></>:<div className="library-state"><span><Icon name="chart"/></span><h2>No report selected</h2><p>Enter a session PIN to view its results.</p></div>}</div>;
 }

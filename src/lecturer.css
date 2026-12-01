@@ -344,13 +344,6 @@
   font: var(--type-caption);
 }
 
-.lecturer-mock-note {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  font: var(--type-caption);
-}
-
 .account-link {
   display: flex;
   align-items: center;
@@ -1076,12 +1069,6 @@
   width: 100%;
 }
 
-.ai-mock-caption {
-  color: var(--color-text-muted);
-  font: var(--type-caption);
-  text-align: center;
-}
-
 .ai-draft-preview {
   overflow: hidden;
   border: 1px solid var(--color-ai);
@@ -1460,15 +1447,6 @@
   flex-direction: column;
   gap: var(--space-2);
   margin-top: var(--space-5);
-}
-
-.operations-mock-note {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin-top: var(--space-4);
-  color: var(--color-text-muted);
-  font: var(--type-caption);
 }
 
 .report-filter {

@@ -163,7 +163,7 @@ export function AIBadge() {
 
 type BannerVariant = "offline" | "info" | "error";
 const bannerConfig: Record<BannerVariant, { icon: IconName; title: string; body: string }> = {
-  offline: { icon: "wifiOff", title: "You’re offline", body: "Answers will send when your connection returns." },
+  offline: { icon: "wifiOff", title: "You’re offline", body: "Check your connection to continue." },
   info: { icon: "info", title: "Quick tip", body: "You can change your answer before time runs out." },
   error: { icon: "warning", title: "Something went wrong", body: "Your answer wasn’t sent. Please try again." },
 };

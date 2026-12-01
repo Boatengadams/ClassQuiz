@@ -1,0 +1,16 @@
+export const endpoints = {
+  signup: "/auth/signup", login: "/auth/login", me: "/auth/me", profile: "/auth/profile",
+  quizzes: "/quizzes", quiz: (id: string) => `/quizzes/${encodeURIComponent(id)}`,
+  sessions: "/sessions", session: (pin: string) => `/sessions/${encodeURIComponent(pin)}`,
+  state: (pin: string) => `/sessions/${encodeURIComponent(pin)}/state`,
+  join: (pin: string) => `/sessions/${encodeURIComponent(pin)}/join`,
+  lap: (pin: string, n: number) => `/sessions/${encodeURIComponent(pin)}/laps/${n}`,
+  unlock: (pin: string) => `/sessions/${encodeURIComponent(pin)}/unlock`,
+  endSession: (pin: string) => `/sessions/${encodeURIComponent(pin)}/end`,
+  answers: (pin: string) => `/sessions/${encodeURIComponent(pin)}/answers`,
+  live: (pin: string) => `/sessions/${encodeURIComponent(pin)}/live`,
+  report: (pin: string) => `/sessions/${encodeURIComponent(pin)}/report`,
+  review: (pin: string) => `/sessions/${encodeURIComponent(pin)}/review`,
+  participant: (pin: string, id: string) => `/sessions/${encodeURIComponent(pin)}/participants/${encodeURIComponent(id)}`,
+  aiQuestions: "/ai/questions", aiReport: (id: string) => `/ai/reports/${encodeURIComponent(id)}`,
+} as const;

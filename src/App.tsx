@@ -60,7 +60,7 @@ export default function App() {
           <div className="foundation-grid">
             <Card><h3>Spacing scale</h3><div className="spacing-scale">{[4, 8, 12, 16, 24, 32, 48].map((size) => <div key={size}><span style={{ width: `${size}px` }} /><small>{size}</small></div>)}</div></Card>
             <Card><h3>Radius</h3><div className="radius-row"><span className="radius-8">8</span><span className="radius-12">12</span><span className="radius-16">16</span><span className="radius-full">Full</span></div></Card>
-            <Card><h3>Elevation</h3><div className="elevation-demo"><span>Default</span><span>Overlay only</span></div></Card>
+            <Card><h3>Elevation</h3><div className="elevation-examples"><span>Default</span><span>Overlay only</span></div></Card>
           </div>
         </Section>
 
@@ -76,7 +76,7 @@ export default function App() {
         </Section>
 
         <Section number="06" title="OptionButton">
-          <div className="option-demo">{(["default", "selected", "correct", "incorrect", "disabled"] as const).map((state, index) => <div key={state}><StateLabel>{state}</StateLabel><OptionButton letter={(["A", "B", "C", "D", "A"] as const)[index]} state={state}>{["Mitochondria", "Nucleus", "Mitochondria", "Ribosome", "Cell wall"][index]}</OptionButton></div>)}</div>
+          <div className="option-examples">{(["default", "selected", "correct", "incorrect", "disabled"] as const).map((state, index) => <div key={state}><StateLabel>{state}</StateLabel><OptionButton letter={(["A", "B", "C", "D", "A"] as const)[index]} state={state}>{["Mitochondria", "Nucleus", "Mitochondria", "Ribosome", "Cell wall"][index]}</OptionButton></div>)}</div>
         </Section>
 
         <Section number="07" title="CountdownRing" description="Status is communicated with text as well as color.">
@@ -84,12 +84,12 @@ export default function App() {
         </Section>
 
         <Section number="08" title="Progress">
-          <div className="progress-demos"><div><StateLabel>ProgressBar</StateLabel><ProgressBar value={68} label="Responses received" /></div><div><StateLabel>Step progress</StateLabel><StepProgress current={3} total={5} /></div></div>
+          <div className="progress-examples"><div><StateLabel>ProgressBar</StateLabel><ProgressBar value={68} label="Responses received" /></div><div><StateLabel>Step progress</StateLabel><StepProgress current={3} total={5} /></div></div>
         </Section>
 
         <Section number="09" title="Cards & rows">
           <div className="cards-grid"><Card><span className="eyebrow">Card</span><h3>Cell biology basics</h3><p>A neutral container for grouped content and actions.</p><Button variant="secondary">View details</Button></Card><StatCard label="Responses" value="487" detail="+24 in the last minute" /></div>
-          <div className="rows-demo"><ListRow title="Cell structure quiz" description="12 questions · Updated today" /><ListRow title="Weekly results" description="486 participants" icon="chart" /><RankRow rank={1} name="Morgan Chen" score="4,920" time="2m 14s" /><RankRow rank={12} name="Alex Lee" score="3,840" time="2m 42s" own /></div>
+          <div className="rows-examples"><ListRow title="Cell structure quiz" description="12 questions · Updated today" /><ListRow title="Weekly results" description="486 participants" icon="chart" /><RankRow rank={1} name="Morgan Chen" score="4,920" time="2m 14s" /><RankRow rank={12} name="Alex Lee" score="3,840" time="2m 42s" own /></div>
         </Section>
 
         <Section number="10" title="Badges">
@@ -98,7 +98,7 @@ export default function App() {
 
         <Section number="11" title="Banners & overlays" description="Actionable feedback without blocking the classroom flow.">
           <div className="banner-stack"><OfflineBanner /><InfoBanner /><ErrorBanner /></div>
-          <div className="overlay-demo"><div><h3>Toast</h3><p>Short-lived confirmation.</p><Button variant="secondary" onClick={() => setToastOpen(true)}>Show toast</Button></div><div><h3>Dialog</h3><p>Focused desktop and tablet confirmation.</p><Button variant="secondary" onClick={() => setDialogOpen(true)}>Open dialog</Button></div><div><h3>BottomSheet</h3><p>Reachable mobile actions.</p><Button variant="secondary" onClick={() => setSheetOpen(true)}>Open sheet</Button></div></div>
+          <div className="overlay-examples"><div><h3>Toast</h3><p>Short-lived confirmation.</p><Button variant="secondary" onClick={() => setToastOpen(true)}>Show toast</Button></div><div><h3>Dialog</h3><p>Focused desktop and tablet confirmation.</p><Button variant="secondary" onClick={() => setDialogOpen(true)}>Open dialog</Button></div><div><h3>BottomSheet</h3><p>Reachable mobile actions.</p><Button variant="secondary" onClick={() => setSheetOpen(true)}>Open sheet</Button></div></div>
         </Section>
 
         <Section number="12" title="State patterns">
@@ -106,7 +106,7 @@ export default function App() {
         </Section>
 
         <Section number="13" title="Navigation shells" description="Purpose-built shells at mobile, tablet, and desktop breakpoints.">
-          <div className="nav-showcase"><div><StateLabel>Mobile · bottom bar</StateLabel><div className="phone-frame"><div className="mock-content"><span /><span /><span /></div><MobileBottomBar /></div></div><div><StateLabel>Tablet · side rail</StateLabel><div className="tablet-frame"><TabletSideRail /><div className="mock-content"><span /><span /><span /></div></div></div><div className="desktop-shell-demo"><StateLabel>Desktop · sidebar</StateLabel><div className="desktop-frame"><DesktopSidebar /><div className="mock-content"><span /><span /><span /></div></div></div></div>
+          <div className="nav-showcase"><div><StateLabel>Mobile · bottom bar</StateLabel><div className="phone-frame"><div className="placeholder-content"><span /><span /><span /></div><MobileBottomBar /></div></div><div><StateLabel>Tablet · side rail</StateLabel><div className="tablet-frame"><TabletSideRail /><div className="placeholder-content"><span /><span /><span /></div></div></div><div className="desktop-shell-example"><StateLabel>Desktop · sidebar</StateLabel><div className="desktop-frame"><DesktopSidebar /><div className="placeholder-content"><span /><span /><span /></div></div></div></div>
         </Section>
 
         <Section number="14" title="Icon set" description="Simple 24 px inline SVG icons with consistent 1.8 px strokes.">

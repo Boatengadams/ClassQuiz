@@ -253,17 +253,6 @@
   color: var(--color-text-muted);
 }
 
-.quiz-mock-note {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
-  margin-top: var(--space-4);
-  color: var(--color-text-muted);
-  font: var(--type-caption);
-  text-align: center;
-}
-
 .back-toast .toast-check {
   color: var(--color-primary-dark);
   background: var(--color-primary-light);

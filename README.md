@@ -1,6 +1,6 @@
 # ClassQuiz frontend
 
-ClassQuiz is a React 19 single-page application built with Vite, TypeScript, and Tailwind CSS 4. The frontend currently uses local demo data; the Java Spring Boot API integration will be added separately.
+ClassQuiz is a Preact single-page application built with Vite, TypeScript, and Tailwind CSS 4. It calls a Java Spring Boot API configured with `VITE_API_BASE_URL`.
 
 ## Requirements
 
@@ -13,10 +13,12 @@ The project toolchain is also recorded in `.mise.toml`.
 
 ```sh
 pnpm install
+cp .env.example .env.local
 pnpm dev
 ```
 
 Open [http://localhost:5173](http://localhost:5173). Vite reloads the page as you edit. Stop the server with `Ctrl+C`.
+Set `VITE_API_BASE_URL` in `.env.local` to the Spring Boot API origin. No API secrets belong in this frontend environment file.
 
 ## Build and preview
 

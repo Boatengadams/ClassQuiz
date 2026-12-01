@@ -6,8 +6,6 @@ const cardSelector = [
   ".app-mark",
   ".lecturer-brand-mark",
   ".landing-join-card",
-  ".student-quiz-library",
-  ".student-history-card",
   ".quiz-table-row",
   ".question-list-item",
   ".lap-group",

@@ -1,0 +1,3 @@
+import { endpoints } from "./endpoints"; import { request } from "./client"; import type { AiDraft, AiQuestionsRequest, AiReport } from "./types";
+export function generateQuestions(body: AiQuestionsRequest) { const form = new FormData(); if (body.file) form.set("file", body.file); else if (body.notes) form.set("notes", body.notes); else if (body.subject) form.set("subject", body.subject); form.set("count", String(body.count)); form.set("difficulty", body.difficulty); form.set("laps", String(body.laps)); form.set("seconds", String(body.seconds)); return request<AiDraft[]>(endpoints.aiQuestions, { method: "POST", body: form }); }
+export const getAiReport = (sessionId: string) => request<AiReport>(endpoints.aiReport(sessionId));

@@ -7,27 +7,25 @@ import {
   LoadingSkeleton,
   TextInput,
 } from "./components/Foundation";
-import { LecturerMockData, type LecturerQuestion, type LecturerQuiz } from "./data/lecturerMockData";
+import type { Quiz as LecturerQuiz } from "./api/types";
+type LecturerQuestion = { id: string; text: string; options: [string,string,string,string]; correct: "A"|"B"|"C"|"D"|""; topic: string; seconds: number; lap: number };
 import { ReportsScreen, SessionsScreen } from "./LecturerOperations";
 import ClassQuizLogo from "./components/ClassQuizLogo";
-import GoogleLogo from "./components/GoogleLogo";
 import UserProfileDialog from "./components/UserProfileDialog";
-import { clearStoredUser, getStoredUser, getUserInitials, storeUser, type AppUser } from "./auth";
+import { clearStoredUser, getUserInitials, type AppUser } from "./auth";
+import { login } from "./api/auth";
+import { createQuiz as createQuizRequest, deleteQuiz, listQuizzes, updateQuiz, getQuiz } from "./api/quizzes";
+import { generateQuestions } from "./api/ai";
+import { currentUser, updateProfile } from "./api/auth";
+import { tokenStore } from "./api/client";
 import "./lecturer.css";
 
 type LecturerPage = "login" | "quizzes" | "editor" | "sessions" | "reports";
 type SaveState = "saved" | "saving" | "unsaved" | "failed";
 type LibraryFilter = "All" | "Draft" | "Ready";
 
-type LecturerFlags = {
-  loading: boolean;
-  empty: boolean;
-  libraryError: boolean;
-  slowSave: boolean;
-  saveFailed: boolean;
-};
-
-const initialFlags: LecturerFlags = { loading: false, empty: false, libraryError: false, slowSave: false, saveFailed: false };
+type LecturerFlags = { loading: boolean; libraryError: boolean };
+const initialFlags: LecturerFlags = { loading: false, libraryError: false };
 
 function parseLecturerRoute(): { page: LecturerPage; id?: string } {
   const path = window.location.pathname;
@@ -99,7 +97,7 @@ export function LecturerAppShell({
         </header>
         <main className="lecturer-content">{children}</main>
       </div>
-      {profileOpen && <UserProfileDialog user={user} onUpdate={(updated) => { storeUser(updated); onUserUpdate(updated); setProfileOpen(false); }} onClose={() => setProfileOpen(false)} onSignOut={onSignOut} />}
+      {profileOpen && <UserProfileDialog user={user} onUpdate={(updated) => { void updateProfile({ name: updated.name }).then((saved) => { onUserUpdate(saved); setProfileOpen(false); }); }} onClose={() => setProfileOpen(false)} onSignOut={onSignOut} />}
     </div>
   );
 }
@@ -109,23 +107,13 @@ export function LoginScreen({ onSuccess }: { onSuccess: (user: AppUser) => void 
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState(false);
 
   function submit(event: FormEvent) {
     event.preventDefault();
     setLoading(true);
     setError(false);
-    window.setTimeout(() => {
-      setLoading(false);
-      if (email === "lecturer@example.edu" && password === "quiz1234") onSuccess({ name: "Lecturer", email, provider: "email" });
-      else setError(true);
-    }, 700);
-  }
-
-  function continueWithGoogle() {
-    setGoogleLoading(true);
-    window.setTimeout(() => onSuccess({ name: "Google User", email: "user@gmail.com", provider: "google" }), 700);
+    void login({ email, password }).then((result) => onSuccess(result.user)).catch(() => setError(true)).finally(() => setLoading(false));
   }
 
   return (
@@ -136,8 +124,7 @@ export function LoginScreen({ onSuccess }: { onSuccess: (user: AppUser) => void 
         <span className="screen-kicker">Your Class Quiz account</span>
         <h1>Sign in to Class Quiz</h1>
         <p>Join classes, revisit results and create quizzes with one account.</p>
-        <Button variant="secondary" visualState={googleLoading ? "loading" : "default"} onClick={continueWithGoogle} disabled={googleLoading}><GoogleLogo />{googleLoading ? "Continuing" : "Continue with Google"}</Button>
-        <div className="auth-divider"><span>or sign in with email</span></div>
+        <div className="auth-divider"><span>Sign in with email</span></div>
         {error && <div className="login-error" role="alert"><Icon name="warning" /><span><strong>Couldn’t sign in</strong><small>Check your email and password, then try again.</small></span></div>}
         <form onSubmit={submit}>
           <TextInput label="Email" type="email" value={email} onChange={(event) => setEmail(event.currentTarget.value)} autoComplete="email" />
@@ -197,7 +184,7 @@ export function QuizLibraryScreen({
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<LibraryFilter>("All");
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const visible = useMemo(() => (flags.empty ? [] : quizzes).filter((quiz) => quiz.title.toLowerCase().includes(search.toLowerCase()) && (filter === "All" || quiz.status === filter)), [quizzes, search, filter, flags.empty]);
+  const visible = useMemo(() => quizzes.filter((quiz) => quiz.title.toLowerCase().includes(search.toLowerCase()) && (filter === "All" || quiz.status === filter)), [quizzes, search, filter]);
   return (
     <div className="library-screen">
       <header className="lecturer-page-heading"><div><span className="screen-kicker">Quiz management</span><h1>Your quizzes</h1><p>Create, prepare and reuse classroom quizzes.</p></div><Button onClick={onNew}>New quiz</Button></header>
@@ -207,7 +194,7 @@ export function QuizLibraryScreen({
       </div>
       {flags.loading ? <div className="library-loading">{[1, 2, 3].map((item) => <LoadingSkeleton key={item} />)}</div>
         : flags.libraryError ? <LibraryError onRetry={onRetry} />
-        : visible.length === 0 ? <LibraryEmpty noResults={!flags.empty && (Boolean(search) || filter !== "All")} onNew={onNew} />
+        : visible.length === 0 ? <LibraryEmpty noResults={Boolean(search) || filter !== "All"} onNew={onNew} />
         : (
           <>
             <div className="quiz-table">
@@ -265,11 +252,11 @@ function AIQuestionGeneratorDialog({
 
   function addReferenceFiles(files: FileList | null) {
     if (!files) return;
-    const allowedExtensions = [".png", ".jpg", ".jpeg", ".webp", ".pdf", ".ppt", ".pptx"];
-    const incoming = Array.from(files);
+    const allowedExtensions = [".pdf"];
+    const incoming = Array.from(files).slice(0, 1);
     const invalid = incoming.find((file) => !allowedExtensions.some((extension) => file.name.toLowerCase().endsWith(extension)));
     if (invalid) {
-      setFileError("Use slide images, PDF, PPT or PPTX files.");
+      setFileError("Use a PDF file.");
       return;
     }
     const oversized = incoming.find((file) => file.size > 20 * 1024 * 1024);
@@ -277,37 +264,20 @@ function AIQuestionGeneratorDialog({
       setFileError("Each reference file must be 20 MB or smaller.");
       return;
     }
-    setReferenceFiles((current) => [...current, ...incoming].slice(0, 6));
+    setReferenceFiles(incoming);
     setFileError("");
   }
 
   function generate() {
-    if (!topic.trim() && referenceFiles.length === 0) {
-      setError("Enter a topic or add reference material.");
+    if (!topic.trim() && !notes.trim() && referenceFiles.length === 0) {
+      setError("Enter a topic, notes or add a PDF.");
       return;
     }
     setLoading(true);
-    window.setTimeout(() => {
-      const sourceTopic = topic.trim() || "Uploaded material";
-      const draft = Array.from({ length: count }, (_, index): LecturerQuestion => ({
-        id: `ai-question-${Date.now()}-${index}`,
-        text: referenceFiles.length > 0
-          ? `${sourceTopic}: ${difficulty.toLowerCase()} question ${index + 1} based on ${referenceFiles[index % referenceFiles.length].name}`
-          : `${sourceTopic}: ${difficulty.toLowerCase()} practice question ${index + 1}`,
-        options: [
-          `Best supported answer for ${sourceTopic}`,
-          `Plausible alternative ${index + 1}`,
-          `Related but incomplete response`,
-          `Common misconception`,
-        ],
-        correct: "A",
-        topic: sourceTopic,
-        seconds: defaultSeconds,
-        lap: (index % laps) + 1,
-      }));
-      setLoading(false);
-      setGenerated(draft);
-    }, 1100);
+    void generateQuestions({ subject: topic.trim() || undefined, notes: notes.trim() || undefined, file: referenceFiles[0], count, difficulty, laps, seconds: defaultSeconds })
+      .then((draft) => setGenerated(draft.map((q) => ({ ...q, correct: q.correct, options: q.options as LecturerQuestion["options"] }))))
+      .catch((e) => setError(e instanceof Error ? e.message : "Could not generate questions."))
+      .finally(() => setLoading(false));
   }
 
   return (
@@ -317,11 +287,11 @@ function AIQuestionGeneratorDialog({
         <label className={error ? "has-error" : ""}><span>Topic</span><input value={topic} onChange={(event) => { setTopic(event.currentTarget.value); setError(""); }} placeholder="For example, Cell biology" />{error && <small><Icon name="warning" size={15} />{error}</small>}</label>
         <label><span>Notes or learning goals</span><textarea value={notes} onChange={(event) => setNotes(event.currentTarget.value)} rows={4} placeholder="Paste notes or describe what students should learn" /></label>
         <div className="ai-reference-upload">
-          <div><strong>Reference material</strong><span>Optional · Up to 6 files, 20 MB each</span></div>
+          <div><strong>Reference material</strong><span>Optional · One PDF file, up to 20 MB</span></div>
           <label>
-            <input type="file" multiple accept="image/png,image/jpeg,image/webp,.pdf,.ppt,.pptx,application/pdf,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation" onChange={(event) => { addReferenceFiles(event.currentTarget.files); event.currentTarget.value = ""; }} />
+            <input type="file" accept=".pdf,application/pdf" onChange={(event) => { addReferenceFiles(event.currentTarget.files); event.currentTarget.value = ""; }} />
             <span className="ai-upload-icon"><Icon name="quiz" /></span>
-            <span><strong>Add slides or documents</strong><small>Images, PDF, PPT or PPTX</small></span>
+            <span><strong>Add a PDF document</strong><small>PDF files</small></span>
           </label>
           {fileError && <p className="ai-file-error"><Icon name="warning" size={16} />{fileError}</p>}
           {referenceFiles.length > 0 && <div className="ai-reference-list">{referenceFiles.map((file) => <div key={`${file.name}-${file.lastModified}`}><span className="ai-file-icon"><Icon name="quiz" size={18} /></span><span><strong>{file.name}</strong><small>{(file.size / 1024 / 1024).toFixed(1)} MB</small></span><button aria-label={`Remove ${file.name}`} onClick={() => setReferenceFiles((current) => current.filter((item) => item !== file))}><Icon name="close" size={18} /></button></div>)}</div>}
@@ -331,9 +301,9 @@ function AIQuestionGeneratorDialog({
           <label><span>Difficulty</span><select value={difficulty} onChange={(event) => setDifficulty(event.currentTarget.value)}><option>Mixed</option><option>Foundational</option><option>Intermediate</option><option>Advanced</option></select></label>
         </div>
         <div className="ai-generator-summary"><Icon name="info" size={16} /><span>{laps} laps · {defaultSeconds} seconds each · {referenceFiles.length > 0 ? `${referenceFiles.length} reference file${referenceFiles.length === 1 ? "" : "s"} attached` : "No reference files"} · All questions remain editable</span></div>
-        {generated.length > 0 && <div className="ai-draft-preview"><div><strong>Draft preview</strong><span>{generated.length} questions</span></div>{generated.map((question, index) => <div className="ai-preview-row" key={question.id}><span>{index + 1}</span><span><strong>{question.text}</strong><small>Lap {question.lap} · Correct answer A</small></span><button aria-label={`Remove question ${index + 1}`} onClick={() => setGenerated((current) => current.filter((item) => item.id !== question.id))}><Icon name="close" size={18} /></button></div>)}</div>}
+        {generated.length > 0 && <div className="ai-draft-preview"><div><strong>Draft preview</strong><span>{generated.length} questions</span></div>{generated.map((question, index) => <div className="ai-preview-row" key={question.id}><span>{index + 1}</span><span><strong>{question.text}</strong><small>Lap {question.lap} · Correct answer {question.correct}</small></span><button aria-label={`Remove question ${index + 1}`} onClick={() => setGenerated((current) => current.filter((item) => item.id !== question.id))}><Icon name="close" size={18} /></button></div>)}</div>}
         <div className="ai-generator-actions"><Button variant="secondary" onClick={onCancel}>Cancel</Button>{generated.length > 0 ? <Button onClick={() => onGenerate(generated)}><Icon name="check" size={18} />Add {generated.length} questions</Button> : <Button onClick={generate} visualState={loading ? "loading" : "default"} disabled={loading}><Icon name="sparkles" size={18} />{loading ? "Generating draft" : "Generate draft"}</Button>}</div>
-        <small className="ai-mock-caption">Review generated content for accuracy before adding it to your quiz.</small>
+        <small>Review generated content for accuracy before adding it to your quiz.</small>
       </div>
     </div>
   );
@@ -361,7 +331,7 @@ function QuestionForm({ question, laps, defaultSeconds, onChange, onSave, onCanc
   );
 }
 
-export function QuizEditorScreen({ quiz, flags, onUpdate, onBack }: { quiz: LecturerQuiz; flags: LecturerFlags; onUpdate: (quiz: LecturerQuiz) => void; onBack: () => void }) {
+export function QuizEditorScreen({ quiz, onUpdate, onBack }: { quiz: LecturerQuiz; onUpdate: (quiz: LecturerQuiz) => void; onBack: () => void }) {
   const [selectedId, setSelectedId] = useState<string | null>(quiz.questions[0]?.id ?? null);
   const [draft, setDraft] = useState<LecturerQuestion | null>(quiz.questions[0] ? { ...quiz.questions[0], options: [...quiz.questions[0].options] as LecturerQuestion["options"] } : null);
   const [formOpen, setFormOpen] = useState(false);
@@ -374,10 +344,8 @@ export function QuizEditorScreen({ quiz, flags, onUpdate, onBack }: { quiz: Lect
   function queueSave(nextQuiz: LecturerQuiz) {
     onUpdate(nextQuiz);
     setSaveState("unsaved");
-    window.setTimeout(() => {
-      setSaveState("saving");
-      window.setTimeout(() => setSaveState(flags.saveFailed ? "failed" : "saved"), flags.slowSave ? 1800 : 650);
-    }, 350);
+    setSaveState("saving");
+    void updateQuiz(nextQuiz.id, nextQuiz).then((saved) => { onUpdate(saved); setSaveState("saved"); }).catch(() => setSaveState("failed"));
   }
 
   function validate(question: LecturerQuestion) {
@@ -394,7 +362,7 @@ export function QuizEditorScreen({ quiz, flags, onUpdate, onBack }: { quiz: Lect
     if (!draft || !validate(draft)) return;
     const exists = quiz.questions.some((question) => question.id === draft.id);
     if (!exists && quiz.questions.length >= 20) return;
-    queueSave({ ...quiz, questions: exists ? quiz.questions.map((question) => question.id === draft.id ? draft : question) : [...quiz.questions, draft], lastEdited: "Just now" });
+    queueSave({ ...quiz, questions: exists ? quiz.questions.map((question) => question.id === draft.id ? draft : question) : [...quiz.questions, draft] });
     setSelectedId(draft.id);
     setFormOpen(false);
   }
@@ -420,7 +388,7 @@ export function QuizEditorScreen({ quiz, flags, onUpdate, onBack }: { quiz: Lect
 
   function addGeneratorFiles(files: FileList | null) {
     if (!files) return;
-    const allowedExtensions = [".png", ".jpg", ".jpeg", ".webp", ".pdf", ".ppt", ".pptx"];
+    const allowedExtensions = [".pdf"];
     const accepted = Array.from(files).filter((file) =>
       file.size <= 20 * 1024 * 1024 &&
       allowedExtensions.some((extension) => file.name.toLowerCase().endsWith(extension)),
@@ -434,7 +402,7 @@ export function QuizEditorScreen({ quiz, flags, onUpdate, onBack }: { quiz: Lect
 
   return (
     <div className={`editor-screen ${formOpen ? "is-form-open" : ""}`}>
-      <header className="editor-header"><button className="back-to-library" onClick={onBack}><Icon name="arrowRight" size={18} />Quizzes</button><div><span className="screen-kicker">Quiz editor</span><h1>{quiz.title || "Untitled quiz"}</h1></div><SaveIndicator state={saveState} onRetry={() => { setSaveState("saving"); window.setTimeout(() => setSaveState(flags.saveFailed ? "failed" : "saved"), flags.slowSave ? 1800 : 650); }} /></header>
+      <header className="editor-header"><button className="back-to-library" onClick={onBack}><Icon name="arrowRight" size={18} />Quizzes</button><div><span className="screen-kicker">Quiz editor</span><h1>{quiz.title || "Untitled quiz"}</h1></div><SaveIndicator state={saveState} onRetry={() => queueSave(quiz)} /></header>
       <Card className="quiz-settings">
         <h2>Quiz settings</h2>
         <div><label><span>Title</span><input value={quiz.title} onChange={(event) => queueSave({ ...quiz, title: event.currentTarget.value })} /></label><label><span>Default seconds</span><select value={quiz.defaultSeconds} onChange={(event) => queueSave({ ...quiz, defaultSeconds: Number(event.currentTarget.value) })}>{[10, 15, 20, 30, 45, 60].map((value) => <option key={value}>{value}</option>)}</select></label><label><span>Number of laps</span><select value={quiz.laps} onChange={(event) => queueSave({ ...quiz, laps: Number(event.currentTarget.value) })}>{[1, 2, 3, 4].map((value) => <option key={value}>{value}</option>)}</select></label></div>
@@ -443,14 +411,14 @@ export function QuizEditorScreen({ quiz, flags, onUpdate, onBack }: { quiz: Lect
       {!validQuiz && <div className="ready-reasons"><strong>Before marking ready:</strong><ul>{reasons.map((reason) => <li key={reason}><Icon name="warning" size={15} />{reason}</li>)}</ul></div>}
       <div className="editor-layout">
         <section className="question-list-panel">
-          <div className="panel-heading"><div><h2>Questions</h2><label className="question-source-upload"><input type="file" multiple accept="image/png,image/jpeg,image/webp,.pdf,.ppt,.pptx,application/pdf,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation" onChange={(event) => { addGeneratorFiles(event.currentTarget.files); event.currentTarget.value = ""; }} /><Icon name="quiz" size={17} /><span>{generatorFiles.length ? `${generatorFiles.length} file${generatorFiles.length === 1 ? "" : "s"} uploaded` : "Upload files"}</span></label></div><div className="panel-heading-actions"><button className={`ai-generate-button ${generatorFiles.length ? "has-files" : ""}`} disabled={quiz.questions.length >= 20} onClick={() => setAiGeneratorOpen(true)}><Icon name="sparkles" size={18} />{generatorFiles.length ? "Generate" : "Generate with AI"}{generatorFiles.length > 0 && <span className="generate-ready-orb" aria-label="Files ready to generate" />}</button><Button disabled={quiz.questions.length >= 20} onClick={() => { const question = emptyQuestion(1, quiz.defaultSeconds); setDraft(question); setSelectedId(question.id); setErrors({}); setFormOpen(true); }}>Add question</Button></div></div>
+          <div className="panel-heading"><div><h2>Questions</h2><label className="question-source-upload"><input type="file" accept=".pdf,application/pdf" onChange={(event) => { addGeneratorFiles(event.currentTarget.files); event.currentTarget.value = ""; }} /><Icon name="quiz" size={17} /><span>{generatorFiles.length ? `${generatorFiles.length} file${generatorFiles.length === 1 ? "" : "s"} uploaded` : "Upload files"}</span></label></div><div className="panel-heading-actions"><button className={`ai-generate-button ${generatorFiles.length ? "has-files" : ""}`} disabled={quiz.questions.length >= 20} onClick={() => setAiGeneratorOpen(true)}><Icon name="sparkles" size={18} />{generatorFiles.length ? "Generate" : "Generate with AI"}{generatorFiles.length > 0 && <span className="generate-ready-orb" aria-label="Files ready to generate" />}</button><Button disabled={quiz.questions.length >= 20} onClick={() => { const question = emptyQuestion(1, quiz.defaultSeconds); setDraft(question); setSelectedId(question.id); setErrors({}); setFormOpen(true); }}>Add question</Button></div></div>
           {grouped.map((group) => <div className="lap-group" key={group.lap}><h3>Lap {group.lap}<span>{group.questions.length}</span></h3>{group.questions.length === 0 ? <p className="empty-lap">No questions in this lap.</p> : group.questions.map((question, index) => <QuestionListItem key={question.id} question={question} index={quiz.questions.indexOf(question)} active={selectedId === question.id} canUp={index > 0} canDown={index < group.questions.length - 1} onEdit={() => editQuestion(question)} onMove={(direction) => moveQuestion(question.id, direction)} onDuplicate={() => duplicateQuestion(question.id)} onDelete={() => setDeleteId(question.id)} />)}</div>)}
         </section>
         <section className="question-form-panel">
           {draft ? <QuestionForm question={draft} laps={quiz.laps} defaultSeconds={quiz.defaultSeconds} onChange={(question) => { setDraft(question); setSaveState("unsaved"); }} onSave={saveQuestion} onCancel={() => setFormOpen(false)} errors={errors} /> : <div className="select-question-state"><Icon name="quiz" /><h2>Select a question</h2><p>Choose a question to edit or add a new one.</p></div>}
         </section>
       </div>
-      {aiGeneratorOpen && <AIQuestionGeneratorDialog laps={quiz.laps} defaultSeconds={quiz.defaultSeconds} maxQuestions={20 - quiz.questions.length} initialReferenceFiles={generatorFiles} onCancel={() => setAiGeneratorOpen(false)} onGenerate={(questions) => { queueSave({ ...quiz, questions: [...quiz.questions, ...questions].slice(0, 20), lastEdited: "Just now" }); setAiGeneratorOpen(false); }} />}
+      {aiGeneratorOpen && <AIQuestionGeneratorDialog laps={quiz.laps} defaultSeconds={quiz.defaultSeconds} maxQuestions={20 - quiz.questions.length} initialReferenceFiles={generatorFiles} onCancel={() => setAiGeneratorOpen(false)} onGenerate={(questions) => { queueSave({ ...quiz, questions: [...quiz.questions, ...questions].slice(0, 20) }); setAiGeneratorOpen(false); }} />}
       {deleteId && <ConfirmDialog title="Delete this question?" body="This removes the question from the quiz." onCancel={() => setDeleteId(null)} onConfirm={() => { queueSave({ ...quiz, questions: quiz.questions.filter((question) => question.id !== deleteId) }); if (selectedId === deleteId) { setSelectedId(null); setDraft(null); } setDeleteId(null); }} />}
     </div>
   );
@@ -458,11 +426,11 @@ export function QuizEditorScreen({ quiz, flags, onUpdate, onBack }: { quiz: Lect
 
 export default function LecturerPrototype() {
   const initialRoute = parseLecturerRoute();
-  const initialUser = getStoredUser();
+  const initialUser = null;
   const [route, setRoute] = useState(initialRoute);
   const [user, setUser] = useState<AppUser | null>(initialUser);
-  const [quizzes, setQuizzes] = useState<LecturerQuiz[]>(new URLSearchParams(window.location.search).get("new") === "1" ? [] : LecturerMockData);
-  const [flags, setFlags] = useState(initialFlags);
+  const [quizzes, setQuizzes] = useState<LecturerQuiz[]>([]);
+  const [flags, setFlags] = useState<LecturerFlags>({ ...initialFlags, loading: true });
 
   useEffect(() => {
     const onPopState = () => setRoute(parseLecturerRoute());
@@ -470,23 +438,26 @@ export default function LecturerPrototype() {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
+  const refreshQuizzes = () => { setFlags((current) => ({ ...current, loading: true, libraryError: false })); void listQuizzes().then((items) => { setQuizzes(items); setFlags({ loading: false, libraryError: false }); }).catch(() => setFlags({ loading: false, libraryError: true })); };
+  useEffect(() => { if (user) refreshQuizzes(); }, [user]);
+  useEffect(() => { if (!user && tokenStore.getCreator()) void currentUser().then(setUser).catch(() => clearStoredUser()); }, []);
+
   function go(page: LecturerPage, id?: string) {
     const path = page === "login" ? "/login" : page === "quizzes" ? "/lecturer/quizzes" : page === "editor" ? `/lecturer/quizzes/${id}` : `/lecturer/${page}`;
     navigate(path);
   }
 
   function createQuiz() {
-    const quiz: LecturerQuiz = { id: `quiz-${Date.now()}`, title: "Untitled quiz", status: "Draft", defaultSeconds: 45, laps: 4, lastEdited: "Just now", questions: [], joinMode: "nickname" };
-    setQuizzes((current) => [quiz, ...current]); go("editor", quiz.id);
+    void createQuizRequest({ title: "Untitled quiz", status: "Draft", defaultSeconds: 45, laps: 4, questions: [], joinMode: "nickname" }).then((quiz) => { setQuizzes((current) => [quiz, ...current]); go("editor", quiz.id); }).catch(() => setFlags((current) => ({ ...current, libraryError: true })));
   }
 
-  if (!user || route.page === "login") return <LoginScreen onSuccess={(signedInUser) => { storeUser(signedInUser); setUser(signedInUser); window.location.href = "/"; }} />;
+  if (!user || route.page === "login") return <LoginScreen onSuccess={(signedInUser) => { setUser(signedInUser); go("quizzes"); }} />;
   const activeQuiz = route.id ? quizzes.find((quiz) => quiz.id === route.id) : undefined;
   let content: ReactNode;
   if (route.page === "sessions") content = <SessionsScreen quizzes={quizzes} />;
-  else if (route.page === "reports") content = <ReportsScreen quizzes={quizzes} />;
-  else if (route.page === "editor" && activeQuiz) content = <QuizEditorScreen quiz={activeQuiz} flags={flags} onUpdate={(updated) => setQuizzes((current) => current.map((quiz) => quiz.id === updated.id ? updated : quiz))} onBack={() => go("quizzes")} />;
-  else content = <QuizLibraryScreen quizzes={quizzes} flags={flags} onOpen={(id) => go("editor", id)} onNew={createQuiz} onDuplicate={(id) => { const source = quizzes.find((quiz) => quiz.id === id); if (source) setQuizzes((current) => [{ ...source, id: `quiz-${Date.now()}`, title: `${source.title} (copy)`, status: "Draft", lastEdited: "Just now", questions: source.questions.map((question) => ({ ...question, id: `${question.id}-${Date.now()}` })) }, ...current]); }} onDelete={(id) => setQuizzes((current) => current.filter((quiz) => quiz.id !== id))} onRetry={() => setFlags((current) => ({ ...current, libraryError: false }))} />;
+  else if (route.page === "reports") content = <ReportsScreen />;
+  else if (route.page === "editor" && activeQuiz) content = <QuizEditorScreen quiz={activeQuiz} onUpdate={(updated) => setQuizzes((current) => current.map((quiz) => quiz.id === updated.id ? updated : quiz))} onBack={() => go("quizzes")} />;
+  else content = <QuizLibraryScreen quizzes={quizzes} flags={flags} onOpen={(id) => { go("editor", id); void getQuiz(id).then((quiz) => setQuizzes((current) => current.map((item) => item.id === id ? quiz : item))); }} onNew={createQuiz} onDuplicate={(id) => { const source = quizzes.find((quiz) => quiz.id === id); if (source) void createQuizRequest({ title: `${source.title} (copy)`, status: "Draft", defaultSeconds: source.defaultSeconds, laps: source.laps, questions: source.questions, joinMode: source.joinMode }).then((quiz) => setQuizzes((current) => [quiz, ...current])); }} onDelete={(id) => { void deleteQuiz(id).then(() => setQuizzes((current) => current.filter((quiz) => quiz.id !== id))).catch(() => setFlags((current) => ({ ...current, libraryError: true }))); }} onRetry={refreshQuizzes} />;
 
   return <LecturerAppShell page={route.page} user={user} onUserUpdate={setUser} onNavigate={(page) => go(page)} onSignOut={() => { clearStoredUser(); setUser(null); go("login"); }}>{content}</LecturerAppShell>;
 }

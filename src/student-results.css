@@ -325,13 +325,6 @@
   font: var(--type-caption);
 }
 
-.results-mock-note {
-  margin-top: var(--space-4);
-  color: var(--color-text-muted);
-  font: var(--type-caption);
-  text-align: center;
-}
-
 .review-heading {
   margin-bottom: var(--space-4);
 }
