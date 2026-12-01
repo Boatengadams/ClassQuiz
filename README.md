@@ -27,6 +27,14 @@ pnpm preview
 
 Vite writes the production bundle to `dist/`. The preview server is available at [http://localhost:4173](http://localhost:4173).
 
+The Design System route is included only in prototype builds. Build that version with:
+
+```sh
+VITE_PROTOTYPE=true pnpm build
+```
+
+Or use `pnpm build:prototype`.
+
 ## Deploy to Vercel
 
 Import the GitHub repository into Vercel. Vercel can detect the Vite app automatically; use `pnpm build` as the build command and `dist` as the output directory if prompted. The app is configured for the site root. Set frontend environment variables in Vercel when the Spring Boot API is connected; do not commit secrets to this repository.
