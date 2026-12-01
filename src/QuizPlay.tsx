@@ -254,7 +254,7 @@ function NextLapFallbackSheet({
         <p>Use the code shown by your host to prepare the next lap.</p>
         <label className="student-code-input">
           <span>Fallback code</span>
-          <input value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="Enter code" maxLength={12} />
+          <input value={code} onChange={(event) => setCode(event.currentTarget.value.toUpperCase())} placeholder="Enter code" maxLength={12} />
         </label>
         <Button onClick={onConfirm} disabled={!code.trim()}>Confirm code</Button>
         <Button variant="ghost" onClick={onClose}>Cancel</Button>

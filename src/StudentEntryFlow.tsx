@@ -144,7 +144,7 @@ function StudentPinInput({
         autoComplete="one-time-code"
         maxLength={6}
         value={value}
-        onChange={(event) => onChange(event.target.value.replace(/\D/g, "").slice(0, 6))}
+        onChange={(event) => onChange(event.currentTarget.value.replace(/\D/g, "").slice(0, 6))}
         onFocus={() => inputRef.current?.parentElement?.classList.add("is-focus")}
         onBlur={() => inputRef.current?.parentElement?.classList.remove("is-focus")}
       />
@@ -318,7 +318,7 @@ export function JoinScreen({
       </div>
       <form id="join-form" className="student-form" onSubmit={submit} noValidate>
         <div>
-          <TextInput label="Username" placeholder="BAGS or 21876...." value={username} onChange={(event) => { setUsername(event.target.value); setErrors((current) => ({ ...current, username: "" })); }} state={errors.username ? "error" : "default"} maxLength={20} />
+          <TextInput label="Username" placeholder="BAGS or 21876...." value={username} onChange={(event) => { setUsername(event.currentTarget.value); setErrors((current) => ({ ...current, username: "" })); }} state={errors.username ? "error" : "default"} maxLength={20} />
           <p className="field-helper">This is how others will see you</p>
           {errors.username && <p className="field-message"><Icon name="warning" size={16} />{errors.username}</p>}
         </div>

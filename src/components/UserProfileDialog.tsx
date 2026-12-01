@@ -20,7 +20,7 @@ export default function UserProfileDialog({
     <div className="student-overlay" role="presentation" onMouseDown={onClose}>
       <div className="profile-dialog" role="dialog" aria-modal="true" aria-labelledby="profile-dialog-title" onMouseDown={(event) => event.stopPropagation()}>
         <div className="profile-dialog-heading"><span>{getUserInitials(user.name)}</span><div><h2 id="profile-dialog-title">Your profile</h2><p>{user.email}</p></div></div>
-        <label><span>Username</span><input value={name} onChange={(event) => setName(event.target.value)} maxLength={30} /></label>
+        <label><span>Username</span><input value={name} onChange={(event) => setName(event.currentTarget.value)} maxLength={30} /></label>
         <p className="profile-helper">This name appears on quiz rankings.</p>
         <div className="profile-dialog-actions"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={!valid} onClick={() => onUpdate({ ...user, name: name.trim() })}>Save username</Button></div>
         <a href="/lecturer/quizzes">Create quiz</a>

@@ -80,9 +80,9 @@ export function SessionsScreen({ quizzes }: { quizzes: LecturerQuiz[] }) {
       <div className="session-setup-screen">
         <header className="lecturer-page-heading"><div><span className="screen-kicker">Session setup</span><h1>Start a live session</h1><p>Choose a ready quiz and prepare the room.</p></div><Button variant="ghost" onClick={() => setView("list")}>Cancel</Button></header>
         <Card className="session-setup-card">
-          <label><span>Session name</span><input value={sessionName} onChange={(event) => setSessionName(event.target.value)} /></label>
-          <label><span>Quiz</span><select value={selectedQuizId} onChange={(event) => setSelectedQuizId(event.target.value)}>{quizzes.map((quiz) => <option value={quiz.id} key={quiz.id}>{quiz.title} · {quiz.status}</option>)}</select></label>
-          <label><span>Student join code</span><input value={sessionPin} onChange={(event) => updatePin(event.target.value)} inputMode="numeric" maxLength={6} aria-invalid={sessionPin.length !== 6} /><small>Use any six-digit code. You can edit it later.</small>{sessionPin.length !== 6 && <small className="session-field-error"><Icon name="warning" size={15} />Enter all 6 digits.</small>}</label>
+          <label><span>Session name</span><input value={sessionName} onChange={(event) => setSessionName(event.currentTarget.value)} /></label>
+          <label><span>Quiz</span><select value={selectedQuizId} onChange={(event) => setSelectedQuizId(event.currentTarget.value)}>{quizzes.map((quiz) => <option value={quiz.id} key={quiz.id}>{quiz.title} · {quiz.status}</option>)}</select></label>
+          <label><span>Student join code</span><input value={sessionPin} onChange={(event) => updatePin(event.currentTarget.value)} inputMode="numeric" maxLength={6} aria-invalid={sessionPin.length !== 6} /><small>Use any six-digit code. You can edit it later.</small>{sessionPin.length !== 6 && <small className="session-field-error"><Icon name="warning" size={15} />Enter all 6 digits.</small>}</label>
           {selectedQuiz && <div className="selected-quiz-summary"><Icon name="quiz" /><span><strong>{selectedQuiz.title}</strong><small>{selectedQuiz.questions.length} questions · {selectedQuiz.laps} laps · {selectedQuiz.defaultSeconds}s default</small></span></div>}
           <Button disabled={!selectedQuizId || !sessionName.trim() || sessionPin.length !== 6} onClick={() => { setLiveState("waiting"); setLap(1); setLapSeconds(8); setView("live"); }}>Create session</Button>
         </Card>
@@ -99,7 +99,7 @@ export function SessionsScreen({ quizzes }: { quizzes: LecturerQuiz[] }) {
           <Card className="session-access-card">
             <div className="session-pin-card">
               <span>Student join code</span>
-              {editingPin ? <input value={sessionPin} onChange={(event) => updatePin(event.target.value)} inputMode="numeric" maxLength={6} aria-label="Edit six-digit session code" /> : <strong>{sessionPin}</strong>}
+              {editingPin ? <input value={sessionPin} onChange={(event) => updatePin(event.currentTarget.value)} inputMode="numeric" maxLength={6} aria-label="Edit six-digit session code" /> : <strong>{sessionPin}</strong>}
               <div>{editingPin ? <><button disabled={sessionPin.length !== 6} onClick={() => setEditingPin(false)}><Icon name="check" size={18} />Save code</button></> : <><button onClick={copyPin}><Icon name={copied ? "check" : "quiz"} size={18} />{copied ? "Copied" : "Copy code"}</button><button onClick={() => setEditingPin(true)}><Icon name="quiz" size={18} />Edit code</button></>}</div>
             </div>
             <div className="session-qr-wrap"><SessionQrCode pin={sessionPin} /><span>Scan to join</span></div>
@@ -152,7 +152,7 @@ export function ReportsScreen({ quizzes }: { quizzes: LecturerQuiz[] }) {
   return (
     <div className="reports-screen">
       <header className="lecturer-page-heading"><div><span className="screen-kicker">Learning insights</span><h1>Reports</h1><p>Review participation, accuracy and topics that need attention.</p></div><Button variant="secondary" onClick={exportReport}><Icon name="chart" size={18} />Export CSV</Button></header>
-      <div className="report-filter"><label><span>Quiz</span><select value={quizId} onChange={(event) => setQuizId(event.target.value)}><option value="all">All quizzes</option>{quizzes.map((quiz) => <option value={quiz.id} key={quiz.id}>{quiz.title}</option>)}</select></label><span>Showing results for {selectedTitle}</span></div>
+      <div className="report-filter"><label><span>Quiz</span><select value={quizId} onChange={(event) => setQuizId(event.currentTarget.value)}><option value="all">All quizzes</option>{quizzes.map((quiz) => <option value={quiz.id} key={quiz.id}>{quiz.title}</option>)}</select></label><span>Showing results for {selectedTitle}</span></div>
       <div className="report-stat-grid"><StatCard label="Participants" value="487" detail="96% completion" /><StatCard label="Average accuracy" value="72%" detail="+4% from previous session" /><StatCard label="Average response time" value="18.4s" detail="45s question limit" /><StatCard label="Sessions" value="12" detail="Last 30 days" /></div>
       <div className="report-grid">
         <Card className="topic-performance-card"><div className="section-title-row"><h2>Accuracy by topic</h2><span>Correct answers</span></div><div className="topic-bars">{topicPerformance.map((item) => <div key={item.topic}><div><span>{item.topic}</span><strong>{item.accuracy}%</strong></div><ProgressBar value={item.accuracy} /></div>)}</div></Card>
