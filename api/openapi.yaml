@@ -844,6 +844,15 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+        "429":
+          description: |
+            `rate_limited`: more than 10 `ref_mismatch_linked` attempts in an hour by this caller (each attempt is
+            audited)
+          headers:
+            Retry-After: { schema: { type: integer } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /courses/{courseId}/students/import:
     parameters: [{ $ref: "#/components/parameters/CourseId" }]
@@ -887,6 +896,15 @@ paths:
         "404": { $ref: "#/components/responses/CourseNotFound" }
         "413": { $ref: "#/components/responses/FileTooLarge" }
         "415": { $ref: "#/components/responses/UnsupportedFileType" }
+        "429":
+          description: |
+            `rate_limited`: more than 10 `ref_mismatch_linked` attempts in an hour by this caller (each attempt is
+            audited)
+          headers:
+            Retry-After: { schema: { type: integer } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /courses/{courseId}/students/{rowId}:
     parameters:
@@ -935,6 +953,15 @@ paths:
             `duplicate_index`, `duplicate_ref` (on this course's register), `ref_mismatch_linked` (the new index
             belongs to a linked student whose linked ref is different; an admin with a `reason` may still correct
             a linked student's own row)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429":
+          description: |
+            `rate_limited`: more than 10 `ref_mismatch_linked` attempts in an hour by this caller (each attempt is
+            audited)
+          headers:
+            Retry-After: { schema: { type: integer } }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
