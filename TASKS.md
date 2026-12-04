@@ -310,19 +310,37 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
 
 ## B9 – AI question generation
 - **Depends on:** B8
-- **May change:** `pom.xml` (Anthropic SDK, OWASP sanitizer, Tika if not present), `src/main/java/com/quiz/ai/**`,
+- **May change:** `pom.xml` (Google Gen AI Java SDK, Anthropic Java SDK, OWASP sanitizer, Tika if not present),
+  `src/main/java/com/quiz/ai/**`,
   `src/main/java/com/quiz/course/**` (add an optional course `description` only),
+  `src/main/java/com/quiz/common/RequiredEnvironmentCheck.java` (require only the chosen provider's key),
+  `src/main/resources/application.properties` (the `app.ai.*` lines only),
+  `api/openapi.yaml` (the AI route's summary and its invalid-output code only),
   new migration `V8__*.sql`, `src/test/**`
 - **Done when:**
-  - Questions are generated with `claude-haiku-5-5` from the course offering's content plus a topic, notes
-    or a PDF (max 20 MB, type checked).
-  - The prompt asks for questions framed around real-world business situations or problems.
-  - Prompts stay under 100,000 tokens and the system prompt is cached.
-  - There's a monthly cap per lecturer.
-  - Output is sanitised, and the questions are saved as drafts until the lecturer approves them.
-  - The API key is read from the environment.
+  - Contract first, in its own commit: `POST /ai/questions` names no single provider in its summary, and its
+    invalid-output error code `ai_failed` becomes `ai_bad_output`.
+  - An interface `QuestionGenerator` in `com.quiz.ai` has two implementations:
+    - `GeminiQuestionGenerator` (Google Gen AI Java SDK, model from `app.ai.gemini-model`, key from
+      `GEMINI_API_KEY`);
+    - `ClaudeQuestionGenerator` (Anthropic Java SDK, `claude-haiku-5-5`, key from `ANTHROPIC_API_KEY`).
+  - `app.ai.provider` (`APP_AI_PROVIDER`) picks one: `gemini` (the default) or `claude`. At startup only the
+    chosen provider's key is required, and a missing key is named in the startup error.
+  - Both use the same prompt rules: the course offering's content plus a topic, notes or PDF text (PDF max
+    20 MB, type checked), framed around real-world business situations or problems, asking for strict JSON
+    (text, 4 options, the correct letter, explanation, topic, lap). Prompts stay under 100,000 tokens; the
+    system prompt is cached where the provider supports it.
+  - Output is validated and sanitised, and the questions are saved as drafts until the lecturer approves them.
+  - Invalid JSON from the provider is retried once, then the call fails with `ai_bad_output` (nothing saved).
+  - The same monthly cap per lecturer and `ai_usage` tracking apply whichever provider is used.
+  - Tests mock both implementations. At most 2 real calls in testing, both to Gemini.
 - **Status:** todo
 - **Notes:**
+  - Decided at G3 (4 Dec 2026): pluggable provider, Gemini by default, instead of Claude only.
+    `GEMINI_API_KEY` is in `backend_DB/.env` (per the user; not checked, `.env` is not read).
+  - **Data protection:** on the Gemini free tier Google may use the prompts it is sent, which include the
+    lecturer's notes and PDF text, to improve its products. Use a paid tier (or `claude`) before real
+    lecture material is sent, and tell lecturers in the AI screen.
 
 ## B10 – Reports, exports and retention
 - **Depends on:** B7, B8
