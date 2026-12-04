@@ -36,6 +36,8 @@ This folder is one Git repository with two long-lived branches. They are never m
 - Never rewrite published history (`push --force`, `rebase` of pushed commits, `reset --hard` on pushed work).
 - Never commit secrets or `.env*` files (except `.env.example`), `node_modules/`, `dist/`, `target/`, `.idea/`
   or log files.
+- Never print tokens, cookies, auth responses, passwords or .env values. When a command returns them, pipe it
+  through jq and keep only non-secret fields, or redirect to /dev/null and check the HTTP status only.
 - Commit message format: `<area>: <what changed>` in the imperative, for example
   `checkin: reject GPS accuracy above 50 m` or `auth: rotate refresh tokens`.
 
