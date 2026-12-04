@@ -261,3 +261,27 @@ generation as Gemini (default) or Claude via APP_AI_PROVIDER · this commit (`PR
 **Tests:** `./mvnw test`: 79 run, 0 failures. Redocly lint: valid, 0 warnings, 3 ignored.
 
 **Next:** P5 – F2.
+
+## P5 – F2 Generated types and secure client (4 Dec 2026)
+
+**Status:** done. **Commits:** `2f641d1` auth: generate API types, keep the access token in memory and sign
+lecturers in by invite (F2) · this commit (`PROGRESS.md`).
+
+- `pnpm gen:api` (openapi-typescript 7.13) → `src/api/schema.d.ts`; auth and error types come from it.
+- Access token in memory only; `credentials: "include"`; a 401 gets one shared refresh and one retry; a failed
+  refresh signs out. Student cookies, late refreshes and unreadable replies are ignored; sign-in waits for a
+  pending sign-out.
+- Invite-only sign-up at `/signup#invite=<token>` (the admin invite screen must build this link); login
+  messages by error code, including `login_rate_limited`.
+- **User decisions at F2:** session restore and sign-out listener in `LecturerApp.tsx` approved; the legacy
+  PIN-quiz participant token and PIN stay in `sessionStorage` until F3/F4; one line in `StudentEntryFlow.tsx`
+  so the landing page restores the lecturer.
+
+**Tests:** `pnpm test`: 44 passed; `tsc --noEmit` and `pnpm build` clean. Browser check against the real
+backend (before the review fixes): invite sign-up, reload stays signed in, storage empty, cookie not readable,
+sign-out, wrong-password message, login. Code review: 10 findings, 6 fixed, 3 decided by the user, 1 declined.
+
+**Known:** `GET /api/quizzes` is 404 on the current backend (quiz library shows its error state). The test
+lecturer `f2-check-…@classquiz.local` is in the dev database.
+
+**Next:** P6 – B4 Courses and student register.
