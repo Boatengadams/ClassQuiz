@@ -232,3 +232,32 @@ only the chosen key is required. Same prompt rules, cap and `ai_usage`; invalid 
 now also lists the env check, the `app.ai.*` properties and the contract's AI error code); §3.5 lists
 `APP_AI_PROVIDER` and `GEMINI_API_KEY`. B9 Notes record that the Gemini free tier lets Google use the material
 sent. The user reports `GEMINI_API_KEY` is in `backend_DB/.env` (not checked). P17 no longer stops for G3.
+
+## B3 follow-up and G3 extras (4 Dec 2026)
+
+**Commits (backend):** `40cbeb4` api: limit failed logins per email and client address, delay instead of
+blocking per email · `808cce1` auth: limit failed logins per email and address, slow down instead of blocking
+per email · `6d89eb4` git: ignore editor swap files and Eclipse project files · `fc85d8b` auth: group IPv6
+client addresses by /64 in the failed-login limit. **Commits (frontend):** `5b87ce1` docs: describe AI
+generation as Gemini (default) or Claude via APP_AI_PROVIDER · this commit (`PROGRESS.md`).
+
+- **Login lockout (decided):** the contract changed first. `/auth/login` 429 is now `login_rate_limited`:
+  10 failures per (email + client address; IPv6 by /64) in 15 min block that pair only. 20 failures per email
+  from any address → each attempt waits 1 s, 2 s, 4 s … (max 30 s) and one `login.alert` audit row; a correct
+  password is never refused. Failures only count; a success clears that address's failures. The frontend
+  (F2) must handle `login_rate_limited`.
+- **Security review of it:** IPv6 grouping added. Open for the user: parallel requests each wait but aren't
+  serialised, so many parallel guesses are still possible (see B3 Notes). Before deploying (B11), set
+  `server.forward-headers-strategy=native`, or every client behind Caddy shares one address.
+- **G3 extras confirmed:** the AI rename and extra B9 files are recorded in B9; every Anthropic-only line in
+  `CLASSQUIZ_BUILD.md` (§1 item 6, the diagram, §3.2, G3, P17) now says Gemini (default) or Claude via
+  `APP_AI_PROVIDER`.
+- **`.gitignore`:** `*.swp`, `*.swo`, `.classpath`, `.project`, `.settings/`.
+- **Dev start check:** with the user's `.env` (values not printed) and profile `dev`, the app started in 3.6 s
+  and logged "Created the first admin account (id 3) from ADMIN_EMAIL." `POST /api/sessions` without a token →
+  401 `unauthenticated`; dev lecturer login → 200 with `cq_refresh` (`Path=/api/auth; Secure; HttpOnly;
+  SameSite=Strict`). Server stopped afterwards.
+
+**Tests:** `./mvnw test`: 79 run, 0 failures. Redocly lint: valid, 0 warnings, 3 ignored.
+
+**Next:** P5 – F2.
