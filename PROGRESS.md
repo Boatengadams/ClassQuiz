@@ -50,3 +50,31 @@ and `/api/sessions/123456/snapshot` returned 200.
   GitHub plugin. Neither is needed for the build.
 
 **Open question for later:** `backend_DB/TASKS.md` has no B11 (deployment, CI, load test). P22 needs one.
+
+---
+
+## 2026-12-04 – P2 F1 Fix known issues and add test tooling (`Frontend/`, branch `frontend`)
+
+**Commits:** `aa184b4` summary: escape HTML in the result download and add CSV helpers with Vitest tests ·
+`3d9bcf3` lecturer: neutralise CSV formula cells and draw a real QR code · `da92ca6` docs: record F1 and document
+Vitest in the frontend guide.
+
+**Built**
+
+- `downloadQuizSummary` escapes `& < > " '` in the title, date, score, rank and every topic.
+- The report CSV export quotes every cell and prefixes cells starting with `= + - @` tab or CR with `'`.
+- `SessionQrCode` is a real QR (`lean-qr` 2.7.4) for the app's address, dark on a white quiet zone.
+- Vitest 5.1.2 with `pnpm test`.
+
+**Tests:** `pnpm test` 16 passed, 0 failed, 0 skipped. `pnpm build` passed. `tsc --noEmit` reported 0 errors
+(the same as before). The QR was decoded with jsQR back to the exact URL (a scratch check, not committed).
+
+**Manual checks for the user**
+
+- Lecturer UI → start a session → scan the QR with a phone. It should open ClassQuiz.
+- Finish a quiz titled `<script>alert(1)</script>` and open the downloaded summary: the title shows as text.
+- Export a report with a topic `=1+1`: the cell shows `'=1+1` in a spreadsheet.
+
+**Open questions:** none. Details are in F1's Notes in `Frontend/TASKS.md`.
+
+**Next:** P3 – B2 API contract (`backend_DB/`), then STOP at G1 for the user's review.
