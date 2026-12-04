@@ -270,7 +270,6 @@ paths:
         - `#result=signed_in`: the Google account is linked. The refresh cookie is set; call `POST /auth/refresh`.
         - `#result=link_required`: not linked yet. A 10-minute `cq_link` cookie is set; show the linking screen
           and call `POST /students/link`.
-        - `#result=link_locked`: the register row is locked after 3 failed links. An admin must unlink it.
         - `#result=error`: Google sign-in failed or was cancelled.
       security: []
       x-roles: [PUBLIC]
@@ -319,8 +318,15 @@ paths:
         sent. If rows for the same index disagree on ref, linking fails with `link_failed` and the index is shown
         to admins as a ref conflict (`GET /admin/students?refConflict=true`) to resolve.
 
-        A failed attempt on an index that exists counts against that student; the 3rd failure locks them
-        (`link_locked`) until an admin unlinks them. The consent notice must be accepted (Ghana Data Protection
+        **Lockout per (index number + Google account):** each failed attempt counts against the pair of the index
+        sent and the Google account trying. The 3rd failure locks that Google account out of that index
+        (`link_locked`) until an admin clears it with unlink. Other Google accounts, including the real
+        student's, are not affected, so a stranger can't lock a student out.
+
+        **Admin alert:** 10 failed attempts on one index within 24 hours, from any accounts, writes an alert to the
+        audit log and lists the index under `GET /admin/students?alerts=true`. It never locks anything.
+
+        The consent notice must be accepted (Ghana Data Protection
         Act, Act 843): the consent time and notice version are stored. On success the student is signed in with
         `passkeyVerified: false` and must register a passkey next. Audited (link and failed link).
       security:
@@ -357,7 +363,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "423":
-          description: "`link_locked` (3 failed attempts on that index)"
+          description: "`link_locked` (this Google account failed 3 times on that index)"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -572,7 +578,9 @@ paths:
       tags: [Admin]
       operationId: searchStudentAccounts
       summary: Find students and their account status (paged)
-      description: Give `q`, or `refConflict=true` / `locked=true` to list cases to resolve, or several of them.
+      description: |
+        Give `q`, or `refConflict=true` / `locked=true` / `alerts=true` to list cases to resolve, or several of
+        them.
       x-roles: [ADMIN]
       parameters:
         - name: q
@@ -588,7 +596,12 @@ paths:
         - name: locked
           in: query
           required: false
-          description: Only students locked after 3 failed link attempts.
+          description: Only indexes with at least one Google account locked out after 3 failed link attempts.
+          schema: { type: boolean }
+        - name: alerts
+          in: query
+          required: false
+          description: Only indexes with 10 or more failed link attempts (any accounts) in the last 24 hours.
           schema: { type: boolean }
         - { $ref: "#/components/parameters/Limit" }
         - { $ref: "#/components/parameters/Cursor" }
@@ -599,7 +612,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/StudentAccountPage" }
         "400":
-          description: "`validation_failed`, `invalid_cursor`, `filter_required` (none of q, refConflict, locked)"
+          description: "`validation_failed`, `invalid_cursor`, `filter_required` (none of q, refConflict, locked, alerts)"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -610,9 +623,11 @@ paths:
     post:
       tags: [Admin]
       operationId: unlinkStudent
-      summary: Remove the Google link and clear the lock
-      description: The student must link again with Google + index + ref. Revokes their refresh tokens. Audited
-        with the reason.
+      summary: Remove the Google link and clear every link lock on this index
+      description: |
+        Removes the Google link (the student must link again with Google + index + ref) and revokes their refresh
+        tokens. Also clears every Google account's link lock on this index; for a student who isn't linked yet,
+        that is all it does. Audited with the reason.
       x-roles: [ADMIN]
       parameters: [{ $ref: "#/components/parameters/StudentId" }]
       requestBody:
@@ -2287,7 +2302,7 @@ components:
     StudentAccountStatus:
       type: object
       description: The ref ID is never returned.
-      required: [studentId, indexNumber, names, courses, refConflict, linked, locked, passkeyCount]
+      required: [studentId, indexNumber, names, courses, refConflict, linked, locked, lockedAccounts, failedAttempts24h, alert, passkeyCount]
       properties:
         studentId: { type: string }
         indexNumber: { type: string }
@@ -2304,8 +2319,20 @@ components:
           description: The register rows for this index disagree on ref, so linking fails until an admin fixes a row.
         linked: { type: boolean }
         linkedAt: { type: [string, "null"], format: date-time }
-        locked: { type: boolean, description: "True after 3 failed link attempts." }
-        failedAttempts: { type: integer, minimum: 0 }
+        locked:
+          type: boolean
+          description: At least one Google account is locked out of linking this index (3 failures by that account).
+        lockedAccounts:
+          type: integer
+          minimum: 0
+          description: Google accounts locked out of linking this index.
+        failedAttempts24h:
+          type: integer
+          minimum: 0
+          description: Failed link attempts on this index in the last 24 hours, from any accounts.
+        alert:
+          type: boolean
+          description: 10 or more failed attempts on this index within 24 hours. Never locks anything.
         passkeyCount: { type: integer, minimum: 0, maximum: 2 }
         consentAt: { type: [string, "null"], format: date-time }
     StudentAccountPage:

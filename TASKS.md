@@ -59,7 +59,7 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - It covers what `../Frontend/docs/BACKEND_HANDOVER.md` and `../Frontend/src/api/types.ts` need, or notes
     each deliberate difference.
   - Stop after this task so the user can review the contract before anything is built on it.
-- **Status:** done (G1 revision 1 applied; waiting for the user's G1 review again)
+- **Status:** done
 - **Notes:**
   - **G1 revision 1 (user review, 4 Dec 2026), applied:**
     1. Lecturers sign up by invite only: `POST/GET /admin/invites`, `DELETE /admin/invites/{id}`; single-use,
@@ -84,10 +84,18 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
        left out of the percentage.
     - Leaderboard names: classmates see first name + surname initial, a student sees their own full name,
       lecturers see full names (`RankRow.displayName`).
-    - G2 answered: no contact column; linking is index + ref + 3-try lockout + passkey. B5's Notes still carry
-      the old open question (B5 lines weren't in this revision's scope).
-    - Admin search paging belongs to B5 (admin students), but B5's "Done when" wasn't in this revision's
-      scope, so it's recorded only here.
+    - G2 answered: no contact column; linking is index + ref + 3-try lockout + passkey.
+  - **G1 approved (4 Dec 2026), final changes:**
+    - The 3-try link lock is keyed on (index number + Google account), so a stranger can't lock a real student
+      out. 10 failed attempts on one index within 24 h (any accounts) writes an admin alert to the audit log
+      and lists the index under `GET /admin/students?alerts=true`, without locking. `StudentAccountStatus`
+      gains `lockedAccounts`, `failedAttempts24h` and `alert`; unlink also clears the locks on the index. The
+      Google redirect no longer has a `#result=link_locked` case (a lock is only known once an index is sent).
+    - Excused sessions are left out of the attendance percentage (confirmed).
+    - B5's Notes and Done-when (admin search paging) and `CLASSQUIZ_BUILD.md` §3.5 (admin env vars) updated.
+    - B5's Done-when line "The link locks after 3 failed attempts" was left as worded; the contract and B5's
+      Notes say the lock is per index + Google account.
+    - Lint after these changes: 0 errors, 0 warnings, 3 explicitly ignored.
   - OpenAPI 3.1, 67 operations in 16 tags (the brief said "about 40"; the extra ones are invites, admin search,
     manual attendance, passkey list, check-in list, play state/ranking/result/review, release answers, stream
     tickets and the dev login). Every operation has `operationId`, `x-roles` and its error codes in the response descriptions.
@@ -137,8 +145,6 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     - `GET /ai/reports/{id}` (AI report) is dropped; it isn't in the plan.
     - Network errors keep the frontend-only code `NETWORK_ERROR` (client side, not in the contract).
   - **Open questions:** all five from the first review were answered in revision 1 (see above).
-  - Not changed (outside this revision's file scope): `CLASSQUIZ_BUILD.md` §3.5 doesn't list `ADMIN_EMAIL` /
-    `ADMIN_INITIAL_PASSWORD` among the required env vars; they're documented in the contract, §3.4 and B3.
 
 ## B3 – Security, errors and audit
 - **Depends on:** B2 approved
@@ -201,9 +207,9 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - Passkey registration and login, with up to 2 devices per student, and admin device reset.
   - Under the `dev` profile only, `POST /dev/test-login {role, indexNumber|email}` for end-to-end tests.
     A test proves it doesn't exist in any other profile.
+  - The admin student search (`GET /admin/students`) is paged (`limit` default 50 / max 200, `cursor`).
 - **Status:** todo
-- **Notes:** Open question: the register has no email or phone, so the planned one-time code can't be sent.
-  Ask the user before adding a contact column.
+- **Notes:** Decided at G1: no contact column; index + ref + per-account lockout + passkey.
 
 ## B6 – Venues
 - **Depends on:** B3
