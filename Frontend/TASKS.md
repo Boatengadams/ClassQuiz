@@ -37,6 +37,44 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - The `code-review` plugin wasn't loaded in this session, so the diff was self-reviewed only.
   - Manual check for the user: open a session in the lecturer UI and scan the QR with a phone.
 
+## F1b – UI foundation and performance
+- **Depends on:** F1
+- **May change:** `src/index.css`, `src/components/Foundation.tsx`, `src/main.tsx` (lazy routes only),
+  `vite.config.ts`, `package.json` + `pnpm-lock.yaml` (only if a dependency is truly needed), new
+  `src/components/*.tsx` primitives, `src/**/*.test.ts`, `AGENTS.md` (a short "Design system" section)
+- **Locked:** every screen file (`App.tsx`, `LecturerApp.tsx`, `LecturerOperations.tsx`, `StudentEntryFlow.tsx`,
+  `QuizPlay.tsx`, `StudentResults.tsx`, `SignUpScreen.tsx`) and their CSS files; they are rewritten in F3–F10.
+- **Done when:**
+  1. Design tokens in `index.css` (CSS variables): a spacing scale (4/8/12/16/24/32/48), radii (sm/md/lg/full),
+     3 shadow levels (sm for cards, md for raised and hover, lg for dialogs), a type scale, colours with light
+     and dark values, and motion tokens (fast 120 ms, base 200 ms, slow 320 ms, one standard easing).
+  2. Buttons in Foundation: primary/secondary/ghost/danger × sm/md/lg, with hover, active (slight press),
+     focus-visible ring, disabled and loading (spinner, keeps width, `aria-busy`) states. A minimum touch
+     target of 44 px.
+  3. Cards, inputs, dialogs and toasts use the tokens. A Skeleton loader and an EmptyState component.
+  4. Animation only on transform and opacity, 120–320 ms, all off under `prefers-reduced-motion`. Page and
+     dialog enter transitions.
+  5. Responsive from 360 px up with no horizontal scroll; layout breakpoints at 640, 1024 and 1280.
+  6. Speed: lecturer and admin areas load lazily (code-split); initial JS under 150 kB gzipped for the student
+     entry route, reported by the build; fonts with `font-display: swap`; no layout shift from images.
+  7. Lighthouse (mobile) on the landing and sign-in pages: Performance ≥ 90, Accessibility ≥ 95, scores
+     reported.
+  8. Visual direction from the frontend-design plugin's guidance, keeping the ClassQuiz colours and logo.
+  9. `pnpm test` and `pnpm build` pass. Screens keep working, with the new styles.
+- **Status:** done
+- **Notes:**
+  - Dependency added: `@fontsource-variable/atkinson-hyperlegible-next` (self-hosted font, `font-display: swap`).
+    `main.tsx` and `vite.config.ts` were not changed: every route was already lazy.
+  - Light theme values exist under `[data-theme="light"]` but nothing switches to them yet: the screens' own
+    stylesheets hard-code dark colours (F3–F10 should move them onto the tokens).
+  - Found in locked files, not changed: the logo is a 40 kB 512 px PNG shown at ~40 px (Lighthouse: modern
+    format and responsive image; `ClassQuizLogo.tsx`/`src/assets`); `alt="Class Quiz"` next to the visible
+    "Class Quiz" text is redundant (`image-redundant-alt`, landing page); `TextInput` placeholder "Enter text"
+    on real fields (screens should pass their own); the sign-in page still links "Create an account" although
+    sign-up is invite-only.
+  - Removed from global CSS: glass `backdrop-filter` blur on every panel, the hover lift on every card, and the
+    sheen sweep on buttons (non-transform/opacity transitions). Card hover is kept only on list rows.
+
 ## F2 – Generated API types and secure client
 - **Depends on:** B2 approved, B3
 - **May change:** `package.json`, `pnpm-lock.yaml`, `src/api/**`, `src/auth.ts`, `src/LecturerApp.tsx`

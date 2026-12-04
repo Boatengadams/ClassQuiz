@@ -1,4 +1,8 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
+import Modal from "./Modal";
+import { SkeletonList } from "./Skeleton";
+import { ToastItem } from "./Toast";
+import { buttonClassName, type ButtonSize, type ButtonVariant, type VisualState } from "./ui";
 
 export type IconName =
   | "home"
@@ -105,27 +109,43 @@ export function Icon({ name, size = 24 }: { name: IconName; size?: number }) {
   );
 }
 
-type ButtonVariant = "primary" | "secondary" | "ghost" | "destructive";
-type VisualState = "default" | "pressed" | "focus" | "disabled" | "loading";
+export type { ButtonSize, ButtonVariant, VisualState } from "./ui";
 
+/**
+ * primary / secondary / ghost / danger ("destructive" is the older name) × sm / md / lg. Every size is at
+ * least 44 px tall. `loading` shows a spinner, keeps the button's width and sets aria-busy.
+ */
 export function Button({
   variant = "primary",
+  size = "md",
   visualState = "default",
+  loading = false,
+  className,
   children,
+  disabled,
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: ButtonVariant;
+  size?: ButtonSize;
   visualState?: VisualState;
+  loading?: boolean;
 }) {
-  const loading = visualState === "loading";
+  const isLoading = loading || visualState === "loading";
   return (
     <button
-      className={`button button--${variant} is-${visualState}`}
-      disabled={visualState === "disabled" || loading}
       {...props}
+      className={buttonClassName({
+        variant,
+        size,
+        visualState,
+        loading: isLoading,
+        className: className as string | undefined,
+      })}
+      disabled={disabled || visualState === "disabled" || isLoading}
+      aria-busy={isLoading || undefined}
     >
-      {loading && <span className="spinner" aria-hidden="true" />}
-      {children}
+      {isLoading && <span className="spinner" aria-hidden="true" />}
+      <span className="button__label">{children}</span>
     </button>
   );
 }
@@ -135,21 +155,31 @@ type FieldState = "default" | "focus" | "filled" | "error" | "disabled";
 export function TextInput({
   label,
   state = "default",
+  error,
+  hint,
   ...props
-}: InputHTMLAttributes<HTMLInputElement> & { label: string; state?: FieldState }) {
+}: InputHTMLAttributes<HTMLInputElement> & {
+  label: string;
+  state?: FieldState;
+  error?: string;
+  hint?: string;
+}) {
+  const invalid = state === "error" || Boolean(error);
   return (
-    <label className={`field is-${state}`}>
+    <label className={`field is-${invalid ? "error" : state}`}>
       <span>{label}</span>
       <input
         disabled={state === "disabled"}
         value={state === "filled" ? "Introduction to Biology" : undefined}
         placeholder="Enter text"
         readOnly={state === "filled"}
+        aria-invalid={invalid || undefined}
         {...props}
       />
-      {state === "error" && (
+      {hint && !invalid && <small className="field-hint">{hint}</small>}
+      {invalid && (
         <small>
-          <Icon name="warning" size={16} /> Please enter a value
+          <Icon name="warning" size={16} /> {error ?? "Please enter a value"}
         </small>
       )}
     </label>
@@ -409,100 +439,79 @@ export const ErrorBanner = () => <Banner variant="error" />;
 
 export function Toast({ onClose }: { onClose: () => void }) {
   return (
-    <div className="toast" role="status">
-      <span className="toast-check">
-        <Icon name="check" size={18} />
-      </span>
-      <span>
-        <strong>Changes saved</strong>
-        <small>Your settings are up to date.</small>
-      </span>
-      <button aria-label="Close toast" onClick={onClose}>
-        <Icon name="close" />
-      </button>
-    </div>
+    <ToastItem
+      title="Changes saved"
+      description="Your settings are up to date."
+      onClose={onClose}
+    />
   );
 }
 
 export function Dialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  if (!open) return null;
   return (
-    <div className="overlay" role="presentation" onMouseDown={onClose}>
-      <div
-        className="dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="dialog-title"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <div className="dialog-icon">
-          <Icon name="warning" />
-        </div>
-        <h3 id="dialog-title">End this session?</h3>
-        <p>Students will no longer be able to submit answers.</p>
-        <div className="dialog-actions">
+    <Modal
+      open={open}
+      onClose={onClose}
+      icon={<Icon name="warning" />}
+      title="Leave this quiz?"
+      description="Your answers so far are saved, but you can't rejoin this lap."
+      actions={
+        <>
           <Button variant="secondary" onClick={onClose}>
-            Cancel
+            Stay
           </Button>
-          <Button variant="destructive" onClick={onClose}>
-            End session
+          <Button variant="danger" onClick={onClose}>
+            Leave quiz
           </Button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    />
   );
 }
 
 export function BottomSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  if (!open) return null;
   return (
-    <div className="overlay sheet-overlay" role="presentation" onMouseDown={onClose}>
-      <div
-        className="bottom-sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="sheet-title"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <span className="sheet-handle" />
-        <h3 id="sheet-title">Share quiz</h3>
-        <p>Choose how you want to share this practice quiz.</p>
-        <Button variant="primary">
-          <Icon name="quiz" size={20} />
-          Copy quiz link
+    <Modal
+      open={open}
+      onClose={onClose}
+      variant="sheet"
+      title="Choose an action"
+      description="Pick what to do with this quiz."
+      actions={
+        <Button variant="secondary" onClick={onClose}>
+          Close
         </Button>
-        <Button variant="ghost" onClick={onClose}>
-          Cancel
-        </Button>
-      </div>
-    </div>
+      }
+    />
   );
 }
 
-export function EmptyState() {
+/** An empty list or screen: says what's missing and offers the next step. */
+export function EmptyState({
+  icon = "inbox",
+  title = "Nothing here yet",
+  description = "Items you add will appear in this space.",
+  action,
+}: {
+  icon?: IconName;
+  title?: ReactNode;
+  description?: ReactNode;
+  action?: ReactNode;
+}) {
   return (
-    <div className="state-card">
-      <span className="state-icon">
-        <Icon name="inbox" />
+    <div className="empty-state">
+      <span className="state-icon" aria-hidden="true">
+        <Icon name={icon} />
       </span>
-      <strong>Nothing here yet</strong>
-      <p>Items you add will appear in this space.</p>
-      <Button variant="secondary">Add first item</Button>
+      <h2>{title}</h2>
+      <p>{description}</p>
+      {action === undefined ? <Button variant="secondary">Add first item</Button> : action}
     </div>
   );
 }
 
 export function LoadingSkeleton() {
-  return (
-    <div className="skeleton-card" aria-label="Loading content">
-      <span className="skeleton-circle" />
-      <div>
-        <span />
-        <span />
-        <span />
-      </div>
-    </div>
-  );
+  return <SkeletonList rows={1} label="Loading content" />;
 }
 
 export function ErrorState() {

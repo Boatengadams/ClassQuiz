@@ -46,6 +46,29 @@ Never put a secret in any `VITE_*` variable, because these are compiled into the
 - CSS: `index.css` is global and the Tailwind entry. There is one stylesheet per flow. Keep `@import` first
   and global element styles in `@layer base`.
 
+## Design system
+
+Tokens and base component styles live in `src/index.css` (F1b). New CSS uses the tokens, never raw values.
+
+- **Colour:** ClassQuiz night navy (`--color-background #11162a`, `--color-surface`) with sky blue
+  (`--color-primary #38bdf8`). Dark is the default. `[data-theme="light"]` holds the light values and is
+  opt-in until the screens stop hard-coding dark colours.
+- **Space** `--space-1…7` = 4/8/12/16/24/32/48. **Radius** `--radius-sm/md/lg/full`: controls < cards < dialogs.
+  **Shadow** `--shadow-sm` cards, `--shadow-md` raised/hover, `--shadow-lg` dialogs and toasts.
+- **Type:** Atkinson Hyperlegible Next (self-hosted, `font-display: swap`), chosen so 0/O and 1/l/I differ in
+  PINs and index numbers. Sizes `--text-xs…5xl`; roles `--type-display/title/question/body/label/caption`.
+- **Motion:** `--duration-fast 120ms / base 200ms / slow 320ms`, one easing `--ease-standard`. Animate only
+  `transform` and `opacity`. Everything stops under `prefers-reduced-motion`. Never start a page at opacity 0
+  (Chrome then records no first paint).
+- **Breakpoints:** 640 / 1024 / 1280 px (`sm`/`lg`/`xl`). Design from 360 px, no horizontal scroll.
+- **Touch:** every control is at least 44 px (`--touch-target`).
+- **Components:** `Button` (`variant` primary/secondary/ghost/danger, `size` sm/md/lg, `loading` keeps the
+  width and sets `aria-busy`), `TextInput` (`error`, `hint`), `Card`, `EmptyState` in `Foundation.tsx`;
+  `Modal.tsx` (dialog or bottom sheet, focus trap, Escape), `Toast.tsx` (`ToastRegion`, `ToastItem`),
+  `Skeleton.tsx` (`Skeleton`, `SkeletonList`). Pure helpers and their tests are in `components/ui.ts`.
+- Lecturer and admin areas are lazy-loaded routes in `main.tsx`; the student entry route stays under
+  150 kB gzipped JS.
+
 ## Task lock
 
 Tasks are in `TASKS.md`. Work only on the task the prompt names, and change only the files it lists under
