@@ -119,6 +119,23 @@ class LoginThrottleTest {
     }
 
     @Test
+    void groupsIpv6AddressesByTheirSlash64() {
+        assertThat(LoginThrottle.addressGroup("2001:db8:aa:bb::1"))
+                .isEqualTo(LoginThrottle.addressGroup("2001:db8:aa:bb:ffff:ffff:ffff:ffff"))
+                .isEqualTo("2001:0db8:00aa:00bb::/64");
+        assertThat(LoginThrottle.addressGroup("2001:db8:aa:bc::1")).isNotEqualTo("2001:0db8:00aa:00bb::/64");
+        assertThat(LoginThrottle.addressGroup("192.0.2.4")).isEqualTo("192.0.2.4");
+        assertThat(LoginThrottle.addressGroup(null)).isEmpty();
+
+        for (int i = 0; i < 10; i++) {
+            throttle.failed("a@uni.test", "2001:db8:aa:bb::" + Integer.toHexString(i + 1));
+        }
+        assertThatThrownBy(() -> throttle.beforeAttempt("a@uni.test", "2001:db8:aa:bb::beef"))
+                .isInstanceOf(ApiException.class);
+        assertThatCode(() -> throttle.beforeAttempt("a@uni.test", "2001:db8:aa:cc::1")).doesNotThrowAnyException();
+    }
+
+    @Test
     void writesOneAuditAlertWhenAnEmailReachesTwentyFailures() {
         for (int i = 0; i < 25; i++) {
             throttle.failed("a@uni.test", "10.0.0." + i);

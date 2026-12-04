@@ -204,6 +204,11 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
       1 s, 2 s, 4 s … (max 30 s) plus one `login.alert` audit row, but a correct password still signs in.
       The contract was changed first. This deliberately uses the client address, which the AGENTS.md
       rule "never per IP" otherwise forbids (it only narrows the block, never widens it).
+    - Security review of the follow-up: client addresses are grouped (IPv6 by /64). **Open, your call:** the
+      per-email slowdown makes each request wait but does not serialise them, so an attacker sending many
+      requests in parallel still gets many guesses (bounded only by BCrypt cost and server capacity). Capping
+      them means refusing attempts past a limit (which would also refuse the right password) unless the
+      device is trusted (a trusted-device cookie, CAPTCHA or second factor), which is new scope.
     - **Before production (B11):** behind Caddy, `getRemoteAddr()` is the proxy's address, so every
       client would share one pair. Set `server.forward-headers-strategy=native` (Tomcat trusts private
       proxy addresses only) when deploying; `application.properties` is outside this follow-up's files.

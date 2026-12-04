@@ -8,6 +8,8 @@ import com.quiz.common.AuditService.Actor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -131,7 +133,35 @@ public class LoginThrottle {
     }
 
     private static String pairKey(String email, String clientAddress) {
-        return email + "|" + (clientAddress == null ? "" : clientAddress);
+        return email + "|" + addressGroup(clientAddress);
+    }
+
+    /**
+     * IPv4 as is; IPv6 by its /64 prefix, since one client usually holds a whole /64 and could otherwise use a
+     * new address for every attempt. Only literal addresses are parsed (no DNS lookup).
+     */
+    static String addressGroup(String clientAddress) {
+        if (clientAddress == null || clientAddress.isBlank()) {
+            return "";
+        }
+        if (!clientAddress.contains(":")) {
+            return clientAddress;
+        }
+        try {
+            String literal = clientAddress.replace("[", "").replace("]", "");
+            int zone = literal.indexOf('%');
+            byte[] bytes = InetAddress.getByName(zone < 0 ? literal : literal.substring(0, zone)).getAddress();
+            if (bytes.length != 16) {
+                return clientAddress;   // an IPv4-mapped address comes back as IPv4
+            }
+            StringBuilder prefix = new StringBuilder();
+            for (int i = 0; i < 8; i += 2) {
+                prefix.append(String.format("%02x%02x:", bytes[i], bytes[i + 1]));
+            }
+            return prefix.append(":/64").toString();
+        } catch (UnknownHostException e) {
+            return clientAddress;
+        }
     }
 
     private static Cache<String, Deque<Instant>> newCache() {
