@@ -18,9 +18,11 @@ import { createQuiz as createQuizRequest, deleteQuiz, listQuizzes, updateQuiz, g
 import { generateQuestions } from "./api/ai";
 import { authErrorMessage, restoreSession, updateProfile } from "./api/auth";
 import { onSignedOut } from "./api/client";
+import CourseListScreen from "./lecturer/CourseListScreen";
+import CourseScreen from "./lecturer/CourseScreen";
 import "./lecturer.css";
 
-type LecturerPage = "login" | "quizzes" | "editor" | "sessions" | "reports";
+type LecturerPage = "login" | "quizzes" | "editor" | "sessions" | "reports" | "courses" | "course";
 type SaveState = "saved" | "saving" | "unsaved" | "failed";
 type LibraryFilter = "All" | "Draft" | "Ready";
 
@@ -32,6 +34,9 @@ function parseLecturerRoute(): { page: LecturerPage; id?: string } {
   if (path === "/login" || path === "/lecturer/login") return { page: "login" };
   if (path === "/lecturer/sessions") return { page: "sessions" };
   if (path === "/lecturer/reports") return { page: "reports" };
+  if (path === "/lecturer/courses") return { page: "courses" };
+  const course = path.match(/^\/lecturer\/courses\/([^/]+)$/);
+  if (course) return { page: "course", id: decodeURIComponent(course[1]) };
   const match = path.match(/^\/lecturer\/quizzes\/([^/]+)$/);
   if (match) return { page: "editor", id: decodeURIComponent(match[1]) };
   return { page: "quizzes" };
@@ -47,15 +52,16 @@ function LecturerNavigation({ page, onNavigate }: { page: LecturerPage; onNaviga
     { page: "quizzes" as const, label: "Quizzes", icon: "quiz" as const },
     { page: "sessions" as const, label: "Sessions", icon: "play" as const },
     { page: "reports" as const, label: "Reports", icon: "chart" as const },
+    { page: "courses" as const, label: "Courses", icon: "user" as const },
   ];
-  const isActive = (item: LecturerPage) => item === page || (page === "editor" && item === "quizzes");
+  const isActive = (item: LecturerPage) =>
+    item === page || (page === "editor" && item === "quizzes") || (page === "course" && item === "courses");
   return (
     <>
       <nav className="lecturer-mobile-nav" aria-label="Creator navigation">
         <a className="mobile-home-tab" href="/" aria-label="Go to Home"><Icon name="home" size={24} /></a>
         {items.filter((item) => item.page !== "sessions").map((item) => <button className={`mobile-nav-item is-${item.page} ${isActive(item.page) ? "is-active" : ""}`} onClick={() => onNavigate(item.page)} key={item.page}><Icon name={item.icon} /><span>{item.label}</span></button>)}
         <button className={`mobile-session-tab ${isActive("sessions") ? "is-active" : ""}`} onClick={() => onNavigate("sessions")} aria-label="Sessions"><Icon name="play" size={32} /></button>
-        <div className="mobile-tab-decoration" aria-hidden="true"><span><Icon name="sparkles" size={21} /></span></div>
       </nav>
       <nav className="lecturer-tablet-rail" aria-label="Creator navigation">
         <span className="lecturer-brand-mark"><ClassQuizLogo /></span>
@@ -462,7 +468,7 @@ export default function LecturerPrototype() {
   }, []);
 
   function go(page: LecturerPage, id?: string) {
-    const path = page === "login" ? "/login" : page === "quizzes" ? "/lecturer/quizzes" : page === "editor" ? `/lecturer/quizzes/${id}` : `/lecturer/${page}`;
+    const path = page === "login" ? "/login" : page === "quizzes" ? "/lecturer/quizzes" : page === "editor" ? `/lecturer/quizzes/${id}` : page === "course" ? `/lecturer/courses/${encodeURIComponent(id ?? "")}` : `/lecturer/${page}`;
     navigate(path);
   }
 
@@ -482,6 +488,8 @@ export default function LecturerPrototype() {
   let content: ReactNode;
   if (route.page === "sessions") content = <SessionsScreen quizzes={quizzes} />;
   else if (route.page === "reports") content = <ReportsScreen />;
+  else if (route.page === "courses") content = <CourseListScreen onOpen={(id) => go("course", id)} />;
+  else if (route.page === "course" && route.id) content = <CourseScreen key={route.id} courseId={route.id} onBack={() => go("courses")} />;
   else if (route.page === "editor" && activeQuiz) content = <QuizEditorScreen quiz={activeQuiz} onUpdate={(updated) => setQuizzes((current) => current.map((quiz) => quiz.id === updated.id ? updated : quiz))} onBack={() => go("quizzes")} />;
   else content = <QuizLibraryScreen quizzes={quizzes} flags={flags} onOpen={(id) => { go("editor", id); void getQuiz(id).then((quiz) => setQuizzes((current) => current.map((item) => item.id === id ? quiz : item))); }} onNew={createQuiz} onDuplicate={(id) => { const source = quizzes.find((quiz) => quiz.id === id); if (source) void createQuizRequest({ title: `${source.title} (copy)`, status: "Draft", defaultSeconds: source.defaultSeconds, laps: source.laps, questions: source.questions, joinMode: source.joinMode }).then((quiz) => setQuizzes((current) => [quiz, ...current])); }} onDelete={(id) => { void deleteQuiz(id).then(() => setQuizzes((current) => current.filter((quiz) => quiz.id !== id))).catch(() => setFlags((current) => ({ ...current, libraryError: true }))); }} onRetry={refreshQuizzes} />;
 

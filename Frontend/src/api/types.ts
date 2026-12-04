@@ -9,6 +9,14 @@ export type AuthResponse = Schemas["AuthResponse"];
 export type AuthRequest = Schemas["LoginRequest"];
 export type SignupRequest = Schemas["SignupRequest"];
 export type ProfileUpdate = Schemas["ProfileUpdate"];
+export type Course = Schemas["Course"];
+export type CourseInput = Schemas["CourseInput"];
+export type RegisterRow = Schemas["RegisterRow"];
+export type RegisterRowInput = Schemas["RegisterRowInput"];
+export type RegisterRowUpdate = Schemas["RegisterRowUpdate"];
+export type RegisterPage = Schemas["RegisterPage"];
+export type ImportReport = Schemas["ImportReport"];
+export type ImportRow = Schemas["ImportRow"];
 
 /*
  * Legacy B1 PIN-quiz types below. They describe the routes the current screens still call and are replaced by

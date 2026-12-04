@@ -185,8 +185,16 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - The lecturer can create courses.
   - Register CSV import (name, ref ID, index) shows a row-by-row error report.
   - Students can be added, edited and removed manually.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - Routes `/lecturer/courses` and `/lecturer/courses/:id`; "Courses" in all three navigations. On phones it
+    takes column 5 of the bottom bar, which held only a decoration (removed). Icon `user`: Foundation has no book
+    icon and isn't in F6's lock.
+  - The role isn't in `AppUser` (`src/auth.ts`, locked), so the screens don't decide who may change linked
+    students: the reason field shows for linked rows and the server's `student_linked` / `reason_required` /
+    `ref_mismatch_linked` answers are shown as messages.
+  - The CSV preview (`src/api/registerCsv.ts`) is only a preview; the server's report decides.
+  - The dev database has the test lecturer `f6-check-…@classquiz.local` with two "Strategic Management" courses.
 
 ## F7 – Quiz settings and AI scope
 - **Depends on:** B8, B9, F2

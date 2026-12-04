@@ -509,7 +509,8 @@ export interface paths {
         post?: never;
         /**
          * Remove a row from this course's register
-         * @description Past attendance and the student's account are kept. Audited.
+         * @description Past attendance and the student's account are kept. Once the student is linked, only an admin can
+         *     remove their row, and must give a `reason`. Audited (with the reason).
          */
         delete: operations["removeRegisterRow"];
         options?: never;
@@ -1435,6 +1436,10 @@ export interface components {
             /** @description The student with this index has linked a Google account. */
             linked: boolean;
         };
+        RegisterRowRemoval: {
+            /** @description Required when an admin removes a linked student's row. Stored in the audit log. */
+            reason?: string;
+        };
         RegisterPage: {
             items: components["schemas"]["RegisterRow"][];
             nextCursor: string | null;
@@ -1456,10 +1461,11 @@ export interface components {
             status: "imported" | "skipped";
             /**
              * @description Set when skipped. `duplicate_index` / `duplicate_ref` mean already on this course's register;
-             *     `duplicate_in_file` means repeated earlier in the same file.
+             *     `duplicate_in_file` means repeated earlier in the same file; `ref_mismatch_linked` means the index
+             *     belongs to a linked student and the row's ref differs from the one they linked with.
              * @enum {string|null}
              */
-            reason?: "missing_field" | "invalid_name" | "invalid_ref" | "invalid_index" | "duplicate_in_file" | "duplicate_index" | "duplicate_ref" | null;
+            reason?: "missing_field" | "invalid_name" | "invalid_ref" | "invalid_index" | "duplicate_in_file" | "duplicate_index" | "duplicate_ref" | "ref_mismatch_linked" | null;
         };
         /**
          * @description GeoJSON Polygon (RFC 7946) with exactly one ring and no holes. Positions are `[longitude, latitude]` in
@@ -3056,9 +3062,25 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["CourseNotFound"];
-            /** @description `duplicate_index`, `duplicate_ref` (already on **this** course's register; never about other courses) */
+            /**
+             * @description `duplicate_index`, `duplicate_ref` (already on **this** course's register; never about other courses),
+             *     `ref_mismatch_linked` (this index belongs to a linked student whose linked ref is different)
+             */
             409: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /**
+             * @description `rate_limited`: more than 10 attempts in an hour by this caller to put a ref on a linked student's index,
+             *     right or wrong (so the limit can't be used to test refs). Wrong refs and refused attempts are audited.
+             */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -3111,6 +3133,19 @@ export interface operations {
             404: components["responses"]["CourseNotFound"];
             413: components["responses"]["FileTooLarge"];
             415: components["responses"]["UnsupportedFileType"];
+            /**
+             * @description `rate_limited`: more than 10 attempts in an hour by this caller to put a ref on a linked student's index,
+             *     right or wrong (so the limit can't be used to test refs). Wrong refs and refused attempts are audited.
+             */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     updateRegisterRow: {
@@ -3170,9 +3205,26 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `duplicate_index`, `duplicate_ref` (on this course's register) */
+            /**
+             * @description `duplicate_index`, `duplicate_ref` (on this course's register), `ref_mismatch_linked` (the new index
+             *     belongs to a linked student whose linked ref is different; an admin with a `reason` may still correct
+             *     a linked student's own row)
+             */
             409: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /**
+             * @description `rate_limited`: more than 10 attempts in an hour by this caller to put a ref on a linked student's index,
+             *     right or wrong (so the limit can't be used to test refs). Wrong refs and refused attempts are audited.
+             */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -3192,7 +3244,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RegisterRowRemoval"];
+            };
+        };
         responses: {
             /** @description Removed. */
             204: {
@@ -3201,8 +3257,28 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description `validation_failed`, `reason_required` (an admin removing a linked student's row) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
+            /**
+             * @description `forbidden` (not a lecturer or admin), `student_linked` (a lecturer tried to remove a linked
+             *     student's row; ask an admin)
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description `course_not_found`, `row_not_found` */
             404: {
                 headers: {

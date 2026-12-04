@@ -12,5 +12,10 @@ export const endpoints = {
   report: (pin: string) => `/sessions/${encodeURIComponent(pin)}/report`,
   review: (pin: string) => `/sessions/${encodeURIComponent(pin)}/review`,
   participant: (pin: string, id: string) => `/sessions/${encodeURIComponent(pin)}/participants/${encodeURIComponent(id)}`,
+  courses: "/courses", course: (id: string) => `/courses/${encodeURIComponent(id)}`,
+  register: (courseId: string) => `/courses/${encodeURIComponent(courseId)}/students`,
+  registerRow: (courseId: string, rowId: string) =>
+    `/courses/${encodeURIComponent(courseId)}/students/${encodeURIComponent(rowId)}`,
+  registerImport: (courseId: string) => `/courses/${encodeURIComponent(courseId)}/students/import`,
   aiQuestions: "/ai/questions", aiReport: (id: string) => `/ai/reports/${encodeURIComponent(id)}`,
 } as const;
