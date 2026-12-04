@@ -335,3 +335,19 @@ admin email were printed into the session output by a wrong redaction pattern. N
 shown.
 
 **Next:** P7.
+
+## B4 security follow-up, AGENTS rule, F1c (4 Dec 2026)
+
+**Backend commits:** `a92738d`, `08dcef1`, `30319d8`, `bdf9568` (contract) · `b986e49`, `5c3b45f` (register).
+- Removing a linked student's row: admin + reason only (`student_linked`, `reason_required`).
+- Adding, importing or editing onto a linked index needs the linked ref (`ref_mismatch_linked`,
+  `StudentLinks.refMatches`; B5 stores the linked ref's hash on the student record, added to B5's Done-when).
+- Security review follow-ups: every attempt on a linked index uses one of 10 per hour per caller (429, so the
+  limit can't test refs); wrong refs and refused attempts are audited in their own transaction.
+- `./mvnw test`: 112 run, 0 failures.
+
+**Frontend commits:** `5edeff6` (root AGENTS.md: never print secrets) · `a37c35c` F1c.
+- F1c: 3.4 kB lossless WebP logo with size attributes, decorative alt, no "Enter text" placeholder, invite note
+  instead of the sign-up link. Lighthouse mobile `/` 100/100, `/login` 99/100. `pnpm test` 54 passed.
+
+**Next:** P7.
