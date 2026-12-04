@@ -46,6 +46,44 @@ class GoogleSignInTest extends MariaDbTestBase {
     }
 
     @Test
+    void aValidStateFromAnotherBrowserIsRejected() throws Exception {
+        MockHttpServletResponse start = mvc.perform(get("/oauth2/authorization/google")).andReturn().getResponse();
+        assertThat(start.getHeader("Set-Cookie")).startsWith("cq_oauth=").contains("HttpOnly").contains("Secure")
+                .contains("SameSite=Lax").contains("Path=/login/oauth2/code");
+        String state = java.net.URLDecoder.decode(
+                start.getRedirectedUrl().replaceAll(".*[?&]state=([^&]+).*", "$1"), java.nio.charset.StandardCharsets.UTF_8);
+        // the attacker's callback link opened in the victim's browser: right state, no (or another) browser cookie
+        assertThat(mvc.perform(get("/login/oauth2/code/google").param("code", "x").param("state", state))
+                .andReturn().getResponse().getRedirectedUrl()).endsWith("#result=error");
+        assertThat(mvc.perform(get("/login/oauth2/code/google").param("code", "x").param("state", state)
+                        .cookie(new jakarta.servlet.http.Cookie("cq_oauth", "someone-else")))
+                .andReturn().getResponse().getRedirectedUrl()).endsWith("#result=error");
+    }
+
+    @Test
+    void theStateStoreReturnsARequestOnlyToItsBrowserAndOnlyOnce() {
+        GoogleSignIn.StateStore store = new GoogleSignIn.StateStore();
+        org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest auth =
+                org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest.authorizationCode()
+                        .authorizationUri("https://accounts.google.com/o/oauth2/v2/auth").clientId("c")
+                        .state("state-1").build();
+        MockHttpServletResponse saved = new MockHttpServletResponse();
+        store.saveAuthorizationRequest(auth, new MockHttpServletRequest(), saved);
+        String browser = saved.getCookie("cq_oauth").getValue();
+
+        MockHttpServletRequest stranger = new MockHttpServletRequest();
+        stranger.setParameter("state", "state-1");
+        assertThat(store.removeAuthorizationRequest(stranger, new MockHttpServletResponse())).isNull();
+
+        MockHttpServletRequest same = new MockHttpServletRequest();
+        same.setParameter("state", "state-1");
+        same.setCookies(new jakarta.servlet.http.Cookie("cq_oauth", browser));
+        assertThat(store.loadAuthorizationRequest(same)).isSameAs(auth);
+        assertThat(store.removeAuthorizationRequest(same, new MockHttpServletResponse())).isSameAs(auth);
+        assertThat(store.removeAuthorizationRequest(same, new MockHttpServletResponse())).isNull();
+    }
+
+    @Test
     void aCallbackWithAnUnknownStateGoesBackWithAnError() throws Exception {
         String location = mvc.perform(get("/login/oauth2/code/google").param("code", "x").param("state", "unknown"))
                 .andExpect(status().isFound()).andReturn().getResponse().getRedirectedUrl();
