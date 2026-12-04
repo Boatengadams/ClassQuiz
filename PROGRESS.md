@@ -188,3 +188,37 @@ Google OAuth client and `GOOGLE_CLIENT_ID`/`SECRET` are still needed before B5's
 the contract and B5's Notes say the lock is per index + Google account.
 
 **Next:** P4 – B3 Security, errors and audit.
+
+## P4 – B3 Security, errors and audit (4 Dec 2026)
+
+**Status:** done. **Commits:** `43dc3a2` security: add JWT auth, invite-only lecturer signup, audit log and
+error handling (B3) (on `backend`) · this commit on `frontend` (`PROGRESS.md`).
+
+**Built**
+
+- Spring Security 7: stateless JWT resource server (HS256, 15 min), `@PreAuthorize` roles on the lecturer
+  routes, CORS only for `APP_FRONTEND_ORIGIN`, CSRF off (bearer API; refresh cookie is `SameSite=Strict`).
+- Lecturer auth: invite-only signup, login (BCrypt), rotating refresh cookie `cq_refresh` (stored hashed,
+  `Path=/api/auth`, 30 days, reuse revokes the family, 10 s grace for concurrent refreshes), logout, me,
+  profile. Admin invites (create / list paged / revoke). First admin from `ADMIN_EMAIL` /
+  `ADMIN_INITIAL_PASSWORD`.
+- One error shape `{message, code, details}` for every error, including container and Spring status errors.
+- Insert-only `audit_log` (DB triggers), per-user Bucket4j rate limits in a bounded Caffeine cache, startup
+  check naming every missing env var. `V2__security.sql` (lecturers → email + role, invites,
+  refresh_tokens, audit_log).
+
+**Tests:** `./mvnw test`: 72 run, 0 failures (Testcontainers MariaDB 11.4). Code review (medium) run; 5
+findings fixed, 3 recorded in B3's Notes.
+
+**Needs you**
+
+- Add `ADMIN_EMAIL` and `ADMIN_INITIAL_PASSWORD` (10+ chars) to `backend_DB/.env`; the app won't start on
+  your `quizdb` without them while it has no admin.
+- Decide on the login rate-limit lockout risk (B3 Notes).
+- `backend_DB/` holds untracked `..env.swp` (a Vim swap file of `.env`), `.classpath`, `.project` and
+  `.settings/`. None is committed. Delete the swap file if no editor is open on `.env`.
+
+**Known gap until B8:** the B1 lecturer live stream (`/sessions/{pin}/live`) now needs a bearer token,
+which `EventSource` can't send.
+
+**Next:** P5 – F2.
