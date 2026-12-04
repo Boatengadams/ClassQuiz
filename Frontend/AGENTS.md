@@ -9,6 +9,7 @@ Project-wide rules (branches, Git, API contract, agreed decisions) are in `../AG
   Keep it that way, and don't add React itself.
 - Vite 8, TypeScript (strict), Tailwind CSS 4 via `@tailwindcss/vite`, pnpm 10, Node 22 (`.mise.toml`).
 - No state library: use component state and `@preact/signals` where state is shared.
+- Vitest for unit tests (`src/**/*.test.ts`, Node environment, `vitest.config.ts`). `lean-qr` draws QR codes.
 
 ## Commands
 
@@ -19,8 +20,8 @@ Run these from `Frontend/`:
 | Install | `pnpm install` |
 | Dev server (http://localhost:5173, proxies `/api` → `:8080`) | `pnpm dev` |
 | Production build | `pnpm build` |
-| Format | `pnpm format` |
-| Unit tests | `pnpm test` (Vitest, to be added) |
+| Format (whole project; one file: `pnpm exec oxfmt <file>`) | `pnpm format` |
+| Unit tests (Vitest) | `pnpm test` |
 | End-to-end tests | `pnpm e2e` (Playwright, to be added) |
 | Regenerate API types | `pnpm gen:api` (openapi-typescript from `../backend_DB/api/openapi.yaml`, to be added) |
 
