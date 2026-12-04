@@ -57,6 +57,9 @@ public final class CourseDtos {
                               boolean linked) {
     }
 
+    public record RegisterRowRemoval(@Size(min = 5, max = 500) String reason) {
+    }
+
     public record RegisterPage(List<RegisterRow> items, String nextCursor, int total) {
     }
 

@@ -6,6 +6,7 @@ import com.quiz.course.CourseDtos.ImportReport;
 import com.quiz.course.CourseDtos.RegisterPage;
 import com.quiz.course.CourseDtos.RegisterRow;
 import com.quiz.course.CourseDtos.RegisterRowInput;
+import com.quiz.course.CourseDtos.RegisterRowRemoval;
 import com.quiz.course.CourseDtos.RegisterRowUpdate;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -87,8 +88,9 @@ public class RegisterController {
 
     @DeleteMapping("/{rowId}")
     public ResponseEntity<Void> remove(@PathVariable String courseId, @PathVariable String rowId,
+                                       @Valid @RequestBody(required = false) RegisterRowRemoval body,
                                        @AuthenticationPrincipal Jwt jwt) {
-        register.remove(Caller.of(jwt), courseId, rowId);
+        register.remove(Caller.of(jwt), courseId, rowId, body == null ? null : body.reason());
         return ResponseEntity.noContent().build();
     }
 }

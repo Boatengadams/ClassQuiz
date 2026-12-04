@@ -9,9 +9,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -23,6 +25,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -46,6 +49,8 @@ class LinkedStudentRulesTest extends MariaDbTestBase {
     void linkedStudent() throws Exception {
         when(links.linked(anyCollection())).thenReturn(Set.of("700"));
         when(links.isLinked(anyString())).thenAnswer(a -> "700".equalsIgnoreCase(a.getArgument(0)));
+        when(links.refMatches(anyString(), anyString())).thenAnswer(a ->
+                !"700".equalsIgnoreCase(a.getArgument(0)) || "R-700".equalsIgnoreCase(a.getArgument(1)));
         when(usage.inUse(anyLong())).thenReturn(false);
         lecturer = TestAuth.bearer(jwt, TestAuth.createLecturer(jdbc, TestAuth.uniqueEmail("lnk"), "correct-horse-1"),
                 "LECTURER");
@@ -93,6 +98,94 @@ class LinkedStudentRulesTest extends MariaDbTestBase {
         String reason = jdbc.queryForObject("SELECT reason FROM audit_log WHERE action = 'register.update' "
                 + "AND target = ? ORDER BY id DESC LIMIT 1", String.class, "register_row:" + rowId);
         assertThat(reason).isEqualTo("Typo in the faculty list");
+    }
+
+    private org.springframework.test.web.servlet.ResultActions remove(String bearer, String reason) throws Exception {
+        var request = delete("/courses/" + courseId + "/students/" + rowId).header("Authorization", bearer);
+        if (reason != null) {
+            request.contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("reason", reason)));
+        }
+        return mvc.perform(request);
+    }
+
+    private org.springframework.test.web.servlet.ResultActions add(String bearer, String ref, String index)
+            throws Exception {
+        return mvc.perform(post("/courses/" + courseId + "/students").header("Authorization", bearer)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsString(Map.of("name", "Akua Linked", "refId", ref, "indexNumber", index))));
+    }
+
+    @Test
+    void onlyAnAdminWithAReasonRemovesALinkedStudent() throws Exception {
+        remove(lecturer, null).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("student_linked"));
+        remove(lecturer, "Left the course").andExpect(status().isForbidden());
+        String admin = TestAuth.adminBearer(jwt, jdbc);
+        remove(admin, null).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("reason_required"));
+        remove(admin, "Hi").andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("validation_failed"));
+        remove(admin, "Withdrew from the course").andExpect(status().isNoContent());
+        String reason = jdbc.queryForObject("SELECT reason FROM audit_log WHERE action = 'register.remove' "
+                + "AND target = ?", String.class, "register_row:" + rowId);
+        assertThat(reason).isEqualTo("Withdrew from the course");
+    }
+
+    @Test
+    void reAddingALinkedIndexNeedsTheLinkedRef() throws Exception {
+        remove(TestAuth.adminBearer(jwt, jdbc), "Duplicate entry on the list").andExpect(status().isNoContent());
+        add(lecturer, "R-999", "700").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ref_mismatch_linked"));
+        add(lecturer, "r-700", "700").andExpect(status().isCreated());
+    }
+
+    @Test
+    void mismatchAttemptsAreAuditedAndLimited() throws Exception {
+        remove(TestAuth.adminBearer(jwt, jdbc), "Duplicate entry on the list").andExpect(status().isNoContent());
+        for (int i = 0; i < 10; i++) {
+            add(lecturer, "R-9" + i, "700").andExpect(status().isConflict());
+        }
+        add(lecturer, "R-950", "700").andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("rate_limited"));
+        Integer audited = jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE action = 'register.ref_mismatch' "
+                + "AND target = ?", Integer.class, "course:" + courseId);
+        assertThat(audited).isEqualTo(11);
+        String details = jdbc.queryForObject("SELECT CAST(details AS CHAR) FROM audit_log WHERE action = "
+                + "'register.ref_mismatch' AND target = ? LIMIT 1", String.class, "course:" + courseId);
+        assertThat(details).contains("700").doesNotContain("R-9");
+    }
+
+    @Test
+    void importingALinkedIndexNeedsTheLinkedRef() throws Exception {
+        remove(TestAuth.adminBearer(jwt, jdbc), "Duplicate entry on the list").andExpect(status().isNoContent());
+        importCsv("name,refId,indexNumber\nAkua Linked,R-999,700\n")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rows[0].status").value("skipped"))
+                .andExpect(jsonPath("$.rows[0].reason").value("ref_mismatch_linked"))
+                .andExpect(jsonPath("$.imported").value(0));
+        importCsv("name,refId,indexNumber\nAkua Linked,R-700,700\n")
+                .andExpect(jsonPath("$.rows[0].status").value("imported"));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions importCsv(String csv) throws Exception {
+        return mvc.perform(multipart("/courses/" + courseId + "/students/import")
+                .file(new MockMultipartFile("file", "r.csv", "text/csv", csv.getBytes(StandardCharsets.UTF_8)))
+                .header("Authorization", lecturer));
+    }
+
+    @Test
+    void anEditCannotMoveARowOntoALinkedIndexWithAnotherRef() throws Exception {
+        String other = mapper.readTree(add(lecturer, "R-800", "800").andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString()).get("id").asString();
+        remove(TestAuth.adminBearer(jwt, jdbc), "Duplicate entry on the list").andExpect(status().isNoContent());
+        mvc.perform(put("/courses/" + courseId + "/students/" + other).header("Authorization", lecturer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Someone\",\"indexNumber\":\"700\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ref_mismatch_linked"));
+    }
+
+    @Test
+    void anAdminWithAReasonMayCorrectALinkedStudentsRef() throws Exception {
+        edit(TestAuth.adminBearer(jwt, jdbc), Map.of("name", "Akua Linked", "indexNumber", "700", "refId", "R-701",
+                "reason", "Ref was mistyped in the faculty list"))
+                .andExpect(status().isOk());
     }
 
     @Test

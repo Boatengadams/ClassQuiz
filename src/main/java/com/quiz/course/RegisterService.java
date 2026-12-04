@@ -11,10 +11,15 @@ import com.quiz.course.CourseDtos.RegisterRowInput;
 import com.quiz.course.CourseDtos.RegisterRowUpdate;
 import com.quiz.course.RegisterRepository.NewRow;
 import com.quiz.course.RegisterRepository.Row;
+import com.quiz.common.RateLimiter;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -30,16 +35,29 @@ import java.util.Set;
 @Service
 public class RegisterService {
 
+    /**
+     * A wrong ref for a linked index is an answer to "is this the ref they linked with?", so those attempts are
+     * limited per caller and audited even though the request fails.
+     */
+    static final RateLimiter.Limit REF_MISMATCH = new RateLimiter.Limit("register-ref-mismatch", 10,
+            Duration.ofHours(1));
+
     private final CourseService courses;
     private final RegisterRepository rows;
     private final StudentLinks links;
     private final AuditService audit;
+    private final RateLimiter rateLimiter;
+    private final TransactionTemplate separateTransaction;
 
-    public RegisterService(CourseService courses, RegisterRepository rows, StudentLinks links, AuditService audit) {
+    public RegisterService(CourseService courses, RegisterRepository rows, StudentLinks links, AuditService audit,
+                           RateLimiter rateLimiter, PlatformTransactionManager transactions) {
         this.courses = courses;
         this.rows = rows;
         this.links = links;
         this.audit = audit;
+        this.rateLimiter = rateLimiter;
+        this.separateTransaction = new TransactionTemplate(transactions);
+        this.separateTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     public RegisterPage list(Caller caller, String courseId, String q, int limit, String cursor) {
@@ -64,6 +82,9 @@ public class RegisterService {
         NewRow row = new NewRow(in.name().trim(), in.refId(), in.indexNumber());
         checkName(row.name());
         checkFree(course, row.indexNumber(), row.refId(), null);
+        if (!links.refMatches(row.indexNumber(), row.refId())) {
+            throw rejectMismatch(caller, course, row.indexNumber());
+        }
         long id;
         try {
             id = rows.insert(course, row);
@@ -99,6 +120,12 @@ public class RegisterService {
         }
         String ref = refChanged ? in.refId() : old.refId();
         checkFree(course, index, ref, old.id());
+        // Moving a row onto a linked student's index needs their linked ref. Only an admin with a reason may
+        // correct a linked student's own row (same index) to another ref.
+        boolean adminCorrectingOwnRow = caller.admin() && reason != null && !indexChanged;
+        if ((indexChanged || refChanged) && !adminCorrectingOwnRow && !links.refMatches(index, ref)) {
+            throw rejectMismatch(caller, course, index);
+        }
         try {
             rows.update(old.id(), name, ref, index);
         } catch (DuplicateKeyException race) {
@@ -119,12 +146,22 @@ public class RegisterService {
     }
 
     @Transactional
-    public void remove(Caller caller, String courseId, String rowId) {
+    public void remove(Caller caller, String courseId, String rowId, String reasonText) {
         long course = courseOf(caller, courseId);
         rows.lockCourse(course);
         Row old = rows.find(course, parseRowId(rowId)).orElseThrow(RegisterService::rowNotFound);
+        String reason = reasonText == null || reasonText.isBlank() ? null : reasonText.trim();
+        if (links.isLinked(old.indexNumber())) {
+            if (!caller.admin()) {
+                throw ApiException.forbidden("student_linked",
+                        "This student has linked their account. Ask an admin to remove them.");
+            }
+            if (reason == null) {
+                throw ApiException.badRequest("reason_required", "Give a reason for removing a linked student.");
+            }
+        }
         rows.delete(old.id());
-        audit.record(caller.actor(), "register.remove", "register_row:" + old.id(), null,
+        audit.record(caller.actor(), "register.remove", "register_row:" + old.id(), reason,
                 Map.of("courseId", String.valueOf(course), "indexNumber", old.indexNumber()));
     }
 
@@ -140,6 +177,9 @@ public class RegisterService {
         Set<String> fileRefs = new HashSet<>();
         List<NewRow> accepted = new ArrayList<>();
         List<ImportRow> report = new ArrayList<>();
+        List<String> mismatched = new ArrayList<>();
+        Set<String> linkedIndexes = links.linked(lines.stream()
+                .filter(l -> l.problem() == null).map(RegisterCsv.Line::indexNumber).toList());
         for (RegisterCsv.Line line : lines) {
             String problem = line.problem();
             String index = line.indexNumber().toLowerCase(Locale.ROOT);
@@ -151,6 +191,10 @@ public class RegisterService {
                     problem = "duplicate_index";
                 } else if (courseRefs.contains(ref)) {
                     problem = "duplicate_ref";
+                } else if (linkedIndexes.contains(index) && !links.refMatches(line.indexNumber(), line.refId())) {
+                    rateLimiter.check(REF_MISMATCH, caller.actor().type() + ":" + caller.id());
+                    mismatched.add(line.indexNumber());
+                    problem = "ref_mismatch_linked";
                 }
             }
             if (!line.indexNumber().isEmpty()) {
@@ -173,7 +217,8 @@ public class RegisterService {
         }
         int skipped = report.size() - accepted.size();
         audit.record(caller.actor(), "register.import", "course:" + course, null,
-                Map.of("imported", accepted.size(), "skipped", skipped, "rows", report.size()));
+                Map.of("imported", accepted.size(), "skipped", skipped, "rows", report.size(),
+                        "refMismatchIndexNumbers", mismatched));
         return new ImportReport(accepted.size(), skipped, report);
     }
 
@@ -221,6 +266,22 @@ public class RegisterService {
 
     private static ApiException rowNotFound() {
         return ApiException.notFound("row_not_found", "No such student on this course's register.");
+    }
+
+    /**
+     * Audits the attempt in its own transaction (the request's is rolled back), uses one call of the
+     * per-caller limit (429 when spent) and returns the 409 to throw.
+     */
+    private ApiException rejectMismatch(Caller caller, long course, String indexNumber) {
+        separateTransaction.executeWithoutResult(status -> audit.record(caller.actor(), "register.ref_mismatch",
+                "course:" + course, null, Map.of("indexNumber", indexNumber)));
+        rateLimiter.check(REF_MISMATCH, caller.actor().type() + ":" + caller.id());
+        return refMismatch();
+    }
+
+    private static ApiException refMismatch() {
+        return ApiException.conflict("ref_mismatch_linked",
+                "This index number belongs to a linked student, and the ref doesn't match. Ask an admin.");
     }
 
     private static ApiException duplicateIndex() {
