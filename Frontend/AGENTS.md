@@ -46,6 +46,12 @@ Never put a secret in any `VITE_*` variable, because these are compiled into the
 - CSS: `index.css` is global and the Tailwind entry. There is one stylesheet per flow. Keep `@import` first
   and global element styles in `@layer base`.
 
+## Task lock
+
+Tasks are in `TASKS.md`. Work only on the task the prompt names, and change only the files it lists under
+"May change". The full lock rules are in `../AGENTS.md` under "Task lock", and they override anything else
+here. If you need to touch a locked file, stop and ask.
+
 ## Rules
 
 ### Code

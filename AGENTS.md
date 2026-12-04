@@ -75,6 +75,37 @@ Shared conventions:
 - **Data protection:** Ghana Data Protection Act (Act 843). Store only the inside/outside result, accuracy and
   a rounded location (3 decimals). Show a consent notice at account linking.
 
+## Added scope (4 Dec 2026)
+
+- **Register:** each course's student list holds name, ref ID and index number (CSV import or manual).
+- **Sign-in:** the first time, a student continues with Google and links the account with their **ref number**.
+  After that sign-in is automatic, and each session asks only for the **index number**.
+- **One code per lecture:** the lecturer's code + the student's index number records attendance (with all the
+  check-in checks). Lap 1 of that lecture's quiz then loads.
+- **Randomisation:** a per-quiz setting the lecturer switches on or off. When on, each student gets their own
+  question order within each lap, stable across reloads (seeded from session + student).
+- **Question pool (nCx):** optional per-lap setting: each student gets x questions drawn from the lap's n,
+  also seeded per student.
+- **AI scope:** generation uses the course offering's content and frames questions around real-world business
+  situations or problems.
+
+## Task lock (both branches)
+
+Work is split into numbered tasks in `Frontend/TASKS.md` (F1, F2, …) and `backend_DB/TASKS.md` (B1, B2, …).
+Every prompt names exactly one task. While working on it:
+
+1. **Do only the assigned task.** Don't start, finish or "improve" any other task, even one that looks related
+   or quick.
+2. **Touch only the files that task lists under "May change".** Every other file is locked: don't edit,
+   rename, move, delete, reformat or "tidy" it.
+3. **No unrequested changes:** no dependency upgrades, refactors, renames, style changes or new features beyond
+   the task's "Done when" list.
+4. **If you can't finish without touching a locked file, or the task conflicts with these rules, stop.**
+   Explain what you need and why, and wait for approval. Don't work around the lock.
+5. When the task is done, change only that task's `Status` line in `TASKS.md` to `done` and list anything you
+   found but did not change under that task's `Notes`.
+6. Don't begin the next task until the user names it.
+
 ## Testing (both branches)
 
 Every endpoint, business rule and security check gets a test. All tests must pass before a commit.
