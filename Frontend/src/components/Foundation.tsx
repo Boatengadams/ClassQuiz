@@ -171,7 +171,6 @@ export function TextInput({
       <input
         disabled={state === "disabled"}
         value={state === "filled" ? "Introduction to Biology" : undefined}
-        placeholder="Enter text"
         readOnly={state === "filled"}
         aria-invalid={invalid || undefined}
         {...props}

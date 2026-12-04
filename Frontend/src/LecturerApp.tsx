@@ -137,7 +137,7 @@ export function LoginScreen({ onSuccess }: { onSuccess: (user: AppUser) => void 
           </label>
           <Button type="submit" visualState={loading ? "loading" : "default"} disabled={loading}>{loading ? "Signing in" : "Sign in"}</Button>
         </form>
-        <a className="account-link" href="/signup">New here? Create an account</a>
+        <p className="account-link">Have an invite link? Check your email from the admin.</p>
       </div>
     </main>
   );

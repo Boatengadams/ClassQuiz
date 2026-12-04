@@ -75,6 +75,25 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - Removed from global CSS: glass `backdrop-filter` blur on every panel, the hover lift on every card, and the
     sheen sweep on buttons (non-transform/opacity transitions). Card hover is kept only on list rows.
 
+## F1c – Fix the F1b findings in screens no later task rewrites
+- **Depends on:** F1b
+- **May change:** `src/App.tsx`, the login/landing parts of `src/LecturerApp.tsx`, `src/components/Foundation.tsx`,
+  `src/assets/` (logo), `src/components/ClassQuizLogo.tsx`
+- **Done when:**
+  - The logo is an optimised SVG or WebP of 5 kB or less, with correct size attributes.
+  - The logo's alt is empty when the name is shown next to it.
+  - No field shows the placeholder "Enter text" (real hints or none).
+  - "Create an account" becomes "Have an invite link? Check your email from the admin." (no sign-up link).
+  - Lighthouse stays at 90 or above.
+- **Status:** done
+- **Notes:**
+  - Logo: 128 px lossless WebP, 3.4 kB (was a 40 kB 512 px PNG), `width`/`height` 128. Vite inlines it (under
+    4 kB), so the logo chunk grew 4.53 → 8.42 kB gzipped but the separate image request is gone.
+  - `ClassQuizLogo` is decorative by default (`alt=""`) and takes `alt` where it stands alone. The tablet rail in
+    `LecturerApp.tsx` shows it without the name; it isn't a login/landing part, so it wasn't changed (the rail is
+    labelled "Creator navigation").
+  - Lighthouse mobile: `/` 100 / 100, `/login` 99 / 100 (Performance / Accessibility).
+
 ## F2 – Generated API types and secure client
 - **Depends on:** B2 approved, B3
 - **May change:** `package.json`, `pnpm-lock.yaml`, `src/api/**`, `src/auth.ts`, `src/LecturerApp.tsx`
