@@ -91,9 +91,14 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - OpenAPI 3.1, 67 operations in 16 tags (the brief said "about 40"; the extra ones are invites, admin search,
     manual attendance, passkey list, check-in list, play state/ranking/result/review, release answers, stream
     tickets and the dev login). Every operation has `operationId`, `x-roles` and its error codes in the response descriptions.
-  - Lint: `npx @redocly/cli lint` was **not run**. The session's permission classifier blocked downloading
-    the package. A local check (YAML parses, every `$ref` resolves, unique operation IDs, path params
-    declared, 4xx on every operation, no unused components) passed. The user should run the lint.
+  - Lint: `npx --no-install @redocly/cli lint api/openapi.yaml` (Redocly CLI 2.87.0) reports **0 errors and
+    0 warnings**, with 3 problems explicitly ignored. Fixes after the user's first lint run (6 errors,
+    6 warnings): every `description` inside a `{ … }` flow mapping is now quoted (commas had split them into
+    bogus keys), `info.license` is `Proprietary` (`LicenseRef-Proprietary`), and the Google callback has a
+    400 `oauth_state_invalid`.
+  - `redocly.yaml` extends `recommended` with `no-server-example.com: off`. Redocly can't configure rules per
+    path, so `.redocly.lint-ignore.yaml` ignores `operation-2xx-response` for the two Google redirect routes
+    and `operation-4xx-response` for `/oauth2/authorization/google` only.
   - **Decisions made (review at G1):**
     - SSE auth: `EventSource` can't send headers, so `POST /stream-tickets` returns a 60-second single-use
       ticket for `?ticket=` on the two streams. Reconnect = new ticket.

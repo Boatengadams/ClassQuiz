@@ -1,0 +1,8 @@
+# Redocly CLI lint config for api/openapi.yaml.
+# Run from this folder: npx @redocly/cli lint api/openapi.yaml
+extends:
+  - recommended
+
+rules:
+  # The dev server URL is localhost on purpose.
+  no-server-example.com: off

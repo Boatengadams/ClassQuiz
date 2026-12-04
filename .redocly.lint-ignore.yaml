@@ -1,0 +1,9 @@
+# Lint warnings accepted on purpose (read by Redocly CLI next to redocly.yaml).
+# Only the two Google OAuth redirect routes: they answer with 302 redirects handled by the browser and
+# Spring Security, so they have no 2xx response, and /oauth2/authorization/google has no 4xx either.
+api/openapi.yaml:
+  operation-2xx-response:
+    - '#/paths/~1oauth2~1authorization~1google/get/responses'
+    - '#/paths/~1login~1oauth2~1code~1google/get/responses'
+  operation-4xx-response:
+    - '#/paths/~1oauth2~1authorization~1google/get/responses'
