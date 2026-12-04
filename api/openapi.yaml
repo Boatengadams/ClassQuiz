@@ -931,7 +931,10 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "409":
-          description: "`duplicate_index`, `duplicate_ref` (on this course's register)"
+          description: |
+            `duplicate_index`, `duplicate_ref` (on this course's register), `ref_mismatch_linked` (the new index
+            belongs to a linked student whose linked ref is different; an admin with a `reason` may still correct
+            a linked student's own row)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
