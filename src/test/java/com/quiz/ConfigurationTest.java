@@ -42,13 +42,28 @@ class ConfigurationTest {
     }
 
     @Test
-    void startupFailsWhenDatabaseVariablesAreMissing() {
+    void jwtSecretComesOnlyFromTheEnvironment() throws Exception {
+        Properties p = PropertiesLoaderUtils.loadProperties(new ClassPathResource("application.properties"));
+        assertThat(p.getProperty("app.jwt.secret")).isEqualTo("${JWT_SECRET}");
+        assertThat(p.getProperty("app.admin.email")).isEqualTo("${ADMIN_EMAIL:}");
+        assertThat(p.getProperty("app.admin.initial-password")).isEqualTo("${ADMIN_INITIAL_PASSWORD:}");
+    }
+
+    @Test
+    void startupFailsNamingEveryMissingVariable() {
         assumeTrue(System.getenv("DB_URL") == null && System.getenv("DB_USER") == null
-                && System.getenv("DB_PASSWORD") == null, "DB_* variables are set in this environment");
+                && System.getenv("DB_PASSWORD") == null && System.getenv("JWT_SECRET") == null,
+                "DB_* / JWT_SECRET variables are set in this environment");
         SpringApplication app = new SpringApplication(QuizApplication.class);
-        // Fails before any connection attempt. Boot keeps the unresolved "${DB_URL}" as literal text,
-        // so the error is "'url' must start with "jdbc"" rather than naming the variable.
+        // The check runs before any bean is created, so nothing has tried to connect yet.
         assertThatThrownBy(() -> app.run("--server.port=0").close())
-                .hasStackTraceContaining("'url' must start with \"jdbc\"");
+                .hasStackTraceContaining("missing required environment variables: DB_URL, DB_USER, DB_PASSWORD, JWT_SECRET")
+                .satisfies(e -> assertThat(stackTrace(e)).doesNotContain("Access denied").doesNotContain("Flyway"));
+    }
+
+    private static String stackTrace(Throwable e) {
+        java.io.StringWriter w = new java.io.StringWriter();
+        e.printStackTrace(new java.io.PrintWriter(w));
+        return w.toString();
     }
 }

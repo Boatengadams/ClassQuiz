@@ -7,6 +7,7 @@ import com.quiz.QuizRepository.Session;
 import com.quiz.RankingService.Entry;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -41,6 +42,7 @@ public class SessionController {
 
     // ================= Lecturer (auth comes later) =================
 
+    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
     @PostMapping("/sessions")
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, Object> createSession(@RequestBody CreateSessionRequest req) {
@@ -55,6 +57,7 @@ public class SessionController {
         return m;
     }
 
+    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
     @PostMapping("/sessions/{pin}/start")
     public Map<String, Object> start(@PathVariable String pin) {
         Session s = session(pin);
@@ -62,6 +65,7 @@ public class SessionController {
         return Map.of("status", "running");
     }
 
+    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
     @PostMapping("/sessions/{pin}/end")
     public Map<String, Object> end(@PathVariable String pin) {
         Session s = session(pin);
@@ -69,6 +73,7 @@ public class SessionController {
         return Map.of("status", "ended");
     }
 
+    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
     @GetMapping(value = "/sessions/{pin}/live", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter liveStream(@PathVariable String pin) {
         session(pin);
@@ -76,6 +81,7 @@ public class SessionController {
     }
 
     /** Same data as /live, as a normal request. Handy for testing. */
+    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
     @GetMapping("/sessions/{pin}/snapshot")
     public Map<String, Object> snapshot(@PathVariable String pin) {
         session(pin);

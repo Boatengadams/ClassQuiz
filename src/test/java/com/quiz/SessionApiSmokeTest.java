@@ -1,5 +1,6 @@
 package com.quiz;
 
+import com.quiz.common.JwtService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,7 +32,13 @@ class SessionApiSmokeTest extends MariaDbTestBase {
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper mapper;
     @Autowired Environment env;
+    @Autowired JwtService jwt;
     @LocalServerPort int port;
+
+    /** Lecturer routes need a LECTURER or ADMIN token since B3. */
+    private String lecturer() {
+        return TestAuth.adminBearer(jwt, jdbc);
+    }
 
     @BeforeEach
     void seedQuiz() {
@@ -59,7 +66,7 @@ class SessionApiSmokeTest extends MariaDbTestBase {
                 .andReturn().getResponse().getContentAsString();
         long q1 = mapper.readTree(lap).get("questions").get(0).get("id").asLong();
 
-        mvc.perform(post("/sessions/" + pin + "/start")).andExpect(status().isOk())
+        mvc.perform(post("/sessions/" + pin + "/start").header("Authorization", lecturer())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("running"));
 
         String answer = "{\"answers\":[{\"questionId\":" + q1 + ",\"option\":\"A\",\"timeMs\":2000}]}";
@@ -82,12 +89,12 @@ class SessionApiSmokeTest extends MariaDbTestBase {
         assertThat(jdbc.queryForObject("SELECT sc.correct FROM scores sc JOIN sessions s ON s.id = sc.session_id "
                 + "WHERE s.pin = ?", Integer.class, pin)).isEqualTo(1);
 
-        mvc.perform(get("/sessions/" + pin + "/snapshot"))
+        mvc.perform(get("/sessions/" + pin + "/snapshot").header("Authorization", lecturer()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("running"))
                 .andExpect(jsonPath("$.questions[0].questionId").value(q1));
 
-        mvc.perform(post("/sessions/" + pin + "/end")).andExpect(status().isOk())
+        mvc.perform(post("/sessions/" + pin + "/end").header("Authorization", lecturer())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ended"));
     }
 
@@ -95,7 +102,7 @@ class SessionApiSmokeTest extends MariaDbTestBase {
     void answerWithoutTimeMsIsStillAcceptedAsBeforeTheUpgrade() throws Exception {
         String pin = createSession();
         String token = join(pin, "7654321");
-        mvc.perform(post("/sessions/" + pin + "/start")).andExpect(status().isOk());
+        mvc.perform(post("/sessions/" + pin + "/start").header("Authorization", lecturer())).andExpect(status().isOk());
         long q = jdbc.queryForObject("SELECT id FROM questions WHERE quiz_id = 501 AND position = 2", Long.class);
 
         // Jackson 2 turned a missing int into 0; Jackson 3's own default would reject the whole batch.
@@ -108,23 +115,29 @@ class SessionApiSmokeTest extends MariaDbTestBase {
 
     @Test
     void unknownPinIsNotFound() throws Exception {
-        mvc.perform(get("/sessions/000000/snapshot")).andExpect(status().isNotFound());
+        mvc.perform(get("/sessions/000000/snapshot").header("Authorization", lecturer()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("unknown_pin"));
     }
 
     @Test
-    void errorResponsesFromTheRealServerHideMessages() throws Exception {
+    void errorResponsesFromTheRealServerCarryTheCodeButNoInternals() throws Exception {
         HttpResponse<String> res = HttpClient.newHttpClient().send(
-                HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/sessions/000000/snapshot")).build(),
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/sessions/000000/snapshot"))
+                        .header("Authorization", lecturer()).build(),
                 HttpResponse.BodyHandlers.ofString());
         assertThat(res.statusCode()).isEqualTo(404);
-        assertThat(res.body()).doesNotContain("unknown_pin").doesNotContain("Exception").doesNotContain("trace");
+        // B3: codes such as unknown_pin reach clients again, in {message, code}
+        JsonNodeAssert.code(mapper, res.body(), "unknown_pin");
+        assertThat(res.body()).doesNotContain("Exception").doesNotContain("trace").doesNotContain("com.quiz");
     }
 
     @Test
     void realServerAnswersUnderTheApiContextPath() throws Exception {
         String pin = createSession();
         HttpResponse<String> res = HttpClient.newHttpClient().send(
-                HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/sessions/" + pin + "/snapshot")).build(),
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/sessions/" + pin + "/snapshot"))
+                        .header("Authorization", lecturer()).build(),
                 HttpResponse.BodyHandlers.ofString());
         assertThat(res.statusCode()).isEqualTo(200);
         assertThat(res.body()).contains("\"status\":\"created\"");
@@ -137,7 +150,8 @@ class SessionApiSmokeTest extends MariaDbTestBase {
     }
 
     private String createSession() throws Exception {
-        String created = mvc.perform(post("/sessions").contentType(MediaType.APPLICATION_JSON)
+        String created = mvc.perform(post("/sessions").header("Authorization", lecturer())
+                        .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"quizId\":501,\"laps\":1}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.pin").isString())
@@ -155,5 +169,13 @@ class SessionApiSmokeTest extends MariaDbTestBase {
                 .andExpect(jsonPath("$.laps[0].questionCount").value(2))
                 .andReturn().getResponse().getContentAsString();
         return mapper.readTree(joined).get("token").asString();
+    }
+
+    /** Reads the error body's code. */
+    static final class JsonNodeAssert {
+        static void code(ObjectMapper mapper, String body, String expected) {
+            assertThat(mapper.readTree(body).get("code").asString()).isEqualTo(expected);
+            assertThat(mapper.readTree(body).get("message").asString()).isNotBlank();
+        }
     }
 }

@@ -1,12 +1,16 @@
 -- Dev-only sample data. The app loads it on startup only under the `dev` profile
 -- (spring.sql.init in application.properties), after Flyway has migrated the schema.
 -- Never load it into production, and never put a real or plaintext password here.
--- Every insert is INSERT IGNORE, so restarting the app does not duplicate rows or fail.
+-- Every insert is INSERT IGNORE (the dev lecturer: ON DUPLICATE KEY UPDATE of its hash), so restarting
+-- the app does not duplicate rows or fail.
 
--- Lecturer "lecturer": BCrypt hash of a random password that was not kept, so nobody can
--- sign in with it. Replace it with your own hash when lecturer sign-in (B3) exists.
-INSERT IGNORE INTO lecturers (username, password_hash, display_name)
-VALUES ('lecturer', '{bcrypt}$2a$10$UDH7wpJ7dNrgtf8q0GVAPuHiTJ9PEPF3wxGzQHOv4P7PFI0/Ix.Mm', 'Demo Lecturer');
+-- Dev lecturer: sign in as lecturer@classquiz.local with the DEV-ONLY password documented under B3 in
+-- TASKS.md. Only its BCrypt hash is stored here. This row exists only in dev databases.
+-- ON DUPLICATE KEY UPDATE also resets the hash on a dev database migrated from before V2.
+INSERT INTO lecturers (email, password_hash, display_name, role)
+VALUES ('lecturer@classquiz.local', '{bcrypt}$2a$10$amVNLbmZQXUNrxTdsTTnn.YZF7USopd0igT3PM32D33dMwObVqFaW',
+        'Demo Lecturer', 'LECTURER')
+ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash);
 
 INSERT IGNORE INTO quizzes (id, title, owner) VALUES (1, 'Intro to Operating Systems', 'lecturer');
 

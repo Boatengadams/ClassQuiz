@@ -31,5 +31,17 @@ public abstract class MariaDbTestBase {
         registry.add("spring.datasource.url", MARIADB::getJdbcUrl);
         registry.add("spring.datasource.username", MARIADB::getUsername);
         registry.add("spring.datasource.password", MARIADB::getPassword);
+        securityProperties(registry);
+    }
+
+    /** Test-only security settings (B3): a JWT key and the first admin. Never used outside tests. */
+    public static final String TEST_JWT_SECRET = "test-only-jwt-secret-0123456789-abcdefghijklmnop";
+    public static final String TEST_ADMIN_EMAIL = "admin@test.local";
+    public static final String TEST_ADMIN_PASSWORD = "admin-test-password";
+
+    public static void securityProperties(DynamicPropertyRegistry registry) {
+        registry.add("app.jwt.secret", () -> TEST_JWT_SECRET);
+        registry.add("app.admin.email", () -> TEST_ADMIN_EMAIL);
+        registry.add("app.admin.initial-password", () -> TEST_ADMIN_PASSWORD);
     }
 }

@@ -11,20 +11,28 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** On an empty database, Flyway runs V1 and creates every table the app uses. */
+/** On an empty database, Flyway runs every migration and creates every table the app uses. */
 class FlywayMigrationTest extends MariaDbTestBase {
 
     @Autowired
     JdbcTemplate jdbc;
 
     @Test
-    void appliesBaselineMigrationToEmptyDatabase() {
+    void appliesEveryMigrationToEmptyDatabase() {
         List<Map<String, Object>> history = jdbc.queryForList(
                 "SELECT version, type, success FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank");
-        assertThat(history).hasSize(1);
-        assertThat(history.getFirst().get("version")).isEqualTo("1");
-        assertThat(history.getFirst().get("type")).isEqualTo("SQL");
-        assertThat(history.getFirst().get("success")).isIn(true, 1);
+        assertThat(history).extracting(r -> r.get("version")).containsExactly("1", "2");
+        assertThat(history).allSatisfy(r -> {
+            assertThat(r.get("type")).isEqualTo("SQL");
+            assertThat(r.get("success")).isIn(true, 1);
+        });
+    }
+
+    @Test
+    void v2MovesLecturersToEmailWithRoles() {
+        List<String> columns = jdbc.queryForList("SELECT column_name FROM information_schema.columns "
+                + "WHERE table_schema = DATABASE() AND table_name = 'lecturers'", String.class);
+        assertThat(columns).contains("email", "role", "password_hash").doesNotContain("username");
     }
 
     @Test
@@ -32,7 +40,7 @@ class FlywayMigrationTest extends MariaDbTestBase {
         List<String> tables = jdbc.queryForList(
                 "SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()", String.class);
         assertThat(tables).contains("quizzes", "questions", "sessions", "participants", "answers",
-                "scores", "question_stats", "ai_report", "lecturers");
+                "scores", "question_stats", "ai_report", "lecturers", "invites", "refresh_tokens", "audit_log");
     }
 
     @Test

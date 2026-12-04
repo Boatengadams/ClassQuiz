@@ -27,15 +27,21 @@ class DevSeedTest extends MariaDbTestBase {
     }
 
     @Test
-    void lecturerPasswordIsABcryptHash() {
-        String hash = jdbc.queryForObject("SELECT password_hash FROM lecturers WHERE username = 'lecturer'", String.class);
+    void lecturerPasswordIsABcryptHashOfTheDocumentedDevPassword() {
+        String hash = jdbc.queryForObject("SELECT password_hash FROM lecturers WHERE email = 'lecturer@classquiz.local'",
+                String.class);
         assertThat(hash).matches("\\{bcrypt}\\$2[aby]\\$\\d{2}\\$.{53}");
+        // the dev-only password documented under B3 in TASKS.md
+        assertThat(TestAuth.ENCODER.matches("dev-lecturer-pass-1", hash)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT role FROM lecturers WHERE email = 'lecturer@classquiz.local'",
+                String.class)).isEqualTo("LECTURER");
     }
 
     @Test
     void seedFileHasNoPlaintextPassword() throws Exception {
         String seed = Files.readString(Path.of("db/seed.sql"));
-        assertThat(seed).doesNotContain("{noop}").doesNotContain("changeme").doesNotContain("USE ");
+        assertThat(seed).doesNotContain("{noop}").doesNotContain("changeme").doesNotContain("USE ")
+                .doesNotContain("dev-lecturer-pass-1");
     }
 
     @Test
@@ -43,7 +49,7 @@ class DevSeedTest extends MariaDbTestBase {
         int before = jdbc.queryForObject("SELECT COUNT(*) FROM questions", Integer.class);
         new ResourceDatabasePopulator(new FileSystemResource("db/seed.sql")).execute(dataSource);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM questions", Integer.class)).isEqualTo(before);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM lecturers WHERE username = 'lecturer'", Integer.class))
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM lecturers WHERE email = 'lecturer@classquiz.local'", Integer.class))
                 .isEqualTo(1);
     }
 }

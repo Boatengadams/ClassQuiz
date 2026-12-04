@@ -172,8 +172,50 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     token is shown once. Signup needs the token and that email (`invite_invalid`). Invites are audited.
   - At startup, when no admin exists, the first admin is created from `ADMIN_EMAIL` and
     `ADMIN_INITIAL_PASSWORD` (the startup check names them if they're missing in that case only).
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - **Dev-only sign-in (dev profile seed):** `lecturer@classquiz.local` / `dev-lecturer-pass-1`. Only its
+    BCrypt hash is in `db/seed.sql`; the seed resets that hash on an existing dev database. Never use it
+    anywhere else.
+  - **Your `.env` needs two more lines before the app will start on the local `quizdb`** (it has no admin yet):
+    `ADMIN_EMAIL=<your address>` and `ADMIN_INITIAL_PASSWORD=<10+ characters>`. They're used only while no
+    admin exists. The session couldn't edit `.env` (access is blocked), so add them yourself.
+  - Built: `common` (SecurityConfig, JwtService HS256 15 min, RefreshCookies, CorsConfig moved here,
+    GlobalExceptionHandler + ApiErrorController + JsonErrorWriter for `{message, code, details}`,
+    AuditService, RateLimiter on Bucket4j, RequiredEnvironmentCheck, Paging, Tokens, ClockConfig) and
+    `identity` (signup by invite, login, refresh, logout, me, profile, admin invites, AdminBootstrap).
+    `V2__security.sql`: lecturers username → email + role, `invites`, `refresh_tokens`, `audit_log` with
+    triggers that reject UPDATE/DELETE.
+  - Decisions: CSRF protection is off (bearer-token API; the only cookie is `SameSite=Strict`, scoped to
+    `/api/auth`, CORS limited to the frontend). The bearer resolver ignores non-JWT bearer values so the B1
+    participant UUID tokens keep working on the student PIN routes until B8. Rate limits: login 10 per
+    15 min per email, signup 5 per hour per email, invites 50 per hour per admin (in memory, per instance,
+    in a Caffeine cache capped at 200 000 keys with 2 h idle expiry). A refresh within 10 s of the same
+    token's first use (two tabs) gets a new access token without rotating or revoking anything; older reuse
+    still revokes the family.
+    The refresh cookie lasts 30 days and each rotation restarts the 30 days. `APP_FRONTEND_ORIGIN`
+    defaults to `http://localhost:5173` (fails closed for any other origin).
+  - Found, not changed:
+    - The contract says the first admin's password "must be changed later", but it has no change-password
+      route. Add one to the contract (and a task) if wanted.
+    - **Your decision (code review):** rate limiting by email lets anyone block one lecturer's logins
+      (10 wrong tries every 15 min → the right password also gets 429). It is per user as the rules require
+      (never per IP). Options: keep as is; or let a correct password through while limited (weakens
+      guessing protection); or add a per-device cookie bucket. Not changed, as it is security behaviour.
+    - Code review, deferred to B8: any lecturer (not only the owner) can start, end, stream or snapshot a
+      B1 PIN session; the B1 tables have no owner link to check. The seeded quiz still has
+      `owner = 'lecturer'`, which matches no account since V2 replaced usernames with emails.
+    - Names are trimmed but not yet run through the OWASP sanitizer (that library arrives with B9's pom
+      change); the frontend escapes on output.
+    - The lecturer SSE route `/sessions/{pin}/live` now needs a bearer token, which `EventSource` can't send.
+      The B1 frontend can't open it until B8 replaces it with the ticketed lecture stream.
+    - `SessionController` still uses the deprecated `HttpStatus.UNPROCESSABLE_ENTITY` (locked file).
+    - The Java language server created `.classpath`, `.project` and `.settings/` in this folder; they are not
+      committed and not ignored (`.gitignore` is locked for B3).
+  - Manual check for the user: load `.env` (with the two admin lines), run `./mvnw spring-boot:run`, then
+    `curl -si -X POST localhost:8080/api/sessions -H 'Content-Type: application/json' -d '{}'` → 401 with
+    `"code":"unauthenticated"`; log in as the admin (`/api/auth/login`), create an invite
+    (`POST /api/admin/invites`), and sign up with its token → 201 + `Set-Cookie: cq_refresh=…; HttpOnly`.
 
 ## B4 – Courses and student register
 - **Depends on:** B3

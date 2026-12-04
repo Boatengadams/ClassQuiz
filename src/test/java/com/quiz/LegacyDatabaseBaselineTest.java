@@ -59,6 +59,7 @@ class LegacyDatabaseBaselineTest {
         registry.add("spring.datasource.url", LegacyDatabaseBaselineTest::legacyUrl);
         registry.add("spring.datasource.username", MariaDbTestBase.MARIADB::getUsername);
         registry.add("spring.datasource.password", MariaDbTestBase.MARIADB::getPassword);
+        MariaDbTestBase.securityProperties(registry);
     }
 
     @Autowired
@@ -68,9 +69,9 @@ class LegacyDatabaseBaselineTest {
     void recordsExistingSchemaAsBaselineWithoutRunningV1() {
         List<Map<String, Object>> history = jdbc.queryForList(
                 "SELECT version, type FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank");
-        assertThat(history).hasSize(1);
-        assertThat(history.getFirst().get("version")).isEqualTo("1");
+        assertThat(history).extracting(r -> r.get("version")).containsExactly("1", "2");
         assertThat(history.getFirst().get("type")).isEqualTo("BASELINE");
+        assertThat(history.get(1).get("type")).isEqualTo("SQL");
     }
 
     @Test
@@ -83,8 +84,10 @@ class LegacyDatabaseBaselineTest {
 
     @Test
     void doesNotLoadTheDevSeedOutsideTheDevProfile() {
-        // this context runs under the default profile on its own database
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM lecturers", Integer.class)).isZero();
+        // this context runs under the default profile on its own database; the only account is the first
+        // admin created from the (test) ADMIN_EMAIL, never the dev lecturer
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM lecturers WHERE role = 'LECTURER'", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM lecturers WHERE role = 'ADMIN'", Integer.class)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM quizzes WHERE id = 1", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM quizzes", Integer.class)).isEqualTo(1);
     }
