@@ -846,8 +846,8 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "429":
           description: |
-            `rate_limited`: more than 10 `ref_mismatch_linked` attempts in an hour by this caller (each attempt is
-            audited)
+            `rate_limited`: more than 10 attempts in an hour by this caller to put a ref on a linked student's index,
+            right or wrong (so the limit can't be used to test refs). Wrong refs and refused attempts are audited.
           headers:
             Retry-After: { schema: { type: integer } }
           content:
@@ -898,8 +898,8 @@ paths:
         "415": { $ref: "#/components/responses/UnsupportedFileType" }
         "429":
           description: |
-            `rate_limited`: more than 10 `ref_mismatch_linked` attempts in an hour by this caller (each attempt is
-            audited)
+            `rate_limited`: more than 10 attempts in an hour by this caller to put a ref on a linked student's index,
+            right or wrong (so the limit can't be used to test refs). Wrong refs and refused attempts are audited.
           headers:
             Retry-After: { schema: { type: integer } }
           content:
@@ -958,8 +958,8 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "429":
           description: |
-            `rate_limited`: more than 10 `ref_mismatch_linked` attempts in an hour by this caller (each attempt is
-            audited)
+            `rate_limited`: more than 10 attempts in an hour by this caller to put a ref on a linked student's index,
+            right or wrong (so the limit can't be used to test refs). Wrong refs and refused attempts are audited.
           headers:
             Retry-After: { schema: { type: integer } }
           content:
