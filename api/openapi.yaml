@@ -839,7 +839,8 @@ paths:
         "404": { $ref: "#/components/responses/CourseNotFound" }
         "409":
           description: |
-            `duplicate_index`, `duplicate_ref` (already on **this** course's register; never about other courses)
+            `duplicate_index`, `duplicate_ref` (already on **this** course's register; never about other courses),
+            `ref_mismatch_linked` (this index belongs to a linked student whose linked ref is different)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -938,12 +939,30 @@ paths:
       tags: [Register]
       operationId: removeRegisterRow
       summary: Remove a row from this course's register
-      description: Past attendance and the student's account are kept. Audited.
+      description: |
+        Past attendance and the student's account are kept. Once the student is linked, only an admin can
+        remove their row, and must give a `reason`. Audited (with the reason).
       x-roles: [LECTURER, ADMIN]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterRowRemoval" }
       responses:
         "204": { description: "Removed." }
+        "400":
+          description: "`validation_failed`, `reason_required` (an admin removing a linked student's row)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403":
+          description: |
+            `forbidden` (not a lecturer or admin), `student_linked` (a lecturer tried to remove a linked
+            student's row; ask an admin)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "404":
           description: "`course_not_found`, `row_not_found`"
           content:
@@ -2420,6 +2439,14 @@ components:
         indexNumber: { type: string }
         refSet: { type: boolean, description: "Always true; a ref is stored for this row." }
         linked: { type: boolean, description: "The student with this index has linked a Google account." }
+    RegisterRowRemoval:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 500
+          description: Required when an admin removes a linked student's row. Stored in the audit log.
     RegisterPage:
       type: object
       required: [items, nextCursor, total]
@@ -2448,10 +2475,11 @@ components:
         status: { type: string, enum: [imported, skipped] }
         reason:
           type: [string, "null"]
-          enum: [missing_field, invalid_name, invalid_ref, invalid_index, duplicate_in_file, duplicate_index, duplicate_ref, null]
+          enum: [missing_field, invalid_name, invalid_ref, invalid_index, duplicate_in_file, duplicate_index, duplicate_ref, ref_mismatch_linked, null]
           description: |
             Set when skipped. `duplicate_index` / `duplicate_ref` mean already on this course's register;
-            `duplicate_in_file` means repeated earlier in the same file.
+            `duplicate_in_file` means repeated earlier in the same file; `ref_mismatch_linked` means the index
+            belongs to a linked student and the row's ref differs from the one they linked with.
 
     # ── Venues ──
     GeoJsonPolygon:

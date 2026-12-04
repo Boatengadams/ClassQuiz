@@ -271,6 +271,8 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - Under the `dev` profile only, `POST /dev/test-login {role, indexNumber|email}` for end-to-end tests.
     A test proves it doesn't exist in any other profile.
   - The admin student search (`GET /admin/students`) is paged (`limit` default 50 / max 200, `cursor`).
+  - The linked ref's hash is stored on the student record, so the link never depends on register rows.
+    B5 provides the real `StudentLinks` bean (`linked`, `refMatches`) from it.
 - **Status:** todo
 - **Notes:** Decided at G1: no contact column; index + ref + per-account lockout + passkey.
 
