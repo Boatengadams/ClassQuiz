@@ -46,8 +46,42 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - The client uses an in-memory access token and refreshes through the `HttpOnly` cookie, with
     `credentials: "include"`. There are no tokens in `localStorage`.
   - Lecturer signup, login and logout work against the real backend.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - `pnpm gen:api` (openapi-typescript 7.13) writes `src/api/schema.d.ts`. `src/api/types.ts` takes the auth
+    and error types from it; the legacy B1 PIN-quiz types stay hand-written until each area's task moves its
+    screens to the contract (the current screens still call B1 routes).
+  - `client.ts`: access token in memory only, every call with `credentials: "include"`, a 401 on a lecturer
+    call triggers one shared `POST /auth/refresh` and one retry, and a failed refresh signs out
+    (`onSignedOut`). A refresh that returns a student, an unreadable reply, or finishes after a sign-out is
+    ignored, and sign-in waits for a pending sign-out. No token is in `localStorage`. `tokenStore` keeps its
+    old API so the student screens still compile.
+  - Invite link format (chosen here, the contract only says "from the invite link"): `/signup#invite=<token>`.
+    A fragment is never sent to the server or in a Referer. The admin invite screen must build this link.
+  - Sign-up asks for the invited email, a full name and a 10+ character password (the contract's rule);
+    errors are shown by code, including `login_rate_limited` with the wait time.
+  - Approved by the user at F2 (beyond "login only" / outside "May change"):
+    - `LecturerApp.tsx`: the session restore on load (refresh cookie, with a short loading state) and the
+      sign-out listener.
+    - Until F3/F4 replace the PIN flow, the legacy participant token and PIN are kept in `sessionStorage`
+      (cleared when the tab closes), so a student who reloads mid-quiz stays in it.
+    - `StudentEntryFlow.tsx`: one line, so the landing page restores the lecturer from the cookie.
+  - Checked by hand against the real backend (dev profile, Chromium): invite → sign-up → full page load →
+    still signed in; storage empty; the refresh cookie is not readable from JavaScript; sign-out → refresh
+    401 → sign-in screen; wrong password message; login works. The test lecturer
+    `f2-check-…@classquiz.local` stays in the dev database.
+  - Found, not changed:
+    - Code review: 10 findings; 6 fixed (student cookie in the lecturer app, sign-out/sign-in cookie race,
+      refresh after sign-out, non-JSON refresh reply, `rate_limited` wording, hard-coded refresh path),
+      3 decided by the user (above). Not changed: formatting in the same commit as logic. `client.ts`,
+      `api/auth.ts` and `SignUpScreen.tsx` were rewritten as a whole, not reformatted.
+    - The sign-out, `sessionStorage` and landing-page changes after the browser check are covered by unit
+      tests only; they were not re-run in a browser.
+    - `GET /api/quizzes` is 404 on the current backend, so the quiz library shows its error state (quiz
+      routes come with their backend task).
+    - `vitest.config.ts` has no `react` → Preact alias, so `.tsx` screens can't be imported in tests; the
+      testable sign-up helpers live in `src/api/auth.ts`.
+    - `oxfmt` has no config file and runs with its defaults; only the files rewritten here were formatted.
 
 ## F3 – Student sign-in and linking
 - **Depends on:** B5, F2

@@ -13,7 +13,8 @@
     "build:prototype": "VITE_PROTOTYPE=true vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "format": "oxfmt"
+    "format": "oxfmt",
+    "gen:api": "openapi-typescript ../backend_DB/api/openapi.yaml -o src/api/schema.d.ts"
   },
   "dependencies": {
     "lean-qr": "2.7.4",
@@ -25,6 +26,7 @@
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "openapi-typescript": "^7.13.0",
     "oxfmt": "^0.76.0",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.7.0",

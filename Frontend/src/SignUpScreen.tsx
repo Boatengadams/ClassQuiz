@@ -1,53 +1,187 @@
 import { useState, type FormEvent } from "react";
 import { Button, Icon, TextInput } from "./components/Foundation";
 import ClassQuizLogo from "./components/ClassQuizLogo";
-import { signup } from "./api/auth";
+import { readInviteToken, serverErrors, signup, type SignupField } from "./api/auth";
 import "./lecturer.css";
 
+const MIN_PASSWORD = 10;
+
+/** Lecturer sign-up is invite-only. The admin's invite link is /signup#invite=<token>. */
+type Field = SignupField;
+
 export function SignUpScreen() {
-  const [username, setUsername] = useState("");
+  const [inviteToken] = useState(() => readInviteToken(window.location.hash));
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+
+  const clear = (field: Field) => setErrors((current) => ({ ...current, [field]: "", form: "" }));
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const next: Record<string, string> = {};
-    if (username.trim().length < 2) next.username = "Username must contain at least 2 characters.";
+    const next: Partial<Record<Field, string>> = {};
+    if (name.trim().length < 2) next.name = "Your name must contain at least 2 characters.";
     if (!email.trim()) next.email = "Email is required.";
-    if (password.length < 8) next.password = "Use at least 8 characters.";
+    if (password.length < MIN_PASSWORD) next.password = `Use at least ${MIN_PASSWORD} characters.`;
     if (!confirmPassword) next.confirmPassword = "Confirm your password.";
     else if (confirmPassword !== password) next.confirmPassword = "Passwords do not match.";
     setErrors(next);
-    if (Object.keys(next).length) return;
+    if (Object.values(next).some(Boolean)) return;
+
     setLoading(true);
-    void signup({ name: username.trim(), email: email.trim(), password }).then(() => { window.location.href = "/lecturer/quizzes"; }).catch((error) => setErrors((current) => ({ ...current, form: error instanceof Error ? error.message : "Could not create account." }))).finally(() => setLoading(false));
+    // The invite token is never put in the URL path or query, and is cleared from the page once used.
+    void signup({ inviteToken, name: name.trim(), email: email.trim(), password })
+      .then(() => {
+        history.replaceState(null, "", "/signup");
+        window.location.href = "/lecturer/quizzes";
+      })
+      .catch((error: unknown) => setErrors(serverErrors(error)))
+      .finally(() => setLoading(false));
+  }
+
+  if (!inviteToken) {
+    return (
+      <main className="lecturer-login signup-screen">
+        <div className="login-panel">
+          <a href="/" className="prototype-return">
+            Back to home
+          </a>
+          <span className="lecturer-brand-mark login-mark">
+            <ClassQuizLogo />
+          </span>
+          <h1>Sign up by invite</h1>
+          <p role="alert">
+            Lecturer accounts are created from an invite link. Ask your ClassQuiz admin to send you
+            one, then open it on this device.
+          </p>
+          <a className="account-link" href="/login">
+            Already have an account? Sign in
+          </a>
+        </div>
+      </main>
+    );
   }
 
   return (
     <main className="lecturer-login signup-screen">
       <div className="login-panel">
-        <a href="/" className="prototype-return">Back to home</a>
-        <span className="lecturer-brand-mark login-mark"><ClassQuizLogo /></span>
-        <span className="screen-kicker">One account for every quiz</span>
+        <a href="/" className="prototype-return">
+          Back to home
+        </a>
+        <span className="lecturer-brand-mark login-mark">
+          <ClassQuizLogo />
+        </span>
+        <span className="screen-kicker">Lecturer account</span>
         <h1>Sign up</h1>
-        <p>Join quizzes, keep your results and create your own.</p>
-        <div className="auth-divider"><span>Create with email</span></div>
+        <p>Use the email address your invite was sent to.</p>
+        <div className="auth-divider">
+          <span>Create with email</span>
+        </div>
         <form onSubmit={submit} noValidate>
-          <div><TextInput label="Email" type="email" value={email} onChange={(event) => { setEmail(event.currentTarget.value); setErrors((current) => ({ ...current, email: "" })); }} state={errors.email ? "error" : "default"} placeholder="you@school.edu" />{errors.email && <p className="signup-error"><Icon name="warning" size={15} />{errors.email}</p>}</div>
-          <div><TextInput label="Username" value={username} onChange={(event) => { setUsername(event.currentTarget.value); setErrors((current) => ({ ...current, username: "" })); }} state={errors.username ? "error" : "default"} placeholder="Username" />{errors.username && <p className="signup-error"><Icon name="warning" size={15} />{errors.username}</p>}</div>
-          <div className="signup-password"><div className="signup-password-label"><span>Password</span><button type="button" onClick={() => setShowPassword((current) => !current)}>{showPassword ? "Hide" : "Show"}</button></div><input type={(showPassword ? "text" : "password") as unknown as "password"} value={password} onChange={(event) => { setPassword(event.currentTarget.value); setErrors((current) => ({ ...current, password: "" })); }} placeholder="Password" aria-invalid={Boolean(errors.password)} /><p className="password-hint">At least 8 characters</p>{errors.password && <p className="signup-error"><Icon name="warning" size={15} />{errors.password}</p>}</div>
-          <div className="signup-password"><div className="signup-password-label"><span>Confirm password</span></div><input type={(showPassword ? "text" : "password") as unknown as "password"} value={confirmPassword} onChange={(event) => { setConfirmPassword(event.currentTarget.value); setErrors((current) => ({ ...current, confirmPassword: "" })); }} placeholder="Confirm password" aria-invalid={Boolean(errors.confirmPassword)} />{errors.confirmPassword && <p className="signup-error"><Icon name="warning" size={15} />{errors.confirmPassword}</p>}</div>
-          {errors.form && <p role="alert" className="signup-error"><Icon name="warning" size={15}/>{errors.form}</p>}<Button type="submit" visualState={loading ? "loading" : "default"} disabled={loading}>{loading ? "Creating account" : "Create account"}</Button>
+          <div>
+            <TextInput
+              label="Email"
+              type="email"
+              value={email}
+              autoComplete="email"
+              onChange={(event) => {
+                setEmail(event.currentTarget.value);
+                clear("email");
+              }}
+              state={errors.email ? "error" : "default"}
+              placeholder="you@school.edu"
+            />
+            {errors.email && <FieldError message={errors.email} />}
+          </div>
+          <div>
+            <TextInput
+              label="Full name"
+              value={name}
+              autoComplete="name"
+              onChange={(event) => {
+                setName(event.currentTarget.value);
+                clear("name");
+              }}
+              state={errors.name ? "error" : "default"}
+              placeholder="Dr Ama Mensah"
+            />
+            {errors.name && <FieldError message={errors.name} />}
+          </div>
+          <div className="signup-password">
+            <div className="signup-password-label">
+              <label for="signup-password">Password</label>
+              <button type="button" onClick={() => setShowPassword((current) => !current)}>
+                {showPassword ? "Hide" : "Show"}
+              </button>
+            </div>
+            <input
+              id="signup-password"
+              type={(showPassword ? "text" : "password") as unknown as "password"}
+              value={password}
+              autoComplete="new-password"
+              onChange={(event) => {
+                setPassword(event.currentTarget.value);
+                clear("password");
+              }}
+              placeholder="Password"
+              aria-invalid={Boolean(errors.password)}
+            />
+            <p className="password-hint">At least {MIN_PASSWORD} characters</p>
+            {errors.password && <FieldError message={errors.password} />}
+          </div>
+          <div className="signup-password">
+            <div className="signup-password-label">
+              <label for="signup-confirm-password">Confirm password</label>
+            </div>
+            <input
+              id="signup-confirm-password"
+              type={(showPassword ? "text" : "password") as unknown as "password"}
+              value={confirmPassword}
+              autoComplete="new-password"
+              onChange={(event) => {
+                setConfirmPassword(event.currentTarget.value);
+                clear("confirmPassword");
+              }}
+              placeholder="Confirm password"
+              aria-invalid={Boolean(errors.confirmPassword)}
+            />
+            {errors.confirmPassword && <FieldError message={errors.confirmPassword} />}
+          </div>
+          {errors.form && (
+            <p role="alert" className="signup-error">
+              <Icon name="warning" size={15} />
+              {errors.form}
+            </p>
+          )}
+          <Button type="submit" visualState={loading ? "loading" : "default"} disabled={loading}>
+            {loading ? "Creating account" : "Create account"}
+          </Button>
         </form>
-        <p className="signup-terms">By signing up, you accept our <span>Terms and Conditions</span> and <span>Privacy Policy</span>.</p>
-        <a className="account-link" href="/login">Already have an account? Sign in</a>
-        <a className="account-link account-cancel" href="/">Cancel</a>
+        <p className="signup-terms">
+          By signing up, you accept our <span>Terms and Conditions</span> and{" "}
+          <span>Privacy Policy</span>.
+        </p>
+        <a className="account-link" href="/login">
+          Already have an account? Sign in
+        </a>
+        <a className="account-link account-cancel" href="/">
+          Cancel
+        </a>
       </div>
     </main>
+  );
+}
+
+function FieldError({ message }: { message: string }) {
+  return (
+    <p className="signup-error">
+      <Icon name="warning" size={15} />
+      {message}
+    </p>
   );
 }
 

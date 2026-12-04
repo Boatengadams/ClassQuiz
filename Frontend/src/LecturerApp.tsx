@@ -16,8 +16,8 @@ import { clearStoredUser, getUserInitials, type AppUser } from "./auth";
 import { login } from "./api/auth";
 import { createQuiz as createQuizRequest, deleteQuiz, listQuizzes, updateQuiz, getQuiz } from "./api/quizzes";
 import { generateQuestions } from "./api/ai";
-import { currentUser, updateProfile } from "./api/auth";
-import { tokenStore } from "./api/client";
+import { authErrorMessage, restoreSession, updateProfile } from "./api/auth";
+import { onSignedOut } from "./api/client";
 import "./lecturer.css";
 
 type LecturerPage = "login" | "quizzes" | "editor" | "sessions" | "reports";
@@ -107,13 +107,16 @@ export function LoginScreen({ onSuccess }: { onSuccess: (user: AppUser) => void 
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState("");
 
   function submit(event: FormEvent) {
     event.preventDefault();
     setLoading(true);
-    setError(false);
-    void login({ email, password }).then((result) => onSuccess(result.user)).catch(() => setError(true)).finally(() => setLoading(false));
+    setError("");
+    void login({ email: email.trim(), password })
+      .then((user) => onSuccess(user))
+      .catch((failure: unknown) => setError(authErrorMessage(failure)))
+      .finally(() => setLoading(false));
   }
 
   return (
@@ -125,7 +128,7 @@ export function LoginScreen({ onSuccess }: { onSuccess: (user: AppUser) => void 
         <h1>Sign in to Class Quiz</h1>
         <p>Join classes, revisit results and create quizzes with one account.</p>
         <div className="auth-divider"><span>Sign in with email</span></div>
-        {error && <div className="login-error" role="alert"><Icon name="warning" /><span><strong>Couldn’t sign in</strong><small>Check your email and password, then try again.</small></span></div>}
+        {error && <div className="login-error" role="alert"><Icon name="warning" /><span><strong>Couldn’t sign in</strong><small>{error}</small></span></div>}
         <form onSubmit={submit}>
           <TextInput label="Email" type="email" value={email} onChange={(event) => setEmail(event.currentTarget.value)} autoComplete="email" />
           <label className="password-field">
@@ -440,7 +443,23 @@ export default function LecturerPrototype() {
 
   const refreshQuizzes = () => { setFlags((current) => ({ ...current, loading: true, libraryError: false })); void listQuizzes().then((items) => { setQuizzes(items); setFlags({ loading: false, libraryError: false }); }).catch(() => setFlags({ loading: false, libraryError: true })); };
   useEffect(() => { if (user) refreshQuizzes(); }, [user]);
-  useEffect(() => { if (!user && tokenStore.getCreator()) void currentUser().then(setUser).catch(() => clearStoredUser()); }, []);
+  const [restoring, setRestoring] = useState(true);
+  // After a reload the access token is gone: get a new one from the HttpOnly refresh cookie.
+  useEffect(() => {
+    let alive = true;
+    void restoreSession()
+      .then((restored) => {
+        if (alive && restored) setUser((current) => current ?? restored);
+      })
+      .finally(() => {
+        if (alive) setRestoring(false);
+      });
+    const stopListening = onSignedOut(() => setUser(null));
+    return () => {
+      alive = false;
+      stopListening();
+    };
+  }, []);
 
   function go(page: LecturerPage, id?: string) {
     const path = page === "login" ? "/login" : page === "quizzes" ? "/lecturer/quizzes" : page === "editor" ? `/lecturer/quizzes/${id}` : `/lecturer/${page}`;
@@ -451,6 +470,13 @@ export default function LecturerPrototype() {
     void createQuizRequest({ title: "Untitled quiz", status: "Draft", defaultSeconds: 45, laps: 4, questions: [], joinMode: "nickname" }).then((quiz) => { setQuizzes((current) => [quiz, ...current]); go("editor", quiz.id); }).catch(() => setFlags((current) => ({ ...current, libraryError: true })));
   }
 
+  if (!user && restoring) {
+    return (
+      <main className="lecturer-login" aria-busy="true">
+        <p role="status">Loading your account…</p>
+      </main>
+    );
+  }
   if (!user || route.page === "login") return <LoginScreen onSuccess={(signedInUser) => { setUser(signedInUser); go("quizzes"); }} />;
   const activeQuiz = route.id ? quizzes.find((quiz) => quiz.id === route.id) : undefined;
   let content: ReactNode;

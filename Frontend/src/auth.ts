@@ -1,4 +1,4 @@
-import { tokenStore } from "./api/client";
+import { logout } from "./api/auth";
 
 export type AppUser = { name: string; email: string };
 
@@ -10,9 +10,9 @@ export type QuizSummaryRecord = {
   topics: string[];
 };
 
+/** Signs out: forgets the in-memory tokens and asks the server to revoke the refresh cookie. */
 export function clearStoredUser() {
-  tokenStore.clearCreator();
-  tokenStore.clearParticipant();
+  void logout().catch(() => undefined);
 }
 
 export function getUserInitials(name: string) {

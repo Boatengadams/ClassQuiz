@@ -1,3 +1,19 @@
+import type { components } from "./schema";
+
+/** Contract types, generated from ../backend_DB/api/openapi.yaml by `pnpm gen:api`. Never hand-edit schema.d.ts. */
+type Schemas = components["schemas"];
+export type ApiErrorBody = Partial<Schemas["Error"]>;
+export type User = Schemas["User"];
+export type Role = Schemas["Role"];
+export type AuthResponse = Schemas["AuthResponse"];
+export type AuthRequest = Schemas["LoginRequest"];
+export type SignupRequest = Schemas["SignupRequest"];
+export type ProfileUpdate = Schemas["ProfileUpdate"];
+
+/*
+ * Legacy B1 PIN-quiz types below. They describe the routes the current screens still call and are replaced by
+ * generated types as each area's task moves its screens to the contract (F3, F4, …).
+ */
 export type JoinMode = "nickname" | "index_and_name";
 export type SessionStatus = "waiting" | "live" | "ended";
 export type QuizQuestion = { id: string; text: string; options: [string, string, string, string]; topic: string; seconds: number; lap: number; correct: "A" | "B" | "C" | "D" | "" };
@@ -12,11 +28,7 @@ export type RankingSnapshot = { studentCount: number; own: { rank: number; corre
 export type ReviewQuestion = { id: string; number: number; topic: string; text: string; options: string[]; answer: string | null; correctAnswer: string; explanation: string; correct: boolean | null };
 export type AiDraft = { id: string; text: string; options: [string, string, string, string]; correct: "A" | "B" | "C" | "D"; topic: string; seconds: number; lap: number };
 export type AiReport = { id: string; sessionId: string; content: string };
-export type ApiErrorBody = { message?: string; code?: string; details?: unknown };
 export type ApiResponse<T> = T;
-export type AuthRequest = { email: string; password: string };
-export type SignupRequest = AuthRequest & { name: string };
-export type AuthResponse = { token: string; user: { name: string; email: string } };
 export type CreateQuizRequest = Omit<Quiz, "id" | "lastEdited">;
 export type CreateSessionRequest = { quizId: string; title: string };
 export type JoinSessionRequest = { joinMode: JoinMode; nickname?: string; indexAndName?: string };

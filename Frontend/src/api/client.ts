@@ -1,30 +1,176 @@
-import type { ApiErrorBody } from "./types";
-const CREATOR_TOKEN = "class-quiz-creator-token";
+import { endpoints } from "./endpoints";
+import type { ApiErrorBody, AuthResponse } from "./types";
+
+/**
+ * The lecturer's access token lives in memory only. Its refresh token is an HttpOnly cookie the browser
+ * sends to /api/auth; JavaScript never sees it. After a reload the access token is gone and is fetched
+ * again with POST /auth/refresh (see restoreSession in ./auth).
+ *
+ * Temporary (decided at F2): the legacy PIN quiz flow's participant token and PIN are kept in
+ * sessionStorage, so a student who reloads mid-quiz stays in the quiz. It is cleared when the tab closes.
+ * Remove this when student sign-in (F3/F4) replaces the PIN flow. Nothing is kept in localStorage.
+ */
+let creatorToken: string | null = null;
+/** Bumped on every sign-out, so a refresh that was already in flight can't sign the user back in. */
+let signOutGeneration = 0;
+
 const PARTICIPANT_TOKEN = "class-quiz-participant-token";
 const PARTICIPANT_SESSION = "class-quiz-participant-session";
+
+/** sessionStorage, or nothing where there is none (tests, private modes that block it). */
+function tabStore(): Storage | null {
+  try {
+    return typeof sessionStorage === "undefined" ? null : sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+const tabGet = (key: string) => tabStore()?.getItem(key) ?? null;
+const tabSet = (key: string, value: string) => tabStore()?.setItem(key, value);
+const tabRemove = (key: string) => tabStore()?.removeItem(key);
+
 export const tokenStore = {
-  getCreator: () => localStorage.getItem(CREATOR_TOKEN), setCreator: (token: string) => localStorage.setItem(CREATOR_TOKEN, token), clearCreator: () => localStorage.removeItem(CREATOR_TOKEN),
-  getParticipant: () => localStorage.getItem(PARTICIPANT_TOKEN), setParticipant: (token: string) => localStorage.setItem(PARTICIPANT_TOKEN, token), clearParticipant: () => localStorage.removeItem(PARTICIPANT_TOKEN),
-  getParticipantSession: () => localStorage.getItem(PARTICIPANT_SESSION), setParticipantSession: (pin: string) => localStorage.setItem(PARTICIPANT_SESSION, pin), clearParticipantSession: () => localStorage.removeItem(PARTICIPANT_SESSION),
+  getCreator: () => creatorToken,
+  setCreator: (token: string) => {
+    creatorToken = token;
+  },
+  clearCreator: () => {
+    creatorToken = null;
+    signOutGeneration++;
+  },
+  getParticipant: () => tabGet(PARTICIPANT_TOKEN),
+  setParticipant: (token: string) => tabSet(PARTICIPANT_TOKEN, token),
+  clearParticipant: () => tabRemove(PARTICIPANT_TOKEN),
+  getParticipantSession: () => tabGet(PARTICIPANT_SESSION),
+  setParticipantSession: (pin: string) => tabSet(PARTICIPANT_SESSION, pin),
+  clearParticipantSession: () => tabRemove(PARTICIPANT_SESSION),
 };
-export class ApiError extends Error { constructor(message: string, public status: number, public code?: string, public body?: unknown) { super(message); this.name = "ApiError"; } }
-export async function request<T>(path: string, init: RequestInit = {}, auth: "creator" | "participant" | "none" = "creator"): Promise<T> {
-  const base = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, "") ?? "";
-  const token = auth === "creator" ? tokenStore.getCreator() : auth === "participant" ? tokenStore.getParticipant() : null;
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+    public code?: string,
+    public body?: unknown,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+/** Called when the lecturer's session can't be refreshed any more (the app shows the sign-in screen). */
+const signedOutListeners = new Set<() => void>();
+
+export function onSignedOut(listener: () => void): () => void {
+  signedOutListeners.add(listener);
+  return () => signedOutListeners.delete(listener);
+}
+
+function signOutLocally() {
+  const wasSignedIn = creatorToken !== null;
+  creatorToken = null;
+  signOutGeneration++;
+  if (wasSignedIn) signedOutListeners.forEach((listener) => listener());
+}
+
+export function apiBase(): string {
+  return import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, "") ?? "";
+}
+
+/** Turns any failed response into an ApiError carrying the contract's {message, code, details}. */
+async function toApiError(response: Response): Promise<ApiError> {
+  let body: ApiErrorBody | undefined;
+  try {
+    body = (await response.json()) as ApiErrorBody;
+  } catch {
+    // empty or non-JSON error body
+  }
+  return new ApiError(
+    body?.message || response.statusText || "Request failed",
+    response.status,
+    body?.code,
+    body?.details,
+  );
+}
+
+async function send(path: string, init: RequestInit, token: string | null): Promise<Response> {
   const headers = new Headers(init.headers);
-  if (!(init.body instanceof FormData) && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  if (init.body !== undefined && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
   if (token) headers.set("Authorization", `Bearer ${token}`);
   try {
-    const response = await fetch(`${base}${path}`, { ...init, headers });
-    if (!response.ok) {
-      let body: ApiErrorBody = {};
-      try { body = await response.json() as ApiErrorBody; } catch { /* empty error response */ }
-      throw new ApiError(body.message || response.statusText || "Request failed", response.status, body.code, body.details);
-    }
-    if (response.status === 204) return undefined as T;
-    return await response.json() as T;
+    return await fetch(`${apiBase()}${path}`, { ...init, headers, credentials: "include" });
   } catch (error) {
-    if (error instanceof ApiError) throw error;
-    throw new ApiError(error instanceof Error ? error.message : "Network request failed", 0, "NETWORK_ERROR");
+    throw new ApiError(
+      error instanceof Error ? error.message : "Network request failed",
+      0,
+      "NETWORK_ERROR",
+    );
   }
+}
+
+let refreshing: Promise<AuthResponse | null> | null = null;
+
+const STAFF_ROLES = new Set(["LECTURER", "ADMIN"]);
+
+/**
+ * Swaps the refresh cookie for a new lecturer/admin access token. Concurrent callers share one request,
+ * so two expired calls never race each other into a "reused token" sign-out. Resolves to null when
+ * there is no valid staff session (no cookie, revoked, a student's session, an unreadable reply, or a
+ * sign-out while the refresh was in flight); only a network error rejects.
+ */
+export function refreshSession(): Promise<AuthResponse | null> {
+  refreshing ??= (async () => {
+    const generation = signOutGeneration;
+    try {
+      const response = await send(endpoints.refresh, { method: "POST" }, null);
+      let result: AuthResponse | null = null;
+      if (response.ok) {
+        try {
+          result = (await response.json()) as AuthResponse;
+        } catch {
+          result = null;
+        }
+      }
+      if (!result?.token || !STAFF_ROLES.has(result.user?.role)) {
+        signOutLocally();
+        return null;
+      }
+      if (generation !== signOutGeneration) return null;
+      creatorToken = result.token;
+      return result;
+    } finally {
+      refreshing = null;
+    }
+  })();
+  return refreshing;
+}
+
+export type AuthMode = "creator" | "participant" | "none";
+
+export async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  auth: AuthMode = "creator",
+): Promise<T> {
+  const token =
+    auth === "creator"
+      ? tokenStore.getCreator()
+      : auth === "participant"
+        ? tokenStore.getParticipant()
+        : null;
+  let response = await send(path, init, token);
+
+  // Lecturer calls: an expired access token gets one refresh and one retry.
+  if (response.status === 401 && auth === "creator") {
+    const refreshed = await refreshSession();
+    if (!refreshed) throw await toApiError(response);
+    response = await send(path, init, refreshed.token);
+  }
+
+  if (!response.ok) throw await toApiError(response);
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
 }
