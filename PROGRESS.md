@@ -104,3 +104,38 @@ operation IDs, path params declared, 4xx on every operation, no unused component
   they were left as they are.
 
 **Next:** P4 – B3 Security, errors and audit, once the contract is approved.
+
+---
+
+## 2026-12-04 – P3 B2 API contract, G1 revision 1 (`backend_DB/`, branch `backend`)
+
+**Commits:** `952eaf0` api: invite-only lecturers, per-course register rows, write-only refs, paging and manual
+attendance (on `backend`, with `TASKS.md`) · this commit on `frontend` (`CLASSQUIZ_BUILD.md` §3.3/§3.4 +
+`PROGRESS.md`).
+
+**Changed (from the user's G1 review and the security-review finding)**
+
+1. Lecturers by invite only: `POST`/`GET /admin/invites`, `DELETE /admin/invites/{id}`; signup needs the
+   invite token + its email (`invite_invalid`). First admin from `ADMIN_EMAIL` + `ADMIN_INITIAL_PASSWORD`.
+2. Per-course register rows (`/courses/{courseId}/students/{rowId}`), unique per course on index and ref;
+   duplicate codes never reveal other courses. Linking checks index + ref against every row with that index;
+   disagreeing rows → `link_failed` + admin `refConflict` list.
+3. Lecturers edit only their own courses' rows; a linked student's index/ref only by an admin with a reason.
+4. `refId` write-only everywhere (`refSet: true`).
+5. Stream tickets bound to caller + stream; 403 on both stream routes.
+6. Paging (`limit`/`cursor`) on register rows, check-ins, lecture sessions, admin students, invites.
+7. Manual attendance (`POST …/check-ins/manual`, `PUT …/check-ins/{studentId}`), present/absent/excused,
+   reason required, audited, shown as manual in exports.
+- Leaderboard: classmates see "Kwame A.", own name in full, lecturers full names. G2: no contact column.
+- `backend_DB/TASKS.md`: B2 Notes and the Done-when lines of B3, B4 and B7 updated.
+- `CLASSQUIZ_BUILD.md` §3.3 (invites, students, register_rows, check_ins status/source) and §3.4 updated.
+
+**Tests:** no code. Local structural check passed (67 operations, 16 tags, all `$ref`s resolve, unique
+operation IDs, path params declared, 4xx everywhere, no unused components). `npx @redocly/cli lint` is still
+not run here (blocked in this session); please run it.
+
+**Not changed (outside the approved files):** B5's Notes still carry the old G2 question and B5's Done-when
+doesn't mention admin-search paging; `CLASSQUIZ_BUILD.md` §3.5 doesn't list `ADMIN_EMAIL` /
+`ADMIN_INITIAL_PASSWORD`. `backend_DB/AGENTS.md` still has uncommitted edits not made by this build.
+
+**Next:** STOP at G1 for the user's review of the revised contract; then P4 – B3.
