@@ -80,4 +80,12 @@ class LegacyDatabaseBaselineTest {
         assertThat(jdbc.queryForObject("SELECT pin FROM sessions WHERE id = 3", String.class))
                 .isEqualTo("654321");
     }
+
+    @Test
+    void doesNotLoadTheDevSeedOutsideTheDevProfile() {
+        // this context runs under the default profile on its own database
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM lecturers", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM quizzes WHERE id = 1", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM quizzes", Integer.class)).isEqualTo(1);
+    }
 }
