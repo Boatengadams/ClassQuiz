@@ -245,8 +245,18 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - The register list is paged (`limit` default 50 / max 200, `cursor`).
   - Only a lecturer or admin can manage their own courses.
   - Manual attendance is not part of B4; it belongs to B7.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - Hooks for later tasks: `StudentLinks` (which index numbers are linked; B5 provides the real bean) and
+    `CourseUsage` (course has sessions or quizzes; B7/B8). Until then nobody is linked and no course is in use.
+  - The ref ID is stored in plain text (the data model needs it for linking in B5); it is never returned or
+    written to the audit log (`refChanged` only).
+  - Names are stored as entered (trimmed, no control characters). The OWASP sanitizer arrives with B9.
+  - Import row numbers are file line numbers; a quoted field that spans lines reports its last line.
+  - `UploadLimitAdvice` (in `course/`) adds `details.maxBytes` to the multipart 413, ahead of the general
+    handler. Register writes lock the course row (`SELECT … FOR UPDATE`) so duplicate checks can't race.
+  - Lookups by index and ref follow the database collation, so they are case-insensitive.
+  - `FlywayMigrationTest` and `LegacyDatabaseBaselineTest` now expect migration 3.
 
 ## B5 – Student Google sign-in, ref linking and passkeys
 - **Depends on:** B4

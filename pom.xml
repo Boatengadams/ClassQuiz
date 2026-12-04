@@ -60,6 +60,17 @@
       <artifactId>bucket4j_jdk17-core</artifactId>
       <version>8.14.0</version>
     </dependency>
+    <!-- B4: register CSV import (parsing and file-type check). -->
+    <dependency>
+      <groupId>org.apache.commons</groupId>
+      <artifactId>commons-csv</artifactId>
+      <version>1.14.1</version>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.tika</groupId>
+      <artifactId>tika-core</artifactId>
+      <version>3.2.3</version>
+    </dependency>
 
     <dependency>
       <groupId>org.springframework.boot</groupId>
