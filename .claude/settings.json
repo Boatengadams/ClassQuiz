@@ -1,0 +1,12 @@
+{
+  "attribution": { "commit": "", "pr": "" },
+  "permissions": {
+    "deny": [
+      "Bash(git push:*)",
+      "Bash(git config user.name:*)",
+      "Bash(git config user.email:*)",
+      "Bash(git config --global:*)",
+      "Read(./.env)"
+    ]
+  }
+}
