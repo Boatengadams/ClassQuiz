@@ -27,7 +27,7 @@ ClassQuiz is a lecture-room attendance and quiz system for a university in Ghana
    also set a **pool**, where each student gets x of a lap's n questions (nCx). The order is stable across
    reloads.
 5. The lecturer unlocks the following laps and watches the headcount, flags and leaderboard live.
-6. AI (Claude Haiku) drafts questions **scoped to the course offering** and framed around **real-world business
+6. AI (Gemini (default) or Claude via `APP_AI_PROVIDER`) drafts questions **scoped to the course offering** and framed around **real-world business
    problems**. The lecturer approves drafts before they can be played. There's a monthly cap per lecturer.
 7. Attendance is exported per course and period (CSV/XLSX) for the allowance office. No payments.
 
@@ -81,8 +81,9 @@ Web first (Preact). An Expo mobile app comes later and is out of scope here.
         │attendance│ quiz     │ ai       │ reporting│
         └──────────┴──────────┴──────────┴──────────┘
             |                   |                    |
-   MariaDB 11 (Flyway,     Google OAuth        Claude Haiku API
-   JdbcTemplate, POLYGON   (student sign-in)   (quiz drafts, capped)
+   MariaDB 11 (Flyway,     Google OAuth        Gemini (default) or Claude
+   JdbcTemplate, POLYGON   (student sign-in)   via APP_AI_PROVIDER
+   + spatial index)                            (quiz drafts, capped)
    + spatial index)
 ```
 
@@ -99,7 +100,7 @@ answer counts). The browser only collects input and shows results.
 | venue | polygons, `contains(lat, lng)` |
 | attendance | lecture sessions, the one code, check-in, flags, live headcount SSE |
 | quiz | quizzes, laps, randomisation, nCx pool, served questions, answers, ranking, student events SSE |
-| ai | Haiku generation scoped to course and real-world framing, usage cap |
+| ai | generation with Gemini (default) or Claude via `APP_AI_PROVIDER`, scoped to course and real-world framing, usage cap |
 | reporting | attendance CSV/XLSX, quiz report, retention purge, consent |
 
 The frontend mirrors this: `src/api/<module>.ts` for each module, with screens under `src/student/`,
@@ -269,8 +270,9 @@ If the session's context gets long, finish the current phase, update `PROGRESS.m
 - **G2** at the start of P8 (B5): ask the contact-column question in the B5 prompt. Before running the manual
   Google test, also ask the user to create the Google OAuth client and provide `GOOGLE_CLIENT_ID`/`SECRET` in
   `backend_DB/.env`.
-- **G3** at the start of P17 (B9): ask the user to put `ANTHROPIC_API_KEY` in `backend_DB/.env`. Make no real
-  API call without it, and never more than 2 real calls in testing.
+- **G3** (decided 4 Dec 2026): Gemini (default) or Claude via `APP_AI_PROVIDER`; only the chosen provider's key
+  (`GEMINI_API_KEY` or `ANTHROPIC_API_KEY`) in `backend_DB/.env` is needed. Make no real API call without it,
+  and never more than 2 real calls in testing, both to Gemini. P17 does not stop for G3.
 - **G4** any lock conflict, any failure still failing after 3 fixes, any change to what student data is stored,
   and anything irreversible.
 - **G5** after P23: the final report (§8).
@@ -629,22 +631,27 @@ LOCK STATE: §4.1 for task F8.
 
 ---
 
-### P17 – B9 AI question generation · `backend_DB/` · branch backend · **G3 first**
-**What it does:** Haiku drafts course-scoped, real-world business questions within a monthly cap.
+### P17 – B9 AI question generation · `backend_DB/` · branch backend · G3 decided
+**What it does:** Gemini (default) or Claude via `APP_AI_PROVIDER` drafts course-scoped, real-world business questions within a monthly cap.
 ```text
 TASK: B9 – AI question generation
-GOAL: POST /ai/questions and GET /ai/usage as in api/openapi.yaml; migration for ai_usage. Anthropic Java SDK,
-model claude-haiku-5-5, ANTHROPIC_API_KEY from env. Prompt = course offering (code, title, description) + topic,
+GOAL: first commit: in api/openapi.yaml rename ai_failed → ai_bad_output and make the AI route's summary
+provider-neutral. POST /ai/questions and GET /ai/usage as in api/openapi.yaml; migration for ai_usage.
+Interface QuestionGenerator in com.quiz.ai: GeminiQuestionGenerator (Google Gen AI Java SDK, app.ai.gemini-model,
+GEMINI_API_KEY) and ClaudeQuestionGenerator (Anthropic Java SDK, claude-haiku-5-5, ANTHROPIC_API_KEY), chosen by
+app.ai.provider / APP_AI_PROVIDER (default gemini); the startup check requires only the chosen key. Prompt = course offering (code, title, description) + topic,
 notes or PDF text (≤ 20 MB, Tika-checked, extracted). realWorld=true → frame as real-world business situations
 or problems. Strict JSON out: text, 4 options, correct letter, explanation, topic, lap. Keep prompts under
-100,000 tokens (trim source); cache the system prompt. Validate + OWASP-sanitise; save as draft, ai_generated.
-Monthly cap app.ai.monthly-cap (default 30) → ai_cap_reached. Tests mock the client; at most 2 real calls.
+100,000 tokens (trim source); cache the system prompt where supported. Validate + OWASP-sanitise; save as draft,
+ai_generated. Invalid JSON → retry once → ai_bad_output. Monthly cap app.ai.monthly-cap (default 30) →
+ai_cap_reached, with ai_usage tracking for either provider. Tests mock both implementations; at most 2 real
+calls, both to Gemini.
 LOCK STATE: §4.1 for task B9.
 ```
 **Expected:** about 8 drafts in a few seconds, each set in a business scenario. Request 31 → `ai_cap_reached`.
 Cost is well under 1 US cent per call.
-**How to test:** `./mvnw test`. Manual: one real call, then check `status = draft` in the DB and usage in the
-Claude Console.
+**How to test:** `./mvnw test`. Manual: one real call to the chosen provider, then check `status = draft` in the
+DB and usage in that provider's console (Google AI Studio or the Claude Console).
 
 ---
 
