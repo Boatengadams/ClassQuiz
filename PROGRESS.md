@@ -313,3 +313,25 @@ A first attempt started the page at opacity 0, which made Lighthouse fail with N
 starts at 0.6.
 
 **Next:** P6 – B4 Courses and student register.
+
+## P6 – B4 Courses and student register (4 Dec 2026)
+
+**Status:** done. **Commits (backend):** `54b73c6` course: add courses and per-course student registers with CSV
+import (B4) · this commit (`PROGRESS.md`, frontend).
+
+- V3 migration: `courses` (unique code + term), `students` (one per index number), `register_rows` (unique per
+  course on index and on ref, cascade on course delete).
+- `/courses` CRUD (a lecturer's own; admin all; another lecturer's course is 404); `course_in_use` hook for B7/B8.
+- Register: paged by name (keyset cursor), `q` filter, add/edit/remove with audit; the ref is write-only
+  (`refSet: true`) and never audited in clear; linked students' index/ref only by an admin with a reason.
+- CSV import: 2 MB (413 with `details.maxBytes`), Tika type check, strict UTF-8, header in any order, 5,000 rows,
+  per-row report (`missing_field`, `invalid_*`, `duplicate_in_file`, `duplicate_index`, `duplicate_ref`).
+
+**Tests:** `./mvnw test`: 106 run, 0 failures. Manual check on the dev server: 3-row CSV → 2 imported, 1
+`duplicate_in_file`; list without refs; 2.1 MB and 2.5 MB uploads → 413 with `maxBytes`; check course deleted.
+
+**Incident:** during the manual check one admin access token (15-minute lifetime, expired 15:45 UTC) and the
+admin email were printed into the session output by a wrong redaction pattern. No password or refresh token was
+shown.
+
+**Next:** P7.
