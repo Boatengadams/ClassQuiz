@@ -18,7 +18,7 @@ pnpm dev
 ```
 
 Open [http://localhost:5173](http://localhost:5173). Vite reloads the page as you edit. Stop the server with `Ctrl+C`.
-Set `VITE_API_BASE_URL` in `.env.local` to the Spring Boot API origin. No API secrets belong in this frontend environment file.
+`.env.local` uses the Vite `/api` proxy to `http://localhost:8080`; keep the Spring Boot API on port 8080. No API secrets belong in this frontend environment file. `.env.local` is ignored by Git.
 
 ## Build and preview
 

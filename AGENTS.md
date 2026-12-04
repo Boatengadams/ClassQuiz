@@ -1,26 +1,86 @@
-# ClassQuiz frontend
+# ClassQuiz
 
-React + Vite + Tailwind CSS project.
+ClassQuiz is a lecture-room attendance and quiz system. Students check in to a lecture with the lecturer's
+code, their index number and their location, then play a short quiz the lecturer made (by hand or with AI).
+Attendance is recorded and exported for the allowance office. ClassQuiz does not handle payments.
 
-## Development
+The full plan, including the library list and the reasons behind it, is in the doc
+"Attendance System – Skills, Plugins and Tooling Analysis":
+https://claude.ai/artifact/MRGpyh1jQzWFCLySdUf1jK
 
-Use Node.js 22.12+ and pnpm 10+. Run `pnpm install` once, then `pnpm dev` to start the local Vite server. The production bundle is built with `pnpm build` and written to `dist/`.
+## Folder and branch layout
 
-## Project structure
+This folder is one Git repository with two long-lived branches. They are never merged.
 
-- `src/main.tsx` mounts the app and imports the global stylesheet.
-- `src/App.tsx` contains the design-system showcase route.
-- `src/index.css` is the global CSS and Tailwind CSS v4 entrypoint.
-- `index.html` is the document shell.
-- `package.json` contains dependencies and scripts; `pnpm-lock.yaml` records the locked dependency tree.
-- `vite.config.ts` configures Vite, React, and Tailwind CSS.
+| Folder | Branch | What it holds | Its own rules |
+| --- | --- | --- | --- |
+| `./` (this folder) and `Frontend/` | `frontend` | Preact web app | `Frontend/AGENTS.md` |
+| `backend_DB/` | `backend` (a linked Git worktree) | Spring Boot API + MariaDB schema | `backend_DB/AGENTS.md` |
 
-## Styling
+- `backend_DB/` is ignored by the `frontend` branch (see `.gitignore`). It is a separate checkout of the
+  `backend` branch, not part of this branch's files.
+- Run Git commands from inside the folder whose code you changed. Committing inside `backend_DB/`
+  commits to `backend`, and committing anywhere else commits to `frontend`.
+- Before committing, run `git branch --show-current` and confirm it is the branch you expect.
+- Never run `git checkout` or `git switch` to move between `frontend` and `backend`. Each folder stays on its
+  own branch. Never merge or rebase one of these branches onto the other.
 
-Tailwind CSS v4 is configured through `@tailwindcss/vite`. Use Tailwind utility classes in JSX and put global styles and theme customization in `src/index.css`. Keep CSS `@import` statements first. Put global element styles inside `@layer base` so Tailwind utilities can override them.
+## Git rules (both branches)
 
-## Code quality
+- Commit freely: small commits, one logical change each, with tests passing.
+- Commits are made **in the user's name only**. Never add `Co-Authored-By`, `Claude-Session`,
+  "Generated with Claude Code" or any other AI attribution line to a commit message or PR description.
+  `.claude/settings.json` turns attribution off as well.
+- Never change Git identity (`git config user.name` / `user.email`) and never pass `--author`.
+- **Never push.** The user pushes each branch themselves.
+- Never rewrite published history (`push --force`, `rebase` of pushed commits, `reset --hard` on pushed work).
+- Never commit secrets or `.env*` files (except `.env.example`), `node_modules/`, `dist/`, `target/`, `.idea/`
+  or log files.
+- Commit message format: `<area>: <what changed>` in the imperative, for example
+  `checkin: reject GPS accuracy above 50 m` or `auth: rotate refresh tokens`.
 
-- Use double quotes for strings containing apostrophes, or escape apostrophes in single-quoted strings.
-- Ensure JSX tags are closed and braces are balanced.
-- Export components as default exports.
+## The API contract
+
+`backend_DB/api/openapi.yaml` is the single source of truth for every route, request and response.
+
+1. Change `openapi.yaml` first, in a commit on `backend`.
+2. Implement the backend to match it, with tests.
+3. Regenerate the frontend types from it (`pnpm gen:api` in `Frontend/`, once added) and update the screens,
+   in a commit on `frontend`.
+
+Never invent a route or field on one side only. If the frontend needs something the contract doesn't have,
+add it to the contract first.
+
+Shared conventions:
+- All routes live under `/api`. The Vite dev server proxies `/api` to `http://localhost:8080`.
+- JSON field names are camelCase. Times are ISO-8601 UTC strings. IDs are strings in JSON.
+- Errors are `{ "message": string, "code": string, "details"?: object }` with a stable, lower_snake_case `code`
+  (for example `session_ended`, `gps_accuracy_too_low`). The frontend's `ApiError` reads exactly this shape.
+- Quiz answers are sent as the option letter `"A"`–`"D"`, or `null` for a timeout.
+
+## Agreed decisions
+
+- **Scope now:** connect the quiz flow and build attendance in parallel.
+- **Backend:** Java 21, Spring Boot 4.1.x, `JdbcTemplate` (no JPA), Flyway migrations, MariaDB 11 LTS.
+- **Frontend:** Preact + Vite + TypeScript + Tailwind 4, web first. Expo mobile app later.
+- **Lecturer sign-in:** email + password (BCrypt), Google later.
+- **Student sign-in:** Google account linked to the CSV register (index number + ref number + one-time code),
+  then a passkey, with up to 2 devices.
+- **Check-in:** static lecturer code, ~10-minute window, venue polygon + GPS accuracy ≤ 50 m,
+  per-student attempt limit, live headcount, flag list for suspicious check-ins.
+- **Quiz:** AI questions on Claude Haiku, approved by the lecturer, with a monthly cap per lecturer.
+  Quiz scores are kept separate from attendance. Only checked-in students can join the quiz.
+- **Offline mode is dropped:** no encrypted laps, no unlock/fallback codes and no placeholder keys.
+  Laps are unlocked on the server.
+- **Data protection:** Ghana Data Protection Act (Act 843). Store only the inside/outside result, accuracy and
+  a rounded location (3 decimals). Show a consent notice at account linking.
+
+## Testing (both branches)
+
+Every endpoint, business rule and security check gets a test. All tests must pass before a commit.
+Pure styling changes need no tests.
+
+## When unsure
+
+Ask the user rather than guessing about anything that changes the contract, the database schema,
+security behaviour or what data is stored about students.

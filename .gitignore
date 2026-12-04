@@ -4,6 +4,7 @@ build/
 .vercel/
 .cache/
 .env*
+!.env.example
 .vite/
 vite.config.*.timestamp-*
 *.tsbuildinfo
@@ -18,3 +19,6 @@ logs/
 # beside it.
 /.plugins/
 /.opencode-skills/
+
+# backend branch lives here as a linked worktree; not part of the frontend branch
+backend_DB/
