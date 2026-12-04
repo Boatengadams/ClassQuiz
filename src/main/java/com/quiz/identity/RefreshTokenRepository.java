@@ -69,6 +69,12 @@ public class RefreshTokenRepository {
                 Timestamp.from(now), familyId);
     }
 
+    /** Ends every session of one owner (unlink, passkey reset). */
+    public int revokeOwner(String ownerType, long ownerId, Instant now) {
+        return jdbc.update("UPDATE refresh_tokens SET revoked_at = ? WHERE owner_type = ? AND owner_id = ? "
+                + "AND revoked_at IS NULL", Timestamp.from(now), ownerType, ownerId);
+    }
+
     private static Instant instant(Timestamp t) {
         return t == null ? null : t.toInstant();
     }

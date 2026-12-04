@@ -1,0 +1,254 @@
+package com.quiz.identity;
+
+import com.quiz.MariaDbTestBase;
+import com.quiz.TestAuth;
+import com.quiz.common.JwtService;
+import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** B5 passkeys (max 2, sign-in, replay and counter checks) and the admin student routes. */
+class PasskeyAndAdminApiTest extends MariaDbTestBase {
+
+    static final String ORIGIN = "http://localhost:5173";
+
+    @Autowired MockMvc mvc;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired JwtService jwt;
+    @Autowired ObjectMapper mapper;
+
+    long studentId;
+    String index;
+    String studentBearer;
+    String adminBearer;
+
+    @BeforeEach
+    void linkedStudent() {
+        index = "6" + (System.nanoTime() % 1_000_000_000L);
+        jdbc.update("INSERT INTO students (index_number, google_sub, display_name, ref_hash, linked_at) "
+                + "VALUES (?, ?, 'Kofi Mensah', ?, NOW())", index, "google-" + UUID.randomUUID(),
+                StudentLinkLookup.refHash(index, "REF-1"));
+        studentId = jdbc.queryForObject("SELECT id FROM students WHERE index_number = ?", Long.class, index);
+        studentBearer = "Bearer " + jwt.issue(String.valueOf(studentId), "STUDENT", "STUDENT", false).value();
+        adminBearer = TestAuth.adminBearer(jwt, jdbc);
+    }
+
+    private JsonNode body(ResultActions result) throws Exception {
+        return mapper.readTree(result.andReturn().getResponse().getContentAsString());
+    }
+
+    private ResultActions json(String path, String bearer, Object payload) throws Exception {
+        var request = post(path).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(payload));
+        if (bearer != null) {
+            request.header("Authorization", bearer);
+        }
+        return mvc.perform(request);
+    }
+
+    private SoftAuthenticator registerPasskey(String label) throws Exception {
+        JsonNode options = body(mvc.perform(post("/passkeys/registration/options").header("Authorization", studentBearer))
+                .andExpect(status().isOk()));
+        assertThat(options.at("/publicKey/rp/id").asString()).isEqualTo("localhost");
+        assertThat(options.at("/publicKey/authenticatorSelection/residentKey").asString()).isEqualTo("required");
+        assertThat(options.at("/publicKey/authenticatorSelection/userVerification").asString()).isEqualTo("required");
+        SoftAuthenticator key = new SoftAuthenticator(ORIGIN, "localhost");
+        String credential = key.register(options.at("/publicKey/challenge").asString(),
+                options.at("/publicKey/user/id").asString());
+        json("/passkeys/registration", studentBearer, Map.of("ceremonyId", options.get("ceremonyId").asString(),
+                "label", label, "credential", mapper.readTree(credential)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.passkeyVerified").value(true))
+                .andExpect(jsonPath("$.user.indexNumber").value(index));
+        return key;
+    }
+
+    private JsonNode authOptions() throws Exception {
+        return body(mvc.perform(post("/passkeys/authentication/options")).andExpect(status().isOk()));
+    }
+
+    private ResultActions signIn(String ceremonyId, String credential) throws Exception {
+        return json("/passkeys/authentication", null, Map.of("ceremonyId", ceremonyId,
+                "credential", mapper.readTree(credential)));
+    }
+
+    @Test
+    void aStudentRegistersAtMostTwoPasskeys() throws Exception {
+        registerPasskey("My phone");
+        registerPasskey("Laptop <b>");
+        mvc.perform(post("/passkeys/registration/options").header("Authorization", studentBearer))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("passkey_limit_reached"));
+        mvc.perform(get("/students/me/passkeys").header("Authorization", studentBearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].label").value("My phone"))
+                .andExpect(jsonPath("$[1].label").value("Laptop b"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE action = 'student.passkey_register' "
+                + "AND target = ?", Integer.class, "student:" + studentId)).isEqualTo(2);
+    }
+
+    @Test
+    void aPasskeySignsInOnceAndBadOrReplayedAssertionsFail() throws Exception {
+        SoftAuthenticator key = registerPasskey("My phone");
+
+        JsonNode options = authOptions();
+        assertThat(options.at("/publicKey/userVerification").asString()).isEqualTo("required");
+        key.signCount = 1;
+        String assertion = key.authenticate(options.at("/publicKey/challenge").asString());
+        MockHttpServletResponse ok = signIn(options.get("ceremonyId").asString(), assertion)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.passkeyVerified").value(true))
+                .andExpect(jsonPath("$.user.passkeyCount").value(1))
+                .andReturn().getResponse();
+        assertThat(ok.getCookie("cq_refresh")).isNotNull();
+        // the refresh family stays passkey-verified
+        mvc.perform(post("/auth/refresh").cookie(new Cookie("cq_refresh", ok.getCookie("cq_refresh").getValue())))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.user.passkeyVerified").value(true));
+
+        // the same ceremony can't be used twice
+        signIn(options.get("ceremonyId").asString(), assertion)
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("passkey_ceremony_expired"));
+
+        JsonNode bad = authOptions();
+        key.signCount = 2;
+        signIn(bad.get("ceremonyId").asString(), key.authenticate(bad.at("/publicKey/challenge").asString(), true))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("passkey_invalid"));
+
+        // a challenge from another ceremony is rejected
+        JsonNode one = authOptions();
+        JsonNode two = authOptions();
+        key.signCount = 3;
+        signIn(one.get("ceremonyId").asString(), key.authenticate(two.at("/publicKey/challenge").asString()))
+                .andExpect(status().isUnauthorized());
+
+        // the sign count going backwards means a cloned key
+        JsonNode cloned = authOptions();
+        key.signCount = 1;
+        signIn(cloned.get("ceremonyId").asString(), key.authenticate(cloned.at("/publicKey/challenge").asString()))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("passkey_invalid"));
+    }
+
+    @Test
+    void unknownCeremoniesAndCredentialsAreRejected() throws Exception {
+        SoftAuthenticator stranger = new SoftAuthenticator(ORIGIN, "localhost");
+        stranger.register("x", "aGFuZGxl");
+        JsonNode options = authOptions();
+        signIn(options.get("ceremonyId").asString(), stranger.authenticate(options.at("/publicKey/challenge").asString()))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("passkey_invalid"));
+        signIn("not-a-ceremony", stranger.authenticate("x"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("passkey_ceremony_expired"));
+        // a registration ceremony can't be finished by another student
+        JsonNode reg = body(mvc.perform(post("/passkeys/registration/options").header("Authorization", studentBearer)));
+        String otherStudent = "Bearer " + jwt.issue(String.valueOf(studentId + 100_000), "STUDENT", "STUDENT", false).value();
+        json("/passkeys/registration", otherStudent, Map.of("ceremonyId", reg.get("ceremonyId").asString(),
+                "credential", mapper.readTree(stranger.register(reg.at("/publicKey/challenge").asString(), "aGFuZGxl"))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("passkey_ceremony_expired"));
+    }
+
+    @Test
+    void onlyStudentsUsePasskeyRoutesAndOnlyAdminsUseStudentAdminRoutes() throws Exception {
+        String lecturer = TestAuth.bearer(jwt, TestAuth.createLecturer(jdbc, TestAuth.uniqueEmail("b5"), "pw-123456789"), "LECTURER");
+        mvc.perform(post("/passkeys/registration/options").header("Authorization", lecturer)).andExpect(status().isForbidden());
+        mvc.perform(get("/students/me/passkeys")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/admin/students").param("q", index).header("Authorization", lecturer)).andExpect(status().isForbidden());
+        mvc.perform(get("/admin/students").param("q", index).header("Authorization", studentBearer)).andExpect(status().isForbidden());
+        json("/admin/students/" + studentId + "/unlink", studentBearer, Map.of("reason", "not allowed"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void adminSearchFindsStudentsAndCasesToResolve() throws Exception {
+        mvc.perform(get("/admin/students").header("Authorization", adminBearer))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("filter_required"));
+        mvc.perform(get("/admin/students").param("q", index).header("Authorization", adminBearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].indexNumber").value(index))
+                .andExpect(jsonPath("$.items[0].linked").value(true))
+                .andExpect(jsonPath("$.items[0].refId").doesNotExist())
+                .andExpect(jsonPath("$.nextCursor").isEmpty());
+
+        // a ref conflict and a locked account on another index
+        String other = "5" + (System.nanoTime() % 1_000_000_000L);
+        long lecturer = TestAuth.createLecturer(jdbc, TestAuth.uniqueEmail("b5"), "pw-123456789");
+        for (String ref : new String[] {"R-1", "R-2"}) {
+            String code = "C" + UUID.randomUUID().toString().substring(0, 7);
+            jdbc.update("INSERT INTO courses (code, title, term, lecturer_id) VALUES (?, 'T', '2026/27 S1', ?)", code, lecturer);
+            jdbc.update("INSERT INTO register_rows (course_id, name, ref_id, index_number) "
+                    + "SELECT id, 'Ama Boateng', ?, ? FROM courses WHERE code = ?", ref, other, code);
+        }
+        jdbc.update("INSERT INTO students (index_number) VALUES (?)", other);
+        jdbc.update("INSERT INTO link_failures (index_number, google_sub, failures) VALUES (?, 'g-x', 3)", other);
+        JsonNode page = body(mvc.perform(get("/admin/students").param("refConflict", "true").param("locked", "true")
+                .param("limit", "200").header("Authorization", adminBearer)).andExpect(status().isOk()));
+        JsonNode found = null;
+        for (JsonNode item : page.get("items")) {
+            if (item.get("indexNumber").asString().equals(other)) {
+                found = item;
+            }
+        }
+        assertThat(found).isNotNull();
+        assertThat(found.get("refConflict").asBoolean()).isTrue();
+        assertThat(found.get("lockedAccounts").asInt()).isEqualTo(1);
+        assertThat(found.get("names").get(0).asString()).isEqualTo("Ama Boateng");
+        assertThat(found.get("courses").size()).isEqualTo(2);
+
+        mvc.perform(get("/admin/students").param("q", index).param("cursor", "!!!").header("Authorization", adminBearer))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("invalid_cursor"));
+    }
+
+    @Test
+    void resetAndUnlinkEndSessionsAndAreAudited() throws Exception {
+        SoftAuthenticator key = registerPasskey("My phone");
+        JsonNode options = authOptions();
+        key.signCount = 1;
+        String refresh = signIn(options.get("ceremonyId").asString(),
+                key.authenticate(options.at("/publicKey/challenge").asString()))
+                .andReturn().getResponse().getCookie("cq_refresh").getValue();
+
+        json("/admin/students/" + studentId + "/passkeys/reset", adminBearer, Map.of("reason", "lost phone"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.passkeyCount").value(0));
+        mvc.perform(post("/auth/refresh").cookie(new Cookie("cq_refresh", refresh))).andExpect(status().isUnauthorized());
+        JsonNode again = authOptions();
+        key.signCount = 2;
+        signIn(again.get("ceremonyId").asString(), key.authenticate(again.at("/publicKey/challenge").asString()))
+                .andExpect(status().isUnauthorized());
+
+        jdbc.update("INSERT INTO link_failures (index_number, google_sub, failures) VALUES (?, 'g-y', 3)", index);
+        json("/admin/students/" + studentId + "/unlink", adminBearer, Map.of("reason", "x"))
+                .andExpect(status().isBadRequest());
+        json("/admin/students/" + studentId + "/unlink", adminBearer, Map.of("reason", "wrong Google account"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.linked").value(false))
+                .andExpect(jsonPath("$.locked").value(false));
+        assertThat(jdbc.queryForObject("SELECT ref_hash IS NULL AND google_sub IS NULL FROM students WHERE id = ?",
+                Boolean.class, studentId)).isTrue();
+        json("/admin/students/999999999/unlink", adminBearer, Map.of("reason", "wrong Google account"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("student_not_found"));
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE target = ? AND action IN "
+                + "('student.passkeys_reset', 'student.unlink') AND reason IS NOT NULL", Integer.class,
+                "student:" + studentId)).isEqualTo(2);
+    }
+
+    @Test
+    void devTestLoginDoesNotExistOutsideTheDevProfile() throws Exception {
+        json("/dev/test-login", null, Map.of("role", "STUDENT", "indexNumber", index))
+                .andExpect(status().isNotFound());
+    }
+}

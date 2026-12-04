@@ -13,6 +13,7 @@ import com.quiz.identity.AuthDtos.LoginRequest;
 import com.quiz.identity.AuthDtos.SignupRequest;
 import com.quiz.identity.AuthDtos.User;
 import com.quiz.identity.LecturerRepository.Lecturer;
+import com.quiz.identity.StudentRepository.Student;
 import com.quiz.identity.RefreshTokenRepository.RefreshToken;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -35,6 +36,7 @@ public class AuthService {
     static final Limit SIGNUP = new Limit("signup", 5, Duration.ofHours(1));
 
     static final String OWNER_LECTURER = "LECTURER";
+    static final String OWNER_STUDENT = "STUDENT";
 
     /**
      * A token used this recently is a concurrent refresh (two tabs, or two requests that both got a 401), not
@@ -47,6 +49,8 @@ public class AuthService {
     }
 
     private final LecturerRepository lecturers;
+    private final StudentRepository students;
+    private final PasskeyCount passkeyCount;
     private final RefreshTokenRepository refreshTokens;
     private final InviteService invites;
     private final PasswordEncoder passwords;
@@ -58,10 +62,13 @@ public class AuthService {
     /** Compared against when the email is unknown, so a miss takes as long as a wrong password. */
     private final String dummyHash;
 
-    public AuthService(LecturerRepository lecturers, RefreshTokenRepository refreshTokens, InviteService invites,
+    public AuthService(LecturerRepository lecturers, StudentRepository students, PasskeyCount passkeyCount,
+                       RefreshTokenRepository refreshTokens, InviteService invites,
                        PasswordEncoder passwords, JwtService jwt, RateLimiter rateLimiter,
                        LoginThrottle loginThrottle, AuditService audit, Clock clock) {
         this.lecturers = lecturers;
+        this.students = students;
+        this.passkeyCount = passkeyCount;
         this.refreshTokens = refreshTokens;
         this.invites = invites;
         this.passwords = passwords;
@@ -122,9 +129,6 @@ public class AuthService {
         if (token.revokedAt() != null) {
             throw refreshInvalid();
         }
-        if (!OWNER_LECTURER.equals(token.ownerType())) {
-            throw refreshInvalid();   // student sessions arrive with B5
-        }
         if (token.usedAt() != null) {
             return graceOrReused(token, now);
         }
@@ -135,12 +139,12 @@ public class AuthService {
             // another request used it a moment ago
             return graceOrReused(refreshTokens.findByHash(Tokens.sha256(rawToken)).orElseThrow(AuthService::refreshInvalid), now);
         }
-        Lecturer lecturer = lecturers.findById(token.ownerId()).orElseThrow(AuthService::refreshInvalid);
+        AuthResponse body = responseFor(token);
         String raw = Tokens.random();
-        long next = refreshTokens.insert(OWNER_LECTURER, lecturer.id(), token.familyId(), Tokens.sha256(raw),
+        long next = refreshTokens.insert(token.ownerType(), token.ownerId(), token.familyId(), Tokens.sha256(raw),
                 token.passkeyVerified(), now.plus(RefreshCookies.TTL));
         refreshTokens.setReplacedBy(token.id(), next);
-        return new Session(response(lecturer), raw);
+        return new Session(body, raw);
     }
 
     /** Revokes the token's family. Unknown or missing tokens are ignored: logout always succeeds. */
@@ -165,6 +169,51 @@ public class AuthService {
         return me(lecturerId);
     }
 
+    /** The response for a refresh token's owner. A student must still be linked (unlink ends their sessions). */
+    private AuthResponse responseFor(RefreshToken token) {
+        if (OWNER_STUDENT.equals(token.ownerType())) {
+            Student student = students.findById(token.ownerId()).filter(Student::linked)
+                    .orElseThrow(AuthService::refreshInvalid);
+            return studentResponse(student, token.passkeyVerified());
+        }
+        if (OWNER_LECTURER.equals(token.ownerType())) {
+            return response(lecturers.findById(token.ownerId()).orElseThrow(AuthService::refreshInvalid));
+        }
+        throw refreshInvalid();
+    }
+
+    /** Signs a linked student in. A passkey ceremony gives {@code passkeyVerified}; Google alone does not. */
+    public Session startStudentSession(Student student, boolean passkeyVerified) {
+        String raw = Tokens.random();
+        refreshTokens.insert(OWNER_STUDENT, student.id(), UUID.randomUUID().toString(), Tokens.sha256(raw),
+                passkeyVerified, clock.instant().plus(RefreshCookies.TTL));
+        return new Session(studentResponse(student, passkeyVerified), raw);
+    }
+
+    private AuthResponse studentResponse(Student student, boolean passkeyVerified) {
+        JwtService.AccessToken access = jwt.issue(String.valueOf(student.id()), OWNER_STUDENT, "STUDENT",
+                passkeyVerified);
+        return new AuthResponse(access.value(), access.expiresAt().toString(),
+                studentUser(student, passkeyVerified));
+    }
+
+    User studentUser(Student student, boolean passkeyVerified) {
+        String name = student.displayName() == null ? student.indexNumber() : student.displayName();
+        return new User(String.valueOf(student.id()), name, "STUDENT", null, student.indexNumber(), passkeyVerified,
+                passkeyCount.of(student.id()));
+    }
+
+    /** The signed-in student, if still linked. */
+    public User studentMe(long studentId, boolean passkeyVerified) {
+        return students.findById(studentId).filter(Student::linked).map(s -> studentUser(s, passkeyVerified))
+                .orElseThrow(() -> ApiException.unauthorized("unauthenticated", "Please sign in."));
+    }
+
+    /** Dev profile only ({@link DevTestLoginController}): a lecturer or admin session without a password. */
+    Session devSession(Lecturer lecturer) {
+        return startSession(lecturer);
+    }
+
     private Session startSession(Lecturer lecturer) {
         String raw = Tokens.random();
         refreshTokens.insert(OWNER_LECTURER, lecturer.id(), UUID.randomUUID().toString(), Tokens.sha256(raw), false,
@@ -180,8 +229,7 @@ public class AuthService {
     private Session graceOrReused(RefreshToken token, Instant now) {
         boolean recent = token.usedAt() != null && !token.usedAt().plus(REFRESH_GRACE).isBefore(now);
         if (recent && token.revokedAt() == null) {
-            Lecturer lecturer = lecturers.findById(token.ownerId()).orElseThrow(AuthService::refreshInvalid);
-            return new Session(response(lecturer), null);
+            return new Session(responseFor(token), null);
         }
         throw reused(token, now);
     }

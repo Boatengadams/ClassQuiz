@@ -1,0 +1,170 @@
+package com.quiz.identity;
+
+import com.quiz.common.ApiException;
+import com.quiz.common.AuditService;
+import com.quiz.common.AuditService.Actor;
+import com.quiz.common.RateLimiter;
+import com.quiz.common.Tokens;
+import com.quiz.identity.AuthService.Session;
+import com.quiz.identity.StudentRepository.RegisterEntry;
+import com.quiz.identity.StudentRepository.Student;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Google sign-in for students. A Google account ({@code sub}) is linked once to one student by index number +
+ * ref; after that, Google sign-in is automatic. Failed attempts lock that Google account out of that index after
+ * 3, and 10 on one index in 24 hours (any accounts) raise an admin alert. Neither ever locks the real student.
+ */
+@Service
+public class LinkService {
+
+    static final Duration PENDING_TTL = Duration.ofMinutes(10);
+    static final int LOCK_AFTER = 3;
+    static final int ALERT_AFTER = 10;
+    static final Duration ALERT_WINDOW = Duration.ofHours(24);
+    static final RateLimiter.Limit LINK = new RateLimiter.Limit("student-link", 10, Duration.ofMinutes(10));
+
+    /** What the Google callback does next. */
+    public sealed interface GoogleResult {
+    }
+
+    /** Already linked: signed in (Google alone, so not passkey-verified). */
+    public record SignedIn(Session session) implements GoogleResult {
+    }
+
+    /** Not linked: the raw token for the {@code cq_link} cookie. */
+    public record LinkRequired(String linkToken) implements GoogleResult {
+
+        @Override
+        public String toString() {
+            return "LinkRequired[***]";
+        }
+    }
+
+    public record LinkInput(String indexNumber, String refNumber, Boolean consent, String consentVersion) {
+
+        @Override
+        public String toString() {
+            return "LinkInput[indexNumber=" + indexNumber + ", refNumber=***]";
+        }
+    }
+
+    private final StudentRepository students;
+    private final AuthService auth;
+    private final RateLimiter rateLimiter;
+    private final AuditService audit;
+    private final Clock clock;
+
+    public LinkService(StudentRepository students, AuthService auth, RateLimiter rateLimiter, AuditService audit,
+                       Clock clock) {
+        this.students = students;
+        this.auth = auth;
+        this.rateLimiter = rateLimiter;
+        this.audit = audit;
+        this.clock = clock;
+    }
+
+    /** After Google has confirmed the account: sign in if linked, else start a 10-minute pending link. */
+    @Transactional
+    public GoogleResult afterGoogle(String sub) {
+        if (sub == null || sub.isBlank()) {
+            throw new IllegalArgumentException("Google returned no subject");
+        }
+        Student linked = students.findByGoogleSub(sub).orElse(null);
+        if (linked != null) {
+            audit.record(new Actor("STUDENT", String.valueOf(linked.id())), "student.google_sign_in",
+                    "student:" + linked.id());
+            return new SignedIn(auth.startStudentSession(linked, false));
+        }
+        Instant now = clock.instant();
+        students.deleteExpiredPending(now);
+        String token = Tokens.random();
+        students.insertPending(Tokens.sha256(token), sub, now.plus(PENDING_TTL));
+        return new LinkRequired(token);
+    }
+
+    /**
+     * Links the pending Google account to the student with this index, if the ref matches every register row
+     * holding the index. Failures are counted even though the request fails, so they must not roll back.
+     */
+    @Transactional(noRollbackFor = ApiException.class)
+    public Session link(String linkToken, LinkInput in) {
+        Instant now = clock.instant();
+        String tokenHash = linkToken == null || linkToken.isBlank() ? null : Tokens.sha256(linkToken);
+        String sub = tokenHash == null ? null : students.pendingSub(tokenHash, now).orElse(null);
+        if (sub == null) {
+            throw ApiException.unauthorized("link_session_missing",
+                    "Your Google sign-in has expired. Continue with Google again.");
+        }
+        if (!Boolean.TRUE.equals(in.consent())) {
+            throw ApiException.badRequest("consent_required", "Accept the data-protection notice to continue.");
+        }
+        rateLimiter.check(LINK, "google:" + sub);
+        String index = in.indexNumber().trim();
+        if (students.failures(index, sub) >= LOCK_AFTER) {
+            throw locked();
+        }
+        if (students.findByGoogleSub(sub).isPresent()) {
+            // this Google account is already linked to another student
+            throw alreadyLinked();
+        }
+
+        List<RegisterEntry> rows = students.registerEntries(index);
+        String ref = in.refNumber().trim().toLowerCase(Locale.ROOT);
+        boolean matches = !rows.isEmpty()
+                && rows.stream().allMatch(r -> r.refId().trim().toLowerCase(Locale.ROOT).equals(ref));
+        if (!matches) {
+            boolean conflict = rows.stream().map(r -> r.refId().trim().toLowerCase(Locale.ROOT)).distinct().count() > 1;
+            throw failed(sub, index, conflict ? "ref_conflict" : rows.isEmpty() ? "unknown_index" : "wrong_ref", now);
+        }
+
+        Student student = students.ensure(index);
+        if (student.linked()) {
+            throw alreadyLinked();
+        }
+        String name = rows.getFirst().name();
+        String hash = StudentLinkLookup.refHash(student.indexNumber(), in.refNumber());
+        if (!students.link(student.id(), sub, name, hash, now, in.consentVersion())) {
+            throw alreadyLinked();
+        }
+        students.deletePending(tokenHash);
+        audit.record(new Actor("STUDENT", String.valueOf(student.id())), "student.link", "student:" + student.id(),
+                null, Map.of("indexNumber", student.indexNumber(), "consentVersion", in.consentVersion()));
+        return auth.startStudentSession(students.findById(student.id()).orElseThrow(), false);
+    }
+
+    private ApiException failed(String sub, String index, String why, Instant now) {
+        int failures = students.recordFailure(index, sub, LOCK_AFTER, now);
+        Actor actor = new Actor("GOOGLE", sub);
+        audit.record(actor, "student.link_failed", "index:" + index, null,
+                Map.of("why", why, "failures", failures));
+        int recent = students.failedAttemptsSince(index, now.minus(ALERT_WINDOW));
+        if (recent == ALERT_AFTER) {
+            audit.record(actor, "student.link_alert", "index:" + index, null, Map.of("failedAttempts24h", recent));
+        }
+        if (failures >= LOCK_AFTER) {
+            return locked();
+        }
+        return ApiException.badRequest("link_failed",
+                "The index number and ref number don't match the register. Check both and try again.");
+    }
+
+    private static ApiException locked() {
+        return new ApiException(HttpStatus.LOCKED, "link_locked",
+                "Too many failed attempts with this Google account. Ask an admin to unlock your account.");
+    }
+
+    private static ApiException alreadyLinked() {
+        return ApiException.conflict("already_linked",
+                "This student or Google account is already linked. Ask an admin if this is wrong.");
+    }
+}

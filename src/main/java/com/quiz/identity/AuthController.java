@@ -71,6 +71,13 @@ public class AuthController {
     @GetMapping("/me")
     @PreAuthorize("isAuthenticated()")
     public User me(@AuthenticationPrincipal Jwt jwt) {
+        if (AuthService.OWNER_STUDENT.equals(jwt.getClaimAsString("typ"))) {
+            try {
+                return auth.studentMe(Long.parseLong(jwt.getSubject()), Boolean.TRUE.equals(jwt.getClaimAsBoolean("pkv")));
+            } catch (NumberFormatException e) {
+                throw ApiException.unauthorized("unauthenticated", "Please sign in.");
+            }
+        }
         return auth.me(lecturerId(jwt));
     }
 

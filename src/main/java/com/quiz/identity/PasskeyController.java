@@ -1,0 +1,93 @@
+package com.quiz.identity;
+
+import com.quiz.common.ApiException;
+import com.quiz.common.RefreshCookies;
+import com.quiz.identity.AuthDtos.AuthResponse;
+import com.quiz.identity.AuthService.Session;
+import com.quiz.identity.PasskeyService.AuthenticationOptions;
+import com.quiz.identity.PasskeyService.Passkey;
+import com.quiz.identity.PasskeyService.RegistrationOptions;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
+
+import java.util.List;
+
+/** Passkeys (api/openapi.yaml, tag "Passkeys"). */
+@RestController
+public class PasskeyController {
+
+    public record PasskeyRegistrationRequest(@NotBlank @Size(max = 64) String ceremonyId,
+                                             @Size(max = 60) String label,
+                                             @NotNull JsonNode credential) {
+    }
+
+    public record PasskeyAuthenticationRequest(@NotBlank @Size(max = 64) String ceremonyId,
+                                               @NotNull JsonNode credential) {
+    }
+
+    private final PasskeyService passkeys;
+    private final RefreshCookies cookies;
+
+    public PasskeyController(PasskeyService passkeys, RefreshCookies cookies) {
+        this.passkeys = passkeys;
+        this.cookies = cookies;
+    }
+
+    @PostMapping("/passkeys/registration/options")
+    @PreAuthorize("hasRole('STUDENT')")
+    public RegistrationOptions registrationOptions(@AuthenticationPrincipal Jwt jwt) {
+        return passkeys.registrationOptions(studentId(jwt));
+    }
+
+    @PostMapping("/passkeys/registration")
+    @PreAuthorize("hasRole('STUDENT')")
+    public AuthResponse register(@Valid @RequestBody PasskeyRegistrationRequest body, @AuthenticationPrincipal Jwt jwt,
+                                 HttpServletRequest req, HttpServletResponse res) {
+        Session session = passkeys.register(studentId(jwt), body.ceremonyId(), body.label(),
+                body.credential().toString());
+        cookies.set(req, res, session.refreshToken());
+        return session.body();
+    }
+
+    @PostMapping("/passkeys/authentication/options")
+    public AuthenticationOptions authenticationOptions() {
+        return passkeys.authenticationOptions();
+    }
+
+    @PostMapping("/passkeys/authentication")
+    public AuthResponse authenticate(@Valid @RequestBody PasskeyAuthenticationRequest body,
+                                     HttpServletRequest req, HttpServletResponse res) {
+        Session session = passkeys.authenticate(body.ceremonyId(), body.credential().toString());
+        cookies.set(req, res, session.refreshToken());
+        return session.body();
+    }
+
+    @GetMapping("/students/me/passkeys")
+    @PreAuthorize("hasRole('STUDENT')")
+    public List<Passkey> mine(@AuthenticationPrincipal Jwt jwt) {
+        return passkeys.list(studentId(jwt));
+    }
+
+    static long studentId(Jwt jwt) {
+        if (!AuthService.OWNER_STUDENT.equals(jwt.getClaimAsString("typ"))) {
+            throw ApiException.forbidden("forbidden", "Only students can do this.");
+        }
+        try {
+            return Long.parseLong(jwt.getSubject());
+        } catch (NumberFormatException e) {
+            throw ApiException.unauthorized("unauthenticated", "Please sign in.");
+        }
+    }
+}
