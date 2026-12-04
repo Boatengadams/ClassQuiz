@@ -82,8 +82,11 @@ public class RegisterService {
         NewRow row = new NewRow(in.name().trim(), in.refId(), in.indexNumber());
         checkName(row.name());
         checkFree(course, row.indexNumber(), row.refId(), null);
-        if (!links.refMatches(row.indexNumber(), row.refId())) {
-            throw rejectMismatch(caller, course, row.indexNumber());
+        if (links.isLinked(row.indexNumber())) {
+            useLinkedAttempt(caller, course, List.of(row.indexNumber()));
+            if (!links.refMatches(row.indexNumber(), row.refId())) {
+                throw rejectMismatch(caller, course, row.indexNumber());
+            }
         }
         long id;
         try {
@@ -123,8 +126,11 @@ public class RegisterService {
         // Moving a row onto a linked student's index needs their linked ref. Only an admin with a reason may
         // correct a linked student's own row (same index) to another ref.
         boolean adminCorrectingOwnRow = caller.admin() && reason != null && !indexChanged;
-        if ((indexChanged || refChanged) && !adminCorrectingOwnRow && !links.refMatches(index, ref)) {
-            throw rejectMismatch(caller, course, index);
+        if ((indexChanged || refChanged) && !adminCorrectingOwnRow && links.isLinked(index)) {
+            useLinkedAttempt(caller, course, List.of(index));
+            if (!links.refMatches(index, ref)) {
+                throw rejectMismatch(caller, course, index);
+            }
         }
         try {
             rows.update(old.id(), name, ref, index);
@@ -191,10 +197,14 @@ public class RegisterService {
                     problem = "duplicate_index";
                 } else if (courseRefs.contains(ref)) {
                     problem = "duplicate_ref";
-                } else if (linkedIndexes.contains(index) && !links.refMatches(line.indexNumber(), line.refId())) {
-                    rateLimiter.check(REF_MISMATCH, caller.actor().type() + ":" + caller.id());
-                    mismatched.add(line.indexNumber());
-                    problem = "ref_mismatch_linked";
+                } else if (linkedIndexes.contains(index)) {
+                    List<String> soFar = new ArrayList<>(mismatched);
+                    soFar.add(line.indexNumber());
+                    useLinkedAttempt(caller, course, soFar);
+                    if (!links.refMatches(line.indexNumber(), line.refId())) {
+                        mismatched.add(line.indexNumber());
+                        problem = "ref_mismatch_linked";
+                    }
                 }
             }
             if (!line.indexNumber().isEmpty()) {
@@ -269,14 +279,28 @@ public class RegisterService {
     }
 
     /**
-     * Audits the attempt in its own transaction (the request's is rolled back), uses one call of the
-     * per-caller limit (429 when spent) and returns the 409 to throw.
+     * Every attempt on a linked index uses one call of the per-caller limit, right ref or wrong, so a spent
+     * limit answers 429 either way and can't be used to test refs. When the limit is spent, the attempts are
+     * audited in their own transaction (the request's is rolled back) before the 429.
      */
+    private void useLinkedAttempt(Caller caller, long course, List<String> indexNumbers) {
+        try {
+            rateLimiter.check(REF_MISMATCH, caller.actor().type() + ":" + caller.id());
+        } catch (ApiException limited) {
+            auditSeparately(caller, course, Map.of("indexNumbers", indexNumbers, "rateLimited", true));
+            throw limited;
+        }
+    }
+
+    /** Audits a wrong ref in its own transaction (the request's is rolled back) and returns the 409. */
     private ApiException rejectMismatch(Caller caller, long course, String indexNumber) {
-        separateTransaction.executeWithoutResult(status -> audit.record(caller.actor(), "register.ref_mismatch",
-                "course:" + course, null, Map.of("indexNumber", indexNumber)));
-        rateLimiter.check(REF_MISMATCH, caller.actor().type() + ":" + caller.id());
+        auditSeparately(caller, course, Map.of("indexNumbers", List.of(indexNumber), "rateLimited", false));
         return refMismatch();
+    }
+
+    private void auditSeparately(Caller caller, long course, Map<String, Object> details) {
+        separateTransaction.executeWithoutResult(status -> audit.record(caller.actor(), "register.ref_mismatch",
+                "course:" + course, null, details));
     }
 
     private static ApiException refMismatch() {

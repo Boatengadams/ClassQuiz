@@ -260,8 +260,9 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - Follow-up (security review, approved): removing a linked student's row needs an admin + reason
     (`student_linked` / `reason_required`); adding, importing or editing a row onto a linked index needs the
     linked ref (`ref_mismatch_linked`; `StudentLinks.refMatches`, real bean in B5). Because that answer tells a
-    caller whether a ref is the linked one, each attempt is audited (`register.ref_mismatch`, in its own
-    transaction, index only) and limited to 10 an hour per caller (429).
+    caller whether a ref is the linked one, every attempt on a linked index (right or wrong) uses one of 10 per
+    hour per caller (429), and wrong refs and refused attempts are audited (`register.ref_mismatch`, in their
+    own transaction, index numbers only).
 
 ## B5 – Student Google sign-in, ref linking and passkeys
 - **Depends on:** B4

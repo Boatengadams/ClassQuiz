@@ -139,14 +139,19 @@ class LinkedStudentRulesTest extends MariaDbTestBase {
     @Test
     void mismatchAttemptsAreAuditedAndLimited() throws Exception {
         remove(TestAuth.adminBearer(jwt, jdbc), "Duplicate entry on the list").andExpect(status().isNoContent());
-        for (int i = 0; i < 10; i++) {
+        // setUp's own add of index 700 used one attempt of the 10
+        for (int i = 0; i < 9; i++) {
             add(lecturer, "R-9" + i, "700").andExpect(status().isConflict());
         }
         add(lecturer, "R-950", "700").andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.code").value("rate_limited"));
+        // a spent limit answers the right ref the same way, so it can't be used to test refs
+        add(lecturer, "R-700", "700").andExpect(status().isTooManyRequests());
+        // and an import's attempts are audited even though the import is refused
+        importCsv("name,refId,indexNumber\nAkua Linked,R-951,700\n").andExpect(status().isTooManyRequests());
         Integer audited = jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE action = 'register.ref_mismatch' "
                 + "AND target = ?", Integer.class, "course:" + courseId);
-        assertThat(audited).isEqualTo(11);
+        assertThat(audited).isEqualTo(12);   // 9 wrong refs + 3 refused by the limit
         String details = jdbc.queryForObject("SELECT CAST(details AS CHAR) FROM audit_log WHERE action = "
                 + "'register.ref_mismatch' AND target = ? LIMIT 1", String.class, "course:" + courseId);
         assertThat(details).contains("700").doesNotContain("R-9");
