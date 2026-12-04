@@ -285,3 +285,31 @@ sign-out, wrong-password message, login. Code review: 10 findings, 6 fixed, 3 de
 lecturer `f2-check-…@classquiz.local` is in the dev database.
 
 **Next:** P6 – B4 Courses and student register.
+
+## F1b UI foundation and performance (4 Dec 2026)
+
+**Status:** done. **Commits:** `106319c` style: format Foundation.tsx with oxfmt · `aa735c0` ui: add design
+tokens, button sizes and states, modal, toast, skeleton and empty state (F1b) · this commit (`PROGRESS.md`).
+
+- Tokens in `index.css`: space 4–48, radius sm/md/lg/full, shadows sm/md/lg, type scale, dark (default) and
+  light (`[data-theme="light"]`, opt-in) colours, motion 120/200/320 ms with one easing, breakpoints 640/1024/1280.
+- Button: primary/secondary/ghost/danger × sm/md/lg, hover/press/focus/disabled/loading (keeps width,
+  `aria-busy`), ≥ 44 px. New `Modal` (focus trap, Escape, focus return), `ToastRegion`/`ToastItem`,
+  `Skeleton`/`SkeletonList`, `EmptyState` with props. Font: Atkinson Hyperlegible Next, self-hosted, swap.
+- Only transform/opacity animate; all motion off under reduced motion. Glass blur and card hover lifts removed.
+
+**Measurements** (gzipped JS; Lighthouse mobile, `vite preview`):
+
+| | Before | After |
+| --- | --- | --- |
+| Student entry route JS (index + StudentEntryFlow + logo chunk) | 21.21 kB | 21.66 kB |
+| LecturerApp chunk (lazy) | 13.68 kB | 13.69 kB |
+| Global CSS | 8.69 kB | 9.77 kB (+ 34 kB latin woff2, swap) |
+| `/` Performance / Accessibility | 99 / 99 | 99 / 99 |
+| `/login` Performance / Accessibility | 99 / 100 | 99 / 100 |
+
+**Tests:** `pnpm test`: 54 passed; `tsc --noEmit` and `pnpm build` clean; 360 px: no horizontal scroll.
+A first attempt started the page at opacity 0, which made Lighthouse fail with NO_FCP; the page enter now
+starts at 0.6.
+
+**Next:** P6 – B4 Courses and student register.
