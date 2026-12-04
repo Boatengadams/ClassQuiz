@@ -187,7 +187,8 @@ The frontend mirrors this: `src/api/<module>.ts` for each module, with screens u
 
 Required env vars: `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `ADMIN_EMAIL` and
 `ADMIN_INITIAL_PASSWORD` (B3; the admin pair only while no admin exists), `GOOGLE_CLIENT_ID`,
-`GOOGLE_CLIENT_SECRET` (B5), `ANTHROPIC_API_KEY` (B9), `APP_FRONTEND_ORIGIN`, `DOMAIN` (B11).
+`GOOGLE_CLIENT_SECRET` (B5), `APP_AI_PROVIDER` (B9; `gemini` (default) or `claude`) with only that
+provider's key, `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` (B9), `APP_FRONTEND_ORIGIN`, `DOMAIN` (B11).
 
 ---------------------------------------------------------------------------------------------------------------
 

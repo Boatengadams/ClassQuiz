@@ -222,3 +222,13 @@ findings fixed, 3 recorded in B3's Notes.
 which `EventSource` can't send.
 
 **Next:** P5 – F2.
+
+## G3 decided early (4 Dec 2026)
+
+Pluggable AI provider for B9: `QuestionGenerator` with Gemini (default, `GEMINI_API_KEY`,
+`app.ai.gemini-model`) and Claude (`claude-haiku-5-5`, `ANTHROPIC_API_KEY`), chosen by `APP_AI_PROVIDER`;
+only the chosen key is required. Same prompt rules, cap and `ai_usage`; invalid JSON retried once, then
+`ai_bad_output`; at most 2 real Gemini calls in testing. B9 in `backend_DB/TASKS.md` rewritten (its "May change"
+now also lists the env check, the `app.ai.*` properties and the contract's AI error code); §3.5 lists
+`APP_AI_PROVIDER` and `GEMINI_API_KEY`. B9 Notes record that the Gemini free tier lets Google use the material
+sent. The user reports `GEMINI_API_KEY` is in `backend_DB/.env` (not checked). P17 no longer stops for G3.
