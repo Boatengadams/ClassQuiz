@@ -139,3 +139,23 @@ doesn't mention admin-search paging; `CLASSQUIZ_BUILD.md` §3.5 doesn't list `AD
 `ADMIN_INITIAL_PASSWORD`. `backend_DB/AGENTS.md` still has uncommitted edits not made by this build.
 
 **Next:** STOP at G1 for the user's review of the revised contract; then P4 – B3.
+
+---
+
+## 2026-12-04 – P3 B2 API contract, lint fixes (`backend_DB/`, branch `backend`)
+
+**Commit:** `40f6ffd` api: fix lint errors, add a license and the OAuth callback 400, and add the Redocly config.
+
+**Changed:** all 61 `description` values inside `{ … }` flow mappings are quoted (the user's lint found 6
+errors where commas split them into bogus keys; a scan of the parsed file finds no other stray keys).
+`info.license` = Proprietary (`identifier: LicenseRef-Proprietary`, which `info-license-strict` needs).
+`GET /login/oauth2/code/google` gets a 400 `oauth_state_invalid`. New `backend_DB/redocly.yaml` (extends
+`recommended`, `no-server-example.com: off`) and `backend_DB/.redocly.lint-ignore.yaml` (2xx/4xx rules ignored
+only for the two Google redirect routes, since Redocly has no per-path rule config).
+
+**Tests:** `npx --no-install @redocly/cli lint api/openapi.yaml` (2.87.0): **0 errors, 0 warnings**, 3 problems
+explicitly ignored. Local structural check passed (67 operations, 16 tags).
+
+**For the user (G1 – STOP):** review with `npx @redocly/cli preview-docs api/openapi.yaml` and approve.
+
+**Next:** P4 – B3 Security, errors and audit, once the contract is approved.
