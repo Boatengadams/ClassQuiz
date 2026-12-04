@@ -59,8 +59,56 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - It covers what `../Frontend/docs/BACKEND_HANDOVER.md` and `../Frontend/src/api/types.ts` need, or notes
     each deliberate difference.
   - Stop after this task so the user can review the contract before anything is built on it.
-- **Status:** todo
+- **Status:** done (waiting for the user's G1 review of the contract)
 - **Notes:**
+  - OpenAPI 3.1, 62 operations in 16 tags (the brief said "about 40"; the extra ones are admin search,
+    passkey list, check-in list, play state/ranking/result/review, release answers, stream tickets and the
+    dev login). Every operation has `operationId`, `x-roles` and its error codes in the response descriptions.
+  - Lint: `npx @redocly/cli lint` was **not run**. The session's permission classifier blocked downloading
+    the package. A local check (YAML parses, every `$ref` resolves, unique operation IDs, path params
+    declared, 4xx on every operation, no unused components) passed. The user should run the lint.
+  - **Decisions made (review at G1):**
+    - SSE auth: `EventSource` can't send headers, so `POST /stream-tickets` returns a 60-second single-use
+      ticket for `?ticket=` on the two streams. Reconnect = new ticket.
+    - One lecturer stream (`/lecture-sessions/{id}/live`) carries headcount, flags and quiz progress together.
+    - Student linking takes **index number + ref number** (the index picks the register row, the ref proves
+      it) so the 3-try lockout is per register row. Wrong index and wrong ref both give `link_failed`, so
+      the register can't be probed. Consent and the notice version are sent with the link.
+    - Student tokens carry `passkeyVerified`. Check-in needs it (`passkey_required`). Google sign-in alone
+      gives `false`; registering or using a passkey gives `true`.
+    - Google redirect results come back as `/student/signin#result=…`; an unlinked account gets a 10-minute
+      `cq_link` cookie for `POST /students/link`.
+    - Check-in adds `not_enrolled` after `index_mismatch` (a linked student who isn't on that course's
+      register), and failures at steps 3, 5 and 6 count toward a limit of 5 attempts per session.
+    - Lap 1 is unlocked when the lecture session opens with a quiz; answer time starts at the later of the
+      lap's release and when the student was first served it (late check-ins aren't penalised).
+    - Quiz runs have their own ID (`runId`); student play and lecturer control both live under
+      `/quiz-runs/{runId}`. `GET /play/current` finds the student's run after a reload.
+    - AI drafts are saved straight into a quiz, so `POST /ai/questions` takes `quizId` (its course scopes the
+      prompt) instead of `courseId`. Quizzes now require a `courseId`.
+    - Answers are acknowledged with `AnswerAck` (stored IDs + ranking), not 204, so retries can stop.
+  - **Deliberate differences from `Frontend/src/api/types.ts` and `docs/BACKEND_HANDOVER.md`:**
+    - All PIN routes (`/sessions/{pin}/…`), `joinMode`, nickname/index-and-name join, `getSession`,
+      `SessionState` polling, `/unlock` codes and `removeParticipant` are gone (one lecture code + check-in;
+      no takeover; SSE).
+    - `Answer.option` is the letter `"A"`–`"D"` or `null`, not a number.
+    - `Quiz.status` is lowercase `draft|ready`; quizzes gain `courseId`, `randomise`, per-lap
+      `questionsPerStudent`, `version` (edit conflicts) and per-question `status`/`aiGenerated`/`explanation`.
+      `laps` is now a list of lap settings, not a number. `lastEdited` → `updatedAt`.
+    - `RankingSnapshot` sends raw numbers (`correct`, `total`, `totalTimeMs`) instead of preformatted
+      `score`/`time` strings; `name` → `displayName`; `own` can be null; status is `provisional|final`.
+    - The student's final result is `GET /quiz-runs/{id}/result` (`StudentResult`); the lecturer report is
+      `GET /quiz-runs/{id}/report` (`QuizReport`). They are no longer one shape.
+    - `AuthResponse` adds `expiresAt` and `user.id`/`role`; signup returns 201.
+    - `AiDraft` → `QuizQuestion` with `status: draft`; `subject` → `topic`; adds `realWorld`, `quizId`.
+    - `GET /ai/reports/{id}` (AI report) is dropped; it isn't in the plan.
+    - Network errors keep the frontend-only code `NETWORK_ERROR` (client side, not in the contract).
+  - **Open questions for the user:**
+    - Lecturer signup is open to anyone. Restrict it (email domain allow-list or admin invite)?
+    - Leaderboard names shown to classmates (`displayName`): full name, or a shortened form? (Act 843.)
+    - G2 (B5) is still open: if a contact column + one-time code is chosen, `LinkRequest` changes.
+    - No manual attendance override route yet (the rules mention auditing overrides). Add one?
+    - No pagination on lists (register up to 5,000, sessions capped at 200). Fine for now?
 
 ## B3 – Security, errors and audit
 - **Depends on:** B2 approved

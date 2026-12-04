@@ -1,255 +1,1123 @@
-openapi: 3.0.3
+openapi: 3.1.0
 info:
-  title: Offline Quiz Platform API
-  version: 0.1.0
+  title: ClassQuiz API
+  version: 1.0.0
+  summary: Lecture-room attendance and quiz system.
   description: |
-    Contract between the frontend and the Spring Boot server.
-    Phones send answers and receive ranks. Scoring and ranking happen on the server only.
-    Correct answers are never sent to phones.
+    The single source of truth for every route, request and response of ClassQuiz.
+    The backend implements it and the frontend generates its types from it (`pnpm gen:api`).
+
+    ## Conventions
+
+    - Every route is under `/api`. JSON field names are camelCase.
+    - IDs are strings. Times are ISO-8601 UTC strings (`2026-12-04T09:00:00Z`). Dates are `YYYY-MM-DD`.
+    - Quiz options are an array of exactly 4 strings. Index 0 is option `"A"`, 1 is `"B"`, 2 is `"C"`, 3 is `"D"`.
+      Answers are sent as the letter, or `null` for a timeout.
+    - The correct option and the explanation are never sent to a student before the lecturer releases answers.
+
+    ## Authentication
+
+    - **Access token:** a JWT valid for 15 minutes, returned in the body of sign-in responses. The browser keeps it
+      in memory only and sends it as `Authorization: Bearer <token>`.
+    - **Refresh token:** opaque, rotated on every use, stored hashed, sent in the cookie `cq_refresh`
+      (`HttpOnly; Secure; SameSite=Strict; Path=/api/auth`). Reusing a rotated token revokes the whole family.
+    - **Roles:** `STUDENT`, `LECTURER`, `ADMIN`. Each operation lists the roles allowed in `x-roles`.
+      A missing or invalid token gives 401 `unauthenticated`. A wrong role gives 403 `forbidden`.
+    - **Students** sign in with Google (`/oauth2/authorization/google`). The first time, they link the Google
+      account to a register row with their index number + ref number, accept the consent notice, and register a
+      passkey. A student token carries a `passkeyVerified` flag. It is true only when the token family started
+      from a passkey ceremony. Check-in requires it.
+    - **Server-sent events:** `EventSource` cannot send headers, so SSE routes take a short-lived `ticket`
+      query parameter from `POST /stream-tickets` instead of the bearer token.
+
+    ## Errors
+
+    Every error body is `{ "message": string, "code": string, "details"?: object }`. `code` is stable
+    lower_snake_case and is what clients branch on. `message` is safe to show but may change.
+
+    Codes used on every protected route: `validation_failed` (400, `details.fields` maps field → reason),
+    `unauthenticated` (401), `forbidden` (403), `rate_limited` (429, `details.retryAfterSeconds`),
+    `internal_error` (500). Each operation lists its own extra codes in its response descriptions.
+  contact:
+    name: ClassQuiz maintainers
 servers:
   - url: http://localhost:8080/api
+    description: Local development (the Vite dev server proxies /api here)
+
 tags:
-  - name: Lecturer
-  - name: Student
+  - name: Lecturer auth
+    description: Email + password sign-in for lecturers and admins, token refresh and sign-out.
+  - name: Student sign-in
+    description: Google sign-in and first-time linking to the register.
+  - name: Passkeys
+    description: WebAuthn passkeys for students (at most 2 per student).
+  - name: Admin
+    description: Student account support (unlink, passkey reset).
+  - name: Courses
+    description: Course offerings.
+  - name: Register
+    description: Each course's student list (name, ref ID, index number).
+  - name: Venues
+    description: Lecture venue outlines as GeoJSON polygons.
+  - name: Lecture sessions
+    description: One code per lecture, live headcount and flags.
+  - name: Check-in
+    description: Student attendance check-in.
+  - name: Quizzes
+    description: Quiz library, settings and question approval.
+  - name: Quiz play
+    description: A checked-in student plays the lecture's quiz.
+  - name: Quiz control
+    description: The lecturer runs the lecture's quiz.
+  - name: AI
+    description: Course-scoped AI question drafts with a monthly cap.
+  - name: Reports
+    description: Attendance exports and quiz reports.
+  - name: Streams
+    description: Tickets for server-sent event streams.
+  - name: Dev
+    description: Exists only under the `dev` Spring profile, for end-to-end tests.
 
-components:
-  securitySchemes:
-    lecturerAuth:
-      type: http
-      scheme: bearer
-      description: JWT from POST /auth/login
-    studentToken:
-      type: http
-      scheme: bearer
-      description: Token returned by POST /sessions/{pin}/join
-
-  parameters:
-    Pin:
-      name: pin
-      in: path
-      required: true
-      schema: { type: string, example: "123456" }
-    LapNumber:
-      name: n
-      in: path
-      required: true
-      schema: { type: integer, minimum: 1, example: 1 }
-
-  schemas:
-    Error:
-      type: object
-      properties:
-        error: { type: string, example: session_not_open }
-        message: { type: string }
-
-    QuestionInput:
-      type: object
-      required: [lap, position, text, options, correctOption, seconds]
-      properties:
-        lap: { type: integer, example: 1 }
-        position: { type: integer, example: 1 }
-        topic: { type: string, example: Permissions }
-        text: { type: string }
-        options:
-          type: object
-          description: Option ids A to D mapped to text
-          example: { A: "ls", B: "cd", C: "rm", D: "pwd" }
-        correctOption: { type: string, enum: [A, B, C, D] }
-        seconds: { type: integer, example: 20 }
-
-    QuizInput:
-      type: object
-      required: [title, questions]
-      properties:
-        title: { type: string }
-        questions:
-          type: array
-          items: { $ref: "#/components/schemas/QuestionInput" }
-
-    Quiz:
-      type: object
-      properties:
-        id: { type: integer }
-        title: { type: string }
-        questionCount: { type: integer }
-        createdAt: { type: string, format: date-time }
-
-    SessionCreated:
-      type: object
-      properties:
-        pin: { type: string, example: "123456" }
-        unlockCode: { type: string, example: OPEN42 }
-        fallbackCode: { type: string }
-        laps: { type: integer }
-        status: { type: string, enum: [created, open, running, ended] }
-
-    JoinRequest:
-      type: object
-      required: [indexNumber, name, deviceId]
-      properties:
-        indexNumber: { type: string, example: "20481234" }
-        name: { type: string }
-        deviceId: { type: string }
-
-    JoinResponse:
-      type: object
-      properties:
-        token: { type: string }
-        quizTitle: { type: string }
-        laps:
-          type: array
-          items:
-            type: object
-            properties:
-              lap: { type: integer }
-              url: { type: string, example: /api/sessions/123456/laps/1 }
-              questionCount: { type: integer }
-
-    LapFile:
-      type: object
-      description: |
-        Served encrypted in production. In prototype mode the server may return it
-        as plain JSON (no correctOption either way). Options are already shuffled per student.
-      properties:
-        lap: { type: integer }
-        questions:
-          type: array
-          items:
-            type: object
-            properties:
-              id: { type: integer }
-              position: { type: integer }
-              topic: { type: string }
-              text: { type: string }
-              options:
-                type: object
-                additionalProperties: { type: string }
-              seconds: { type: integer }
-
-    UnlockRequest:
-      type: object
-      required: [code]
-      properties:
-        code: { type: string, example: OPEN42 }
-
-    KeyResponse:
-      type: object
-      properties:
-        lap: { type: integer }
-        key: { type: string, description: Base64 AES key for that lap file }
-
-    AnswerItem:
-      type: object
-      required: [questionId, timeMs]
-      properties:
-        questionId: { type: integer }
-        option:
-          type: string
-          nullable: true
-          enum: [A, B, C, D]
-          description: Original option id. Null means timed out.
-        timeMs: { type: integer, example: 8200 }
-
-    AnswerBatch:
-      type: object
-      required: [answers]
-      properties:
-        answers:
-          type: array
-          description: Every answer not yet acknowledged
-          items: { $ref: "#/components/schemas/AnswerItem" }
-
-    RankRow:
-      type: object
-      properties:
-        rank: { type: integer }
-        name: { type: string }
-        correct: { type: integer }
-        totalTimeMs: { type: integer }
-
-    AnswerReply:
-      type: object
-      properties:
-        acknowledged:
-          type: array
-          items: { type: integer }
-          description: Question ids the server has stored
-        rank: { type: integer }
-        participants: { type: integer }
-        correct: { type: integer }
-        top10:
-          type: array
-          items: { $ref: "#/components/schemas/RankRow" }
-        nextLapKey: { $ref: "#/components/schemas/KeyResponse" }
-        final: { type: boolean, description: False while the ranking is provisional }
-
-    LiveSnapshot:
-      type: object
-      description: Sent over server-sent events every 2 to 3 seconds
-      properties:
-        status: { type: string }
-        reported: { type: integer }
-        participants: { type: integer }
-        ranking:
-          type: array
-          items: { $ref: "#/components/schemas/RankRow" }
-        questions:
-          type: array
-          items:
-            type: object
-            properties:
-              questionId: { type: integer }
-              percentCorrect: { type: number }
-              optionCounts:
-                type: object
-                example: { A: 120, B: 30, C: 5, D: 10 }
-              avgTimeMs: { type: integer }
-              timedOut: { type: integer }
-              flag: { type: string, enum: [none, needs_reteaching, strong] }
+security:
+  - bearerAuth: []
 
 paths:
-  /auth/login:
+  # ───────────────────────────── Lecturer auth ─────────────────────────────
+  /auth/signup:
     post:
-      tags: [Lecturer]
-      summary: Lecturer login
+      tags: [Lecturer auth]
+      operationId: signup
+      summary: Create a lecturer account
+      description: Creates a `LECTURER` account, signs it in and sets the refresh cookie.
+      security: []
+      x-roles: [PUBLIC]
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              properties:
-                username: { type: string }
-                password: { type: string }
+            schema: { $ref: "#/components/schemas/SignupRequest" }
       responses:
-        "200":
-          description: JWT
+        "201":
+          description: Account created and signed in.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SetRefreshCookie" }
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  token: { type: string }
-                  displayName: { type: string }
-        "401": { description: Bad credentials }
+              schema: { $ref: "#/components/schemas/AuthResponse" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "409":
+          description: "`email_taken`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
 
-  /quizzes:
-    get:
-      tags: [Lecturer]
-      summary: List the lecturer's quizzes
-      security: [{ lecturerAuth: [] }]
+  /auth/login:
+    post:
+      tags: [Lecturer auth]
+      operationId: login
+      summary: Sign in a lecturer or admin
+      security: []
+      x-roles: [PUBLIC]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
       responses:
         "200":
-          description: OK
+          description: Signed in.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SetRefreshCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResponse" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401":
+          description: "`invalid_credentials` (same code for an unknown email and a wrong password)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429":
+          description: "`rate_limited` (keyed by the email tried, never by IP)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /auth/refresh:
+    post:
+      tags: [Lecturer auth]
+      operationId: refresh
+      summary: Swap the refresh cookie for a new access token
+      description: |
+        Used by lecturers, admins and students. Rotates the refresh token and sets the new cookie.
+        The client calls it once after a 401 and retries the request; if it fails, the client signs out.
+      security:
+        - refreshCookie: []
+      x-roles: [PUBLIC]
+      responses:
+        "200":
+          description: New access token.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SetRefreshCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResponse" }
+        "401":
+          description: |
+            `refresh_invalid` (missing, expired or unknown cookie) or `refresh_reused` (an already rotated token was
+            sent: the whole family is revoked). Both clear the cookie.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /auth/logout:
+    post:
+      tags: [Lecturer auth]
+      operationId: logout
+      summary: Sign out (any role)
+      description: Revokes the refresh token family and clears the cookie. Always succeeds.
+      security:
+        - refreshCookie: []
+      x-roles: [PUBLIC]
+      responses:
+        "204":
+          description: Signed out.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/ClearRefreshCookie" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /auth/me:
+    get:
+      tags: [Lecturer auth]
+      operationId: getMe
+      summary: The signed-in user (any role)
+      x-roles: [STUDENT, LECTURER, ADMIN]
+      responses:
+        "200":
+          description: Current user.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+
+  /auth/profile:
+    put:
+      tags: [Lecturer auth]
+      operationId: updateProfile
+      summary: Change the lecturer's display name
+      x-roles: [LECTURER, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProfileUpdate" }
+      responses:
+        "200":
+          description: Updated user.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  # ───────────────────────────── Student sign-in ─────────────────────────────
+  /oauth2/authorization/google:
+    get:
+      tags: [Student sign-in]
+      operationId: startGoogleSignIn
+      summary: Start "Continue with Google" (browser navigation, not fetch)
+      description: |
+        Redirects to Google. Google returns to `/login/oauth2/code/google`, which redirects the browser back to the
+        frontend at `/student/signin` with a fragment telling it what happened:
+
+        - `#result=signed_in`: the Google account is linked. The refresh cookie is set; call `POST /auth/refresh`.
+        - `#result=link_required`: not linked yet. A 10-minute `cq_link` cookie is set; show the linking screen
+          and call `POST /students/link`.
+        - `#result=link_locked`: the register row is locked after 3 failed links. An admin must unlink it.
+        - `#result=error`: Google sign-in failed or was cancelled.
+      security: []
+      x-roles: [PUBLIC]
+      responses:
+        "302":
+          description: Redirect to Google.
+          headers:
+            Location:
+              schema: { type: string }
+
+  /login/oauth2/code/google:
+    get:
+      tags: [Student sign-in]
+      operationId: googleCallback
+      summary: Google's redirect target (handled by Spring Security)
+      description: Not called by the frontend. Ends with a 302 to the frontend as described in `startGoogleSignIn`.
+      security: []
+      x-roles: [PUBLIC]
+      parameters:
+        - { name: code, in: query, required: true, schema: { type: string } }
+        - { name: state, in: query, required: true, schema: { type: string } }
+      responses:
+        "302":
+          description: Redirect to the frontend `/student/signin#result=…`.
+          headers:
+            Location:
+              schema: { type: string }
+            Set-Cookie:
+              description: "`cq_refresh` when linked, or `cq_link` when linking is required."
+              schema: { type: string }
+
+  /students/link:
+    post:
+      tags: [Student sign-in]
+      operationId: linkStudent
+      summary: Link the Google account to a register row (first sign-in only)
+      description: |
+        Needs the `cq_link` cookie from the Google redirect. The index number picks the register row and the ref
+        number proves it. A wrong pair counts against that row; the 3rd failure locks it (`link_locked`) until an
+        admin unlinks it. The consent notice must be accepted (Ghana Data Protection Act, Act 843): the consent
+        time and notice version are stored. On success the student is signed in with `passkeyVerified: false`
+        and must register a passkey next. Audited (link and failed link).
+      security:
+        - linkCookie: []
+      x-roles: [PUBLIC]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LinkRequest" }
+      responses:
+        "200":
+          description: Linked and signed in. Clears `cq_link`.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SetRefreshCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResponse" }
+        "400":
+          description: |
+            `validation_failed`, `consent_required` (consent was not true), or `link_failed` (no register row
+            with that index and ref; the same code whether the index or the ref was wrong).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401":
+          description: "`link_session_missing` (no or expired `cq_link` cookie: start Google sign-in again)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "`already_linked` (that register row is linked to another Google account)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "423":
+          description: "`link_locked` (3 failed attempts on that row)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  # ───────────────────────────── Passkeys ─────────────────────────────
+  /passkeys/registration/options:
+    post:
+      tags: [Passkeys]
+      operationId: passkeyRegistrationOptions
+      summary: Start registering a passkey on this device
+      x-roles: [STUDENT]
+      responses:
+        "200":
+          description: Options for `startRegistration()` in `@simplewebauthn/browser`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PasskeyRegistrationOptions" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: "`passkey_limit_reached` (the student already has 2 passkeys; an admin can reset them)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /passkeys/registration:
+    post:
+      tags: [Passkeys]
+      operationId: passkeyRegister
+      summary: Finish registering a passkey
+      description: |
+        Stores the passkey and returns a new access token with `passkeyVerified: true`. Rotates the
+        refresh cookie into a passkey-verified family.
+      x-roles: [STUDENT]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasskeyRegistrationRequest" }
+      responses:
+        "200":
+          description: Registered.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SetRefreshCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResponse" }
+        "400":
+          description: "`validation_failed`, `passkey_ceremony_expired` (over 5 minutes, or unknown ceremonyId),
+            `passkey_invalid` (verification failed)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: "`passkey_limit_reached`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /passkeys/authentication/options:
+    post:
+      tags: [Passkeys]
+      operationId: passkeyAuthenticationOptions
+      summary: Start signing in with a passkey (no Google needed)
+      security: []
+      x-roles: [PUBLIC]
+      responses:
+        "200":
+          description: Options for `startAuthentication()` (discoverable credentials, no user name).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PasskeyAuthenticationOptions" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /passkeys/authentication:
+    post:
+      tags: [Passkeys]
+      operationId: passkeyAuthenticate
+      summary: Finish signing in with a passkey
+      security: []
+      x-roles: [PUBLIC]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasskeyAuthenticationRequest" }
+      responses:
+        "200":
+          description: "Signed in with `passkeyVerified: true`."
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SetRefreshCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResponse" }
+        "400":
+          description: "`validation_failed`, `passkey_ceremony_expired`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401":
+          description: "`passkey_invalid` (unknown credential, bad signature or sign-count regression)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "423":
+          description: "`link_locked` (the student's account was unlinked or locked by an admin)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /students/me/passkeys:
+    get:
+      tags: [Passkeys]
+      operationId: listMyPasskeys
+      summary: The signed-in student's passkeys
+      x-roles: [STUDENT]
+      responses:
+        "200":
+          description: At most 2 passkeys.
           content:
             application/json:
               schema:
                 type: array
-                items: { $ref: "#/components/schemas/Quiz" }
+                maxItems: 2
+                items: { $ref: "#/components/schemas/Passkey" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  # ───────────────────────────── Admin ─────────────────────────────
+  /admin/students:
+    get:
+      tags: [Admin]
+      operationId: searchStudentAccounts
+      summary: Find students and their account status
+      x-roles: [ADMIN]
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Name, index number or ref ID (at least 2 characters).
+          schema: { type: string, minLength: 2, maxLength: 100 }
+      responses:
+        "200":
+          description: Up to 50 matches.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 50
+                items: { $ref: "#/components/schemas/StudentAccountStatus" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /admin/students/{studentId}/unlink:
     post:
-      tags: [Lecturer]
-      summary: Create a quiz with its questions
-      security: [{ lecturerAuth: [] }]
+      tags: [Admin]
+      operationId: unlinkStudent
+      summary: Remove the Google link and clear the lock
+      description: The student must link again with Google + index + ref. Revokes their refresh tokens. Audited
+        with the reason.
+      x-roles: [ADMIN]
+      parameters: [{ $ref: "#/components/parameters/StudentId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdminReason" }
+      responses:
+        "200":
+          description: Unlinked.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StudentAccountStatus" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "`student_not_found`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /admin/students/{studentId}/passkeys/reset:
+    post:
+      tags: [Admin]
+      operationId: resetStudentPasskeys
+      summary: Delete all of a student's passkeys (lost or new phone)
+      description: Revokes their refresh tokens. The student signs in with Google and registers a new passkey.
+        Audited with the reason.
+      x-roles: [ADMIN]
+      parameters: [{ $ref: "#/components/parameters/StudentId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdminReason" }
+      responses:
+        "200":
+          description: Passkeys removed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StudentAccountStatus" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "`student_not_found`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  # ───────────────────────────── Courses ─────────────────────────────
+  /courses:
+    get:
+      tags: [Courses]
+      operationId: listCourses
+      summary: Courses the caller manages (a lecturer's own; an admin's all)
+      x-roles: [LECTURER, ADMIN]
+      responses:
+        "200":
+          description: Courses, newest term first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Course" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Courses]
+      operationId: createCourse
+      summary: Create a course owned by the caller
+      x-roles: [LECTURER, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CourseInput" }
+      responses:
+        "201":
+          description: Created. Audited.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Course" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: "`course_exists` (same code and term)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /courses/{courseId}:
+    parameters: [{ $ref: "#/components/parameters/CourseId" }]
+    get:
+      tags: [Courses]
+      operationId: getCourse
+      summary: One course
+      x-roles: [LECTURER, ADMIN]
+      responses:
+        "200":
+          description: The course.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Course" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CourseNotFound" }
+    put:
+      tags: [Courses]
+      operationId: updateCourse
+      summary: Edit a course
+      x-roles: [LECTURER, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CourseInput" }
+      responses:
+        "200":
+          description: Updated. Audited.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Course" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CourseNotFound" }
+        "409":
+          description: "`course_exists`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      tags: [Courses]
+      operationId: deleteCourse
+      summary: Delete a course that has no lecture sessions
+      description: Removes its enrolments, not the students. Audited.
+      x-roles: [LECTURER, ADMIN]
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CourseNotFound" }
+        "409":
+          description: "`course_in_use` (it has lecture sessions or quizzes; attendance must be kept)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  # ───────────────────────────── Register ─────────────────────────────
+  /courses/{courseId}/students:
+    parameters: [{ $ref: "#/components/parameters/CourseId" }]
+    get:
+      tags: [Register]
+      operationId: listRegister
+      summary: The course's register
+      x-roles: [LECTURER, ADMIN]
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Filter by name or index number (case-insensitive substring).
+          schema: { type: string, maxLength: 100 }
+      responses:
+        "200":
+          description: Students sorted by name.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/RegisterStudent" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CourseNotFound" }
+    post:
+      tags: [Register]
+      operationId: addRegisterStudent
+      summary: Add one student by hand
+      description: |
+        If a student with the same index **and** ref already exists (from another course), they are enrolled
+        instead of duplicated. Audited.
+      x-roles: [LECTURER, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StudentInput" }
+      responses:
+        "201":
+          description: Added to the register.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegisterStudent" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CourseNotFound" }
+        "409":
+          description: |
+            `duplicate_index` (the index belongs to a student with another ref), `duplicate_ref` (the ref belongs to
+            a student with another index), `already_enrolled`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /courses/{courseId}/students/import:
+    parameters: [{ $ref: "#/components/parameters/CourseId" }]
+    post:
+      tags: [Register]
+      operationId: importRegister
+      summary: Import a register CSV
+      description: |
+        UTF-8 CSV, at most 2 MB and 5,000 rows, type checked with Tika. The header row must be
+        `name,refId,indexNumber` (any order, case-insensitive). Every row is validated on its own: good rows
+        import, bad rows are reported and skipped. Rows matching an existing student (same index and ref) are
+        enrolled. Audited once per import with the counts.
+      x-roles: [LECTURER, ADMIN]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  contentMediaType: text/csv
+                  description: The CSV file.
+      responses:
+        "200":
+          description: Per-row report.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportReport" }
+        "400":
+          description: "`validation_failed`, `csv_header_invalid` (`details.missing` lists missing columns),
+            `csv_unreadable`, `too_many_rows`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CourseNotFound" }
+        "413": { $ref: "#/components/responses/FileTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedFileType" }
+
+  /courses/{courseId}/students/{studentId}:
+    parameters:
+      - { $ref: "#/components/parameters/CourseId" }
+      - { $ref: "#/components/parameters/StudentId" }
+    put:
+      tags: [Register]
+      operationId: updateRegisterStudent
+      summary: Correct a student's name, ref ID or index number
+      description: The student record is shared by every course they are enrolled in, so the change shows in all of
+        them. Audited with the old and new values.
+      x-roles: [LECTURER, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StudentInput" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegisterStudent" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "`course_not_found`, `student_not_found` (or not enrolled in this course)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "`duplicate_index`, `duplicate_ref`, `student_linked` (a linked student's index or ref can
+            only change after an admin unlinks them)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      tags: [Register]
+      operationId: removeRegisterStudent
+      summary: Remove a student from this course's register
+      description: Removes the enrolment only. Past attendance is kept. Audited.
+      x-roles: [LECTURER, ADMIN]
+      responses:
+        "204": { description: Removed. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "`course_not_found`, `student_not_found`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  # ───────────────────────────── Venues ─────────────────────────────
+  /venues:
+    get:
+      tags: [Venues]
+      operationId: listVenues
+      summary: All venues (lecturers need them to open a session)
+      x-roles: [LECTURER, ADMIN]
+      responses:
+        "200":
+          description: Venues sorted by name.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Venue" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Venues]
+      operationId: createVenue
+      summary: Create a venue
+      x-roles: [ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VenueInput" }
+      responses:
+        "201":
+          description: Created. Audited.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Venue" }
+        "400": { $ref: "#/components/responses/InvalidPolygon" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: "`venue_name_taken`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /venues/{venueId}:
+    parameters: [{ $ref: "#/components/parameters/VenueId" }]
+    get:
+      tags: [Venues]
+      operationId: getVenue
+      summary: One venue
+      x-roles: [LECTURER, ADMIN]
+      responses:
+        "200":
+          description: The venue.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Venue" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/VenueNotFound" }
+    put:
+      tags: [Venues]
+      operationId: updateVenue
+      summary: Rename a venue or redraw its outline
+      description: Applies to check-ins from now on. Open lecture sessions use the new outline. Audited.
+      x-roles: [ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VenueInput" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Venue" }
+        "400": { $ref: "#/components/responses/InvalidPolygon" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/VenueNotFound" }
+        "409":
+          description: "`venue_name_taken`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      tags: [Venues]
+      operationId: deleteVenue
+      summary: Delete a venue that no lecture session uses
+      x-roles: [ADMIN]
+      responses:
+        "204": { description: Deleted. Audited. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/VenueNotFound" }
+        "409":
+          description: "`venue_in_use`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  # ───────────────────────────── Lecture sessions ─────────────────────────────
+  /lecture-sessions:
+    get:
+      tags: [Lecture sessions]
+      operationId: listLectureSessions
+      summary: Lecture sessions of the caller's courses
+      x-roles: [LECTURER, ADMIN]
+      parameters:
+        - { name: courseId, in: query, required: false, schema: { type: string } }
+        - { name: status, in: query, required: false, schema: { $ref: "#/components/schemas/LectureSessionStatus" } }
+        - { name: from, in: query, required: false, description: First date (inclusive, UTC), schema: { type: string, format: date } }
+        - { name: to, in: query, required: false, description: Last date (inclusive, UTC), schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: Newest first, at most 200.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/LectureSession" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Lecture sessions]
+      operationId: openLectureSession
+      summary: Open a lecture session and get its code
+      description: |
+        Opens now and closes after `windowMinutes`. The code is 6 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`
+        and is unique among open sessions. With `quizId`, a quiz run is created with lap 1 unlocked, so lap 1 loads
+        for each student as soon as they check in.
+      x-roles: [LECTURER, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OpenLectureSessionRequest" }
+      responses:
+        "201":
+          description: Open.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LectureSession" }
+        "400":
+          description: "`validation_failed`, `quiz_course_mismatch` (the quiz belongs to another course)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "`course_not_found`, `venue_not_found`, `quiz_not_found`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: |
+            `session_already_open` (this course already has an open session), `quiz_not_ready` (status is not
+            `ready`, a lap has no approved question, or `questionsPerStudent` is larger than a lap's approved count)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /lecture-sessions/{lectureSessionId}:
+    parameters: [{ $ref: "#/components/parameters/LectureSessionId" }]
+    get:
+      tags: [Lecture sessions]
+      operationId: getLectureSession
+      summary: One lecture session
+      x-roles: [LECTURER, ADMIN]
+      responses:
+        "200":
+          description: The session.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LectureSession" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/LectureSessionNotFound" }
+
+  /lecture-sessions/{lectureSessionId}/close:
+    parameters: [{ $ref: "#/components/parameters/LectureSessionId" }]
+    post:
+      tags: [Lecture sessions]
+      operationId: closeLectureSession
+      summary: Close check-in now (idempotent)
+      description: Stops check-ins. The quiz run, if any, carries on until it is ended.
+      x-roles: [LECTURER, ADMIN]
+      responses:
+        "200":
+          description: Closed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LectureSession" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/LectureSessionNotFound" }
+
+  /lecture-sessions/{lectureSessionId}/check-ins:
+    parameters: [{ $ref: "#/components/parameters/LectureSessionId" }]
+    get:
+      tags: [Lecture sessions]
+      operationId: listCheckIns
+      summary: Everyone checked in to the session, with flags
+      x-roles: [LECTURER, ADMIN]
+      parameters:
+        - name: flagged
+          in: query
+          required: false
+          description: Only flagged check-ins.
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Oldest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CheckIn" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/LectureSessionNotFound" }
+
+  /lecture-sessions/{lectureSessionId}/live:
+    parameters: [{ $ref: "#/components/parameters/LectureSessionId" }]
+    get:
+      tags: [Lecture sessions]
+      operationId: streamLectureSession
+      summary: Live headcount, flags and quiz progress (server-sent events)
+      description: |
+        Sends an event named `snapshot` with a `LectureLive` JSON body at once and then every 2–3 seconds, until the
+        session is closed and its quiz (if any) has ended; then a last snapshot and the stream ends. A comment line
+        is sent every 15 s to keep proxies open. Reconnect with a new ticket.
+      security:
+        - streamTicket: []
+      x-roles: [LECTURER, ADMIN]
+      parameters:
+        - { $ref: "#/components/parameters/Ticket" }
+      responses:
+        "200":
+          description: "`text/event-stream`. Each `data:` line is one `LectureLive`."
+          content:
+            text/event-stream:
+              schema: { $ref: "#/components/schemas/LectureLive" }
+        "401": { $ref: "#/components/responses/TicketInvalid" }
+        "404": { $ref: "#/components/responses/LectureSessionNotFound" }
+
+  # ───────────────────────────── Check-in ─────────────────────────────
+  /checkin:
+    post:
+      tags: [Check-in]
+      operationId: checkIn
+      summary: Check in to a lecture with its code, the student's index number and location
+      description: |
+        The server runs these checks in order and rejects at the first failure:
+
+        1. Valid student token with `passkeyVerified: true` → `unauthenticated` / `passkey_required`
+        2. `code` matches an open session within its window → `unknown_code` / `session_closed`
+        3. `indexNumber` equals the account's linked index → `index_mismatch`; and the student is on that course's
+           register → `not_enrolled`
+        4. Under the attempt limit (5 failed attempts per student per session) → `too_many_attempts`
+        5. `accuracy` ≤ 50 m → `gps_accuracy_too_low`
+        6. The point is inside the venue polygon → `outside_venue`
+
+        Then one insert, unique per (session, student) → `already_checked_in`. Failures at steps 3, 5 and 6 count
+        as attempts. Only the inside/outside result, the accuracy, the location rounded to 3 decimals and the IP
+        are stored.
+
+        The check-in is **flagged for the lecturer, not rejected** when the IP is outside `app.campus-cidrs`, the
+        accuracy is over 30 m, or it is in the last minute of the window. Flags are never shown to the student.
+      x-roles: [STUDENT]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CheckInRequest" }
+      responses:
+        "201":
+          description: Checked in.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CheckInResult" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "`forbidden` (not a student), `passkey_required`, `index_mismatch`, `not_enrolled`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: "`unknown_code` (no open session has this code)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "`session_closed` (the code's session closed in the last 12 hours), `already_checked_in`
+            (`details.checkedInAt`)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: |
+            `gps_accuracy_too_low` (`details: { accuracy, maxAccuracy: 50 }`), `outside_venue`.
+            `details.attemptsLeft` is included on both.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429":
+          description: "`too_many_attempts` (attempt limit for this session reached), `rate_limited`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  # ───────────────────────────── Quizzes ─────────────────────────────
+  /quizzes:
+    get:
+      tags: [Quizzes]
+      operationId: listQuizzes
+      summary: Quizzes of the caller's courses
+      x-roles: [LECTURER, ADMIN]
+      parameters:
+        - { name: courseId, in: query, required: false, schema: { type: string } }
+      responses:
+        "200":
+          description: Most recently updated first. Questions are not included.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/QuizSummary" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Quizzes]
+      operationId: createQuiz
+      summary: Create a quiz with its settings and questions
+      description: Questions entered by hand are stored as `approved`. Text is cleaned with the OWASP sanitizer.
+      x-roles: [LECTURER, ADMIN]
       requestBody:
         required: true
         content:
@@ -257,117 +1125,315 @@ paths:
             schema: { $ref: "#/components/schemas/QuizInput" }
       responses:
         "201":
-          description: Created
+          description: Created.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Quiz" }
+        "400":
+          description: "`validation_failed`, `invalid_lap_settings` (a lap setting for a lap with no questions, or a
+            lap number repeated)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CourseNotFound" }
 
-  /sessions:
-    post:
-      tags: [Lecturer]
-      summary: Create a session from a quiz. Returns PIN and unlock code.
-      security: [{ lecturerAuth: [] }]
+  /quizzes/{quizId}:
+    parameters: [{ $ref: "#/components/parameters/QuizId" }]
+    get:
+      tags: [Quizzes]
+      operationId: getQuiz
+      summary: One quiz with its questions (including correct options)
+      x-roles: [LECTURER, ADMIN]
+      responses:
+        "200":
+          description: The quiz.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Quiz" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/QuizNotFound" }
+    put:
+      tags: [Quizzes]
+      operationId: updateQuiz
+      summary: Replace a quiz's settings and questions
+      description: |
+        Questions with an `id` are updated, questions without one are added, and questions left out are deleted.
+        Editing a question resets it to `approved` only if it was entered by hand; an edited AI draft stays `draft`.
+        `version` must match the stored version (optimistic locking).
+      x-roles: [LECTURER, ADMIN]
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [quizId, laps]
-              properties:
-                quizId: { type: integer }
-                laps: { type: integer, example: 4 }
-      responses:
-        "201":
-          description: Created
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/SessionCreated" }
-
-  /sessions/{pin}/start:
-    post:
-      tags: [Lecturer]
-      summary: Open the unlock window (students can now enter the code)
-      security: [{ lecturerAuth: [] }]
-      parameters: [{ $ref: "#/components/parameters/Pin" }]
-      responses:
-        "200": { description: Session status is now running }
-
-  /sessions/{pin}/end:
-    post:
-      tags: [Lecturer]
-      summary: Close the session
-      security: [{ lecturerAuth: [] }]
-      parameters: [{ $ref: "#/components/parameters/Pin" }]
-      responses:
-        "200": { description: Session ended }
-
-  /sessions/{pin}/live:
-    get:
-      tags: [Lecturer]
-      summary: Live stream of ranking, question stats and progress (server-sent events)
-      security: [{ lecturerAuth: [] }]
-      parameters: [{ $ref: "#/components/parameters/Pin" }]
+            schema: { $ref: "#/components/schemas/QuizUpdate" }
       responses:
         "200":
-          description: text/event-stream. Each event is a LiveSnapshot JSON.
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Quiz" }
+        "400":
+          description: "`validation_failed`, `invalid_lap_settings`, `question_not_in_quiz`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/QuizNotFound" }
+        "409":
+          description: "`quiz_edit_conflict` (stale `version`), `quiz_in_use` (a run of this quiz is live)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      tags: [Quizzes]
+      operationId: deleteQuiz
+      summary: Delete a quiz that has never been run
+      x-roles: [LECTURER, ADMIN]
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/QuizNotFound" }
+        "409":
+          description: "`quiz_in_use` (it has runs; their reports must be kept)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /quizzes/{quizId}/questions/approve:
+    parameters: [{ $ref: "#/components/parameters/QuizId" }]
+    post:
+      tags: [Quizzes]
+      operationId: approveQuestions
+      summary: Approve draft questions (one, several or all)
+      description: Only approved questions can be served. Approving an approved question is a no-op.
+      x-roles: [LECTURER, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApproveRequest" }
+      responses:
+        "200":
+          description: The quiz after approval.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Quiz" }
+        "400":
+          description: "`validation_failed`, `question_not_in_quiz`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/QuizNotFound" }
+
+  # ───────────────────────────── Quiz play (student) ─────────────────────────────
+  /play/current:
+    get:
+      tags: [Quiz play]
+      operationId: getCurrentPlay
+      summary: The quiz run the student is checked in to (for reloads)
+      description: The most recent run, within the last 12 hours, of a lecture session the student checked in to.
+      x-roles: [STUDENT]
+      responses:
+        "200":
+          description: The run's state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlayState" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "`no_active_quiz`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /quiz-runs/{runId}/state:
+    parameters: [{ $ref: "#/components/parameters/RunId" }]
+    get:
+      tags: [Quiz play]
+      operationId: getPlayState
+      summary: The run's state for this student
+      x-roles: [STUDENT]
+      responses:
+        "200":
+          description: State.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlayState" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/NotCheckedIn" }
+        "404": { $ref: "#/components/responses/RunNotFound" }
+
+  /quiz-runs/{runId}/laps/{lap}:
+    parameters:
+      - { $ref: "#/components/parameters/RunId" }
+      - { $ref: "#/components/parameters/Lap" }
+    get:
+      tags: [Quiz play]
+      operationId: getServedLap
+      summary: This student's questions for an unlocked lap, in the server's order
+      description: |
+        The first fetch fixes the student's questions: with randomise on, a Fisher–Yates shuffle of the lap's
+        approved question IDs seeded with `SHA-256(runId:studentId:lap)`; then the first `questionsPerStudent` (or
+        all). The result is stored and every later fetch returns the same list. Show them in this order; never
+        shuffle on the client. No correct option or explanation is included.
+      x-roles: [STUDENT]
+      responses:
+        "200":
+          description: The served lap.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServedLap" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/NotCheckedIn" }
+        "404":
+          description: "`run_not_found`, `no_such_lap`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "`lap_locked` (not unlocked yet), `run_ended`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /quiz-runs/{runId}/answers:
+    parameters: [{ $ref: "#/components/parameters/RunId" }]
+    post:
+      tags: [Quiz play]
+      operationId: submitAnswers
+      summary: Send answers (safe to retry)
+      description: |
+        Send every answer not yet acknowledged. Each (run, student, question) is stored once; a repeat is
+        acknowledged but never counted twice. Only questions served to this student in an unlocked lap are
+        accepted. Time is measured on the server from the later of the lap's release and when this student was
+        first served the lap; `elapsedMs` may only make it shorter. An answer under 300 ms gets no credit.
+        Answers are accepted for 15 s after the run ends.
+      x-roles: [STUDENT]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SubmitAnswersRequest" }
+      responses:
+        "200":
+          description: Stored IDs and the student's current ranking.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnswerAck" }
+        "400":
+          description: "`validation_failed`, `not_served` (`details.questionIds` were not served to this student)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/NotCheckedIn" }
+        "404": { $ref: "#/components/responses/RunNotFound" }
+        "409":
+          description: "`lap_locked`, `run_ended` (after the 15 s grace)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /quiz-runs/{runId}/ranking:
+    parameters: [{ $ref: "#/components/parameters/RunId" }]
+    get:
+      tags: [Quiz play]
+      operationId: getRanking
+      summary: The student's rank and the top 10
+      x-roles: [STUDENT]
+      responses:
+        "200":
+          description: Ranking.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RankingSnapshot" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/NotCheckedIn" }
+        "404": { $ref: "#/components/responses/RunNotFound" }
+
+  /quiz-runs/{runId}/result:
+    parameters: [{ $ref: "#/components/parameters/RunId" }]
+    get:
+      tags: [Quiz play]
+      operationId: getStudentResult
+      summary: The student's final result
+      x-roles: [STUDENT]
+      responses:
+        "200":
+          description: Result. `status` is `provisional` until the run ends.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StudentResult" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/NotCheckedIn" }
+        "404": { $ref: "#/components/responses/RunNotFound" }
+
+  /quiz-runs/{runId}/review:
+    parameters: [{ $ref: "#/components/parameters/RunId" }]
+    get:
+      tags: [Quiz play]
+      operationId: getAnswerReview
+      summary: The student's served questions with correct answers and explanations
+      description: Only after the lecturer releases answers. Only the questions this student was served.
+      x-roles: [STUDENT]
+      responses:
+        "200":
+          description: In the order served.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ReviewQuestion" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "`not_checked_in`, `answers_not_released`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404": { $ref: "#/components/responses/RunNotFound" }
+
+  /quiz-runs/{runId}/events:
+    parameters: [{ $ref: "#/components/parameters/RunId" }]
+    get:
+      tags: [Quiz play]
+      operationId: streamPlayEvents
+      summary: The student's quiz events (server-sent events, replaces polling)
+      description: |
+        Sends `snapshot` at once, then `lap_unlocked`, `run_ended` and `answers_released` as they happen, each with
+        a `PlayEvent` JSON body. A comment line is sent every 15 s. The stream ends after `answers_released` or
+        30 minutes after `run_ended`. Reconnect with a new ticket and re-read the state.
+      security:
+        - streamTicket: []
+      x-roles: [STUDENT]
+      parameters:
+        - { $ref: "#/components/parameters/Ticket" }
+      responses:
+        "200":
+          description: "`text/event-stream`. Each `data:` line is one `PlayEvent`."
           content:
             text/event-stream:
-              schema: { $ref: "#/components/schemas/LiveSnapshot" }
+              schema: { $ref: "#/components/schemas/PlayEvent" }
+        "401": { $ref: "#/components/responses/TicketInvalid" }
+        "404": { $ref: "#/components/responses/RunNotFound" }
 
-  /sessions/{pin}/report:
-    get:
-      tags: [Lecturer]
-      summary: Summary as JSON, or Excel with ?format=xlsx
-      security: [{ lecturerAuth: [] }]
-      parameters:
-        - { $ref: "#/components/parameters/Pin" }
-        - name: format
-          in: query
-          schema: { type: string, enum: [json, xlsx], default: json }
-      responses:
-        "200": { description: Report }
-
-  /sessions/{pin}/join:
+  # ───────────────────────────── Quiz control (lecturer) ─────────────────────────────
+  /quiz-runs/{runId}/unlock:
+    parameters: [{ $ref: "#/components/parameters/RunId" }]
     post:
-      tags: [Student]
-      summary: Join with index number and name. Returns a token and the lap list.
-      parameters: [{ $ref: "#/components/parameters/Pin" }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/JoinRequest" }
-      responses:
-        "200":
-          description: Joined
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/JoinResponse" }
-        "404": { description: Unknown PIN }
-        "409": { description: Session already ended }
-
-  /sessions/{pin}/laps/{n}:
-    get:
-      tags: [Student]
-      summary: Lap file (cacheable, no correct answers)
-      security: [{ studentToken: [] }]
-      parameters:
-        - { $ref: "#/components/parameters/Pin" }
-        - { $ref: "#/components/parameters/LapNumber" }
-      responses:
-        "200":
-          description: Lap file
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/LapFile" }
-
-  /sessions/{pin}/unlock:
-    post:
-      tags: [Student]
-      summary: Enter the unlock code. Returns the lap 1 key.
-      security: [{ studentToken: [] }]
-      parameters: [{ $ref: "#/components/parameters/Pin" }]
+      tags: [Quiz control]
+      operationId: unlockLap
+      summary: Unlock the next lap
+      description: Sets `unlockedLap` and `lapReleasedAt` and sends `lap_unlocked` to students.
+      x-roles: [LECTURER, ADMIN]
       requestBody:
         required: true
         content:
@@ -375,28 +1441,1186 @@ paths:
             schema: { $ref: "#/components/schemas/UnlockRequest" }
       responses:
         "200":
-          description: Lap 1 key
+          description: New state.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/KeyResponse" }
-        "403": { description: Wrong code or session not started }
+              schema: { $ref: "#/components/schemas/RunState" }
+        "400":
+          description: "`validation_failed`, `invalid_lap` (`lap` must be `unlockedLap + 1` and ≤ `laps`)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/RunNotFound" }
+        "409":
+          description: "`run_ended`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
-  /sessions/{pin}/answers:
+  /quiz-runs/{runId}/end:
+    parameters: [{ $ref: "#/components/parameters/RunId" }]
     post:
-      tags: [Student]
-      summary: Send a batch of unacknowledged answers. Safe to retry.
-      security: [{ studentToken: [] }]
-      parameters: [{ $ref: "#/components/parameters/Pin" }]
+      tags: [Quiz control]
+      operationId: endRun
+      summary: End the quiz (idempotent)
+      description: The ranking becomes final after the 15 s answer grace. Sends `run_ended` to students.
+      x-roles: [LECTURER, ADMIN]
+      responses:
+        "200":
+          description: New state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunState" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/RunNotFound" }
+
+  /quiz-runs/{runId}/release-answers:
+    parameters: [{ $ref: "#/components/parameters/RunId" }]
+    post:
+      tags: [Quiz control]
+      operationId: releaseAnswers
+      summary: Let students review correct answers and explanations
+      x-roles: [LECTURER, ADMIN]
+      responses:
+        "200":
+          description: New state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunState" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/RunNotFound" }
+        "409":
+          description: "`run_not_ended` (end the quiz first)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  # ───────────────────────────── AI ─────────────────────────────
+  /ai/questions:
+    post:
+      tags: [AI]
+      operationId: generateQuestions
+      summary: Draft questions with Claude Haiku into a quiz
+      description: |
+        Exactly one source: `topic`, `notes` or `file` (PDF, at most 20 MB, type checked with Tika, text extracted
+        and trimmed to keep the prompt under 100,000 tokens). The prompt includes the quiz's course offering (code,
+        title, description). With `realWorld` (default true) questions are framed around real-world business
+        situations or problems. Each draft has 4 options, a correct letter, an explanation and a topic. Drafts are
+        sanitised and saved into the quiz with status `draft` and `aiGenerated: true`, spread over laps
+        1..`laps`. They cannot be played until approved. Counts as one generation against the monthly cap.
+      x-roles: [LECTURER, ADMIN]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/AiQuestionsRequest" }
+            encoding:
+              file:
+                contentType: application/pdf
+      responses:
+        "201":
+          description: The drafts saved and the usage after this call.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AiGenerationResult" }
+        "400":
+          description: "`validation_failed`, `invalid_source` (none or more than one of topic, notes, file)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/QuizNotFound" }
+        "413": { $ref: "#/components/responses/FileTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedFileType" }
+        "422":
+          description: "`pdf_no_text` (no extractable text, e.g. a scanned PDF)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429":
+          description: "`ai_cap_reached` (`details: { used, cap, resetsAt }`), `rate_limited`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          description: "`ai_failed` (the model's reply was not valid questions; nothing was saved or counted)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: "`ai_unavailable` (the AI service is down or not configured)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /ai/usage:
+    get:
+      tags: [AI]
+      operationId: getAiUsage
+      summary: The caller's AI usage this month
+      x-roles: [LECTURER, ADMIN]
+      responses:
+        "200":
+          description: Usage.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AiUsage" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  # ───────────────────────────── Reports ─────────────────────────────
+  /reports/attendance:
+    get:
+      tags: [Reports]
+      operationId: exportAttendance
+      summary: Attendance export for the allowance office
+      description: |
+        One row per student on the register, one column per lecture session in the range (`present`, `absent` or
+        `flagged`), then totals and the percentage. Every cell starting with `=`, `+`, `-`, `@`, tab or CR is
+        prefixed with `'`. Audited.
+      x-roles: [LECTURER, ADMIN]
+      parameters:
+        - { name: courseId, in: query, required: true, schema: { type: string } }
+        - { name: from, in: query, required: true, description: First date (inclusive, UTC), schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, description: Last date (inclusive, UTC; at most 366 days after from), schema: { type: string, format: date } }
+        - { name: format, in: query, required: true, schema: { type: string, enum: [csv, xlsx] } }
+      responses:
+        "200":
+          description: |
+            The file, with `Content-Disposition: attachment; filename="attendance-<code>-<from>-<to>.<ext>"`.
+          content:
+            text/csv:
+              schema: { type: string }
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, contentMediaType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet }
+        "400":
+          description: "`validation_failed`, `invalid_range` (to before from, or over 366 days)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CourseNotFound" }
+
+  /quiz-runs/{runId}/report:
+    parameters: [{ $ref: "#/components/parameters/RunId" }]
+    get:
+      tags: [Reports]
+      operationId: getQuizReport
+      summary: The lecturer's report for one quiz run (served questions only)
+      x-roles: [LECTURER, ADMIN]
+      responses:
+        "200":
+          description: Report.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/QuizReport" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/RunNotFound" }
+
+  # ───────────────────────────── Streams ─────────────────────────────
+  /stream-tickets:
+    post:
+      tags: [Streams]
+      operationId: createStreamTicket
+      summary: Get a one-time ticket to open an SSE stream
+      description: The ticket is bound to the caller and the stream, is single-use and must be used within 60
+        seconds. An open stream stays open after the ticket expires.
+      x-roles: [STUDENT, LECTURER, ADMIN]
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/AnswerBatch" }
+            schema: { $ref: "#/components/schemas/StreamTicketRequest" }
       responses:
-        "200":
-          description: Acknowledged ids, latest rank, top 10 and the next lap key
+        "201":
+          description: Ticket.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/AnswerReply" }
-        "401": { description: Bad token }
-        "422": { description: Impossible time or outside the session window }
+              schema: { $ref: "#/components/schemas/StreamTicket" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "`forbidden` (not the owner of that lecture session), `not_checked_in` (play stream)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: "`lecture_session_not_found`, `run_not_found`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  # ───────────────────────────── Dev ─────────────────────────────
+  /dev/test-login:
+    post:
+      tags: [Dev]
+      operationId: devTestLogin
+      summary: Sign in as any seeded user without Google or a passkey (dev profile only)
+      description: Registered only under the `dev` Spring profile; every other profile returns 404 for this path.
+        Used by the Playwright end-to-end tests.
+      security: []
+      x-roles: [PUBLIC]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DevTestLoginRequest" }
+      responses:
+        "200":
+          description: Signed in.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SetRefreshCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResponse" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "404":
+          description: "`user_not_found` (no seeded user with that index or email)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from a sign-in response or `POST /auth/refresh`. Valid 15 minutes.
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: cq_refresh
+      description: Rotating refresh token. `HttpOnly; Secure; SameSite=Strict; Path=/api/auth`.
+    linkCookie:
+      type: apiKey
+      in: cookie
+      name: cq_link
+      description: Pending Google sign-in waiting for linking. `HttpOnly; Secure; SameSite=Lax; Path=/api/students/link`,
+        10 minutes.
+    streamTicket:
+      type: apiKey
+      in: query
+      name: ticket
+      description: One-time ticket from `POST /stream-tickets`.
+
+  headers:
+    SetRefreshCookie:
+      description: "`cq_refresh=<token>; HttpOnly; Secure; SameSite=Strict; Path=/api/auth; Max-Age=2592000`"
+      schema: { type: string }
+    ClearRefreshCookie:
+      description: "`cq_refresh=; HttpOnly; Secure; SameSite=Strict; Path=/api/auth; Max-Age=0`"
+      schema: { type: string }
+
+  parameters:
+    CourseId:
+      name: courseId
+      in: path
+      required: true
+      schema: { type: string }
+    StudentId:
+      name: studentId
+      in: path
+      required: true
+      schema: { type: string }
+    VenueId:
+      name: venueId
+      in: path
+      required: true
+      schema: { type: string }
+    LectureSessionId:
+      name: lectureSessionId
+      in: path
+      required: true
+      schema: { type: string }
+    QuizId:
+      name: quizId
+      in: path
+      required: true
+      schema: { type: string }
+    RunId:
+      name: runId
+      in: path
+      required: true
+      description: Quiz run ID (one run per lecture session that has a quiz).
+      schema: { type: string }
+    Lap:
+      name: lap
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1, maximum: 10 }
+    Ticket:
+      name: ticket
+      in: query
+      required: true
+      schema: { type: string }
+
+  responses:
+    ValidationFailed:
+      description: "`validation_failed` (`details.fields` maps each bad field to a reason)"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { message: "Some fields are invalid.", code: validation_failed, details: { fields: { email: "must be a valid email" } } }
+    Unauthenticated:
+      description: "`unauthenticated` (missing, invalid or expired access token)"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { message: "Please sign in.", code: unauthenticated }
+    Forbidden:
+      description: "`forbidden` (wrong role, or not the owner of the resource)"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: "`rate_limited` (`details.retryAfterSeconds`). Limits are per user, never per IP."
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    FileTooLarge:
+      description: "`file_too_large` (`details.maxBytes`)"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    UnsupportedFileType:
+      description: "`unsupported_file_type` (the detected type is not the one expected)"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    InvalidPolygon:
+      description: |
+        `validation_failed` or `invalid_polygon` with `details.reason`: `not_a_polygon`, `has_holes`, `not_closed`,
+        `too_few_points` (under 4), `too_many_points` (over 500), `out_of_range`, `self_intersecting`
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TicketInvalid:
+      description: "`ticket_invalid` (missing, expired, used, or for another stream)"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    CourseNotFound:
+      description: "`course_not_found` (also when it belongs to another lecturer)"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    VenueNotFound:
+      description: "`venue_not_found`"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    LectureSessionNotFound:
+      description: "`lecture_session_not_found` (also when it belongs to another lecturer)"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    QuizNotFound:
+      description: "`quiz_not_found` (also when it belongs to another lecturer)"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RunNotFound:
+      description: "`run_not_found`"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotCheckedIn:
+      description: "`not_checked_in` (only students checked in to the run's lecture session can play)"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    # ── Shared ──
+    Error:
+      type: object
+      required: [message, code]
+      properties:
+        message: { type: string, description: Human-readable and safe to show. }
+        code: { type: string, pattern: "^[a-z][a-z0-9_]*$", description: Stable lower_snake_case code. }
+        details: { type: object, additionalProperties: true }
+    OptionLetter:
+      type: string
+      enum: [A, B, C, D]
+    Options:
+      type: array
+      description: Exactly 4 options. Index 0 is "A", 1 "B", 2 "C", 3 "D".
+      minItems: 4
+      maxItems: 4
+      items: { type: string, minLength: 1, maxLength: 500 }
+    Role:
+      type: string
+      enum: [STUDENT, LECTURER, ADMIN]
+
+    # ── Auth ──
+    SignupRequest:
+      type: object
+      required: [name, email, password]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 120 }
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 10, maxLength: 128, writeOnly: true }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 1, maxLength: 128, writeOnly: true }
+    ProfileUpdate:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 120 }
+    User:
+      type: object
+      required: [id, name, role]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
+        email:
+          type: string
+          format: email
+          description: Lecturers and admins only.
+        indexNumber:
+          type: string
+          description: Students only. The linked register row's index number.
+        passkeyVerified:
+          type: boolean
+          description: Students only. True when this sign-in came from a passkey ceremony; check-in requires it.
+        passkeyCount:
+          type: integer
+          minimum: 0
+          maximum: 2
+          description: Students only.
+    AuthResponse:
+      type: object
+      required: [token, expiresAt, user]
+      properties:
+        token: { type: string, description: Access JWT. Keep it in memory only. }
+        expiresAt: { type: string, format: date-time }
+        user: { $ref: "#/components/schemas/User" }
+    LinkRequest:
+      type: object
+      required: [indexNumber, refNumber, consent, consentVersion]
+      properties:
+        indexNumber: { type: string, minLength: 1, maxLength: 30 }
+        refNumber: { type: string, minLength: 1, maxLength: 30 }
+        consent:
+          type: boolean
+          const: true
+          description: The student accepted the data-protection notice.
+        consentVersion:
+          type: string
+          maxLength: 20
+          description: Version of the notice the student saw, e.g. "2026-12".
+    DevTestLoginRequest:
+      type: object
+      required: [role]
+      properties:
+        role: { $ref: "#/components/schemas/Role" }
+        indexNumber: { type: string, description: For STUDENT. }
+        email: { type: string, format: email, description: For LECTURER or ADMIN. }
+        passkeyVerified: { type: boolean, default: true, description: For STUDENT. }
+
+    # ── Passkeys ──
+    PasskeyRegistrationOptions:
+      type: object
+      required: [ceremonyId, publicKey]
+      properties:
+        ceremonyId: { type: string, description: Send back with the result. Valid 5 minutes. }
+        publicKey:
+          type: object
+          additionalProperties: true
+          description: WebAuthn `PublicKeyCredentialCreationOptionsJSON` (pass to `startRegistration`).
+    PasskeyRegistrationRequest:
+      type: object
+      required: [ceremonyId, credential]
+      properties:
+        ceremonyId: { type: string }
+        label: { type: string, maxLength: 60, description: e.g. "My phone". }
+        credential:
+          type: object
+          additionalProperties: true
+          description: WebAuthn `RegistrationResponseJSON` from `startRegistration`.
+    PasskeyAuthenticationOptions:
+      type: object
+      required: [ceremonyId, publicKey]
+      properties:
+        ceremonyId: { type: string }
+        publicKey:
+          type: object
+          additionalProperties: true
+          description: WebAuthn `PublicKeyCredentialRequestOptionsJSON` (pass to `startAuthentication`).
+    PasskeyAuthenticationRequest:
+      type: object
+      required: [ceremonyId, credential]
+      properties:
+        ceremonyId: { type: string }
+        credential:
+          type: object
+          additionalProperties: true
+          description: WebAuthn `AuthenticationResponseJSON` from `startAuthentication`.
+    Passkey:
+      type: object
+      required: [id, label, createdAt]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        createdAt: { type: string, format: date-time }
+        lastUsedAt: { type: [string, "null"], format: date-time }
+
+    # ── Admin ──
+    AdminReason:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 5, maxLength: 500, description: Stored in the audit log. }
+    StudentAccountStatus:
+      type: object
+      required: [studentId, name, indexNumber, refId, linked, locked, passkeyCount]
+      properties:
+        studentId: { type: string }
+        name: { type: string }
+        indexNumber: { type: string }
+        refId: { type: string }
+        linked: { type: boolean }
+        linkedAt: { type: [string, "null"], format: date-time }
+        locked: { type: boolean, description: True after 3 failed link attempts. }
+        failedAttempts: { type: integer, minimum: 0 }
+        passkeyCount: { type: integer, minimum: 0, maximum: 2 }
+        consentAt: { type: [string, "null"], format: date-time }
+
+    # ── Courses and register ──
+    CourseInput:
+      type: object
+      required: [code, title, term]
+      properties:
+        code: { type: string, minLength: 2, maxLength: 20, examples: ["BMGT 351"] }
+        title: { type: string, minLength: 2, maxLength: 200 }
+        description:
+          type: [string, "null"]
+          maxLength: 5000
+          description: Course offering content. Used to scope AI questions.
+        term: { type: string, minLength: 2, maxLength: 30, examples: ["2026/27 S1"] }
+    Course:
+      type: object
+      required: [id, code, title, term, lecturerId, lecturerName, studentCount, createdAt]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        title: { type: string }
+        description: { type: [string, "null"] }
+        term: { type: string }
+        lecturerId: { type: string }
+        lecturerName: { type: string }
+        studentCount: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+    StudentInput:
+      type: object
+      required: [name, refId, indexNumber]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 120 }
+        refId: { type: string, minLength: 1, maxLength: 30, pattern: "^[A-Za-z0-9/-]+$" }
+        indexNumber: { type: string, minLength: 1, maxLength: 30, pattern: "^[A-Za-z0-9/-]+$" }
+    RegisterStudent:
+      type: object
+      required: [id, name, refId, indexNumber, linked]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        refId: { type: string }
+        indexNumber: { type: string }
+        linked: { type: boolean, description: The student has linked a Google account. }
+    ImportReport:
+      type: object
+      required: [imported, enrolledExisting, skipped, rows]
+      properties:
+        imported: { type: integer, minimum: 0, description: New students created and enrolled. }
+        enrolledExisting: { type: integer, minimum: 0, description: Existing students enrolled. }
+        skipped: { type: integer, minimum: 0 }
+        rows:
+          type: array
+          description: One entry per data row, in file order.
+          items: { $ref: "#/components/schemas/ImportRow" }
+    ImportRow:
+      type: object
+      required: [row, status]
+      properties:
+        row: { type: integer, minimum: 2, description: Line number in the file (the header is line 1). }
+        indexNumber: { type: [string, "null"] }
+        status: { type: string, enum: [imported, enrolled_existing, skipped] }
+        reason:
+          type: [string, "null"]
+          enum: [missing_field, invalid_name, invalid_ref, invalid_index, duplicate_in_file, duplicate_index, duplicate_ref, already_enrolled, null]
+          description: Set when skipped.
+
+    # ── Venues ──
+    GeoJsonPolygon:
+      type: object
+      description: |
+        GeoJSON Polygon (RFC 7946) with exactly one ring and no holes. Positions are `[longitude, latitude]` in
+        WGS 84. The ring is closed (first = last) and has 4–500 positions. Stored as POLYGON SRID 4326.
+      required: [type, coordinates]
+      properties:
+        type: { type: string, const: Polygon }
+        coordinates:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            type: array
+            minItems: 4
+            maxItems: 500
+            items:
+              type: array
+              minItems: 2
+              maxItems: 2
+              items: { type: number }
+      examples:
+        - type: Polygon
+          coordinates: [[[-1.5731, 6.6745], [-1.5725, 6.6745], [-1.5725, 6.6740], [-1.5731, 6.6740], [-1.5731, 6.6745]]]
+    VenueInput:
+      type: object
+      required: [name, area]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 120 }
+        area: { $ref: "#/components/schemas/GeoJsonPolygon" }
+    Venue:
+      type: object
+      required: [id, name, area, updatedAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        area: { $ref: "#/components/schemas/GeoJsonPolygon" }
+        updatedAt: { type: string, format: date-time }
+
+    # ── Lecture sessions and check-in ──
+    LectureSessionStatus:
+      type: string
+      enum: [open, closed]
+    OpenLectureSessionRequest:
+      type: object
+      required: [courseId, venueId]
+      properties:
+        courseId: { type: string }
+        venueId: { type: string }
+        quizId: { type: [string, "null"], description: Optional quiz for this lecture. }
+        windowMinutes: { type: integer, minimum: 2, maximum: 60, default: 10 }
+    LectureSession:
+      type: object
+      required: [id, courseId, courseCode, courseTitle, venueId, venueName, code, opensAt, closesAt, status, registerSize, checkedIn, flagged]
+      properties:
+        id: { type: string }
+        courseId: { type: string }
+        courseCode: { type: string }
+        courseTitle: { type: string }
+        venueId: { type: string }
+        venueName: { type: string }
+        quizId: { type: [string, "null"] }
+        quizTitle: { type: [string, "null"] }
+        runId: { type: [string, "null"], description: The quiz run, when the session has a quiz. }
+        code: { type: string, pattern: "^[A-HJKMNP-Z2-9]{6}$", examples: ["K7MQ2X"] }
+        opensAt: { type: string, format: date-time }
+        closesAt: { type: string, format: date-time }
+        status: { $ref: "#/components/schemas/LectureSessionStatus" }
+        registerSize: { type: integer, minimum: 0 }
+        checkedIn: { type: integer, minimum: 0 }
+        flagged: { type: integer, minimum: 0 }
+    FlagReason:
+      type: string
+      enum: [off_campus_ip, low_accuracy, last_minute]
+      description: "`off_campus_ip`: IP outside `app.campus-cidrs`. `low_accuracy`: accuracy over 30 m.
+        `last_minute`: in the last minute of the window."
+    CheckIn:
+      type: object
+      description: What the lecturer sees. The raw IP and location are not exposed.
+      required: [studentId, name, indexNumber, checkedInAt, accuracyM, flags]
+      properties:
+        studentId: { type: string }
+        name: { type: string }
+        indexNumber: { type: string }
+        checkedInAt: { type: string, format: date-time }
+        accuracyM: { type: number, minimum: 0 }
+        flags:
+          type: array
+          items: { $ref: "#/components/schemas/FlagReason" }
+    CheckInRequest:
+      type: object
+      required: [code, indexNumber, lat, lng, accuracy]
+      properties:
+        code: { type: string, minLength: 6, maxLength: 6, description: Case-insensitive. }
+        indexNumber: { type: string, minLength: 1, maxLength: 30 }
+        lat: { type: number, minimum: -90, maximum: 90 }
+        lng: { type: number, minimum: -180, maximum: 180 }
+        accuracy: { type: number, exclusiveMinimum: 0, maximum: 100000, description: Metres, from `GeolocationCoordinates.accuracy`. }
+    CheckInResult:
+      type: object
+      required: [lectureSessionId, courseCode, courseTitle, checkedInAt]
+      properties:
+        lectureSessionId: { type: string }
+        courseCode: { type: string }
+        courseTitle: { type: string }
+        checkedInAt: { type: string, format: date-time }
+        runId:
+          type: [string, "null"]
+          description: The quiz run to play next (lap 1 is already unlocked), or null when the lecture has no quiz.
+    LectureLive:
+      type: object
+      required: [lectureSessionId, status, code, closesAt, checkedIn, registerSize, flagged, flags, quiz]
+      properties:
+        lectureSessionId: { type: string }
+        status: { $ref: "#/components/schemas/LectureSessionStatus" }
+        code: { type: string }
+        closesAt: { type: string, format: date-time }
+        checkedIn: { type: integer, minimum: 0 }
+        registerSize: { type: integer, minimum: 0 }
+        flagged: { type: integer, minimum: 0 }
+        flags:
+          type: array
+          description: Flagged check-ins, newest first (at most 100).
+          items: { $ref: "#/components/schemas/CheckIn" }
+        quiz:
+          oneOf:
+            - { $ref: "#/components/schemas/RunLive" }
+            - { type: "null" }
+
+    # ── Quizzes ──
+    QuestionStatus:
+      type: string
+      enum: [draft, approved]
+    QuestionInput:
+      type: object
+      required: [lap, text, options, correct, seconds]
+      properties:
+        id: { type: string, description: Set to update an existing question; leave out to add one. }
+        lap: { type: integer, minimum: 1, maximum: 10 }
+        topic: { type: [string, "null"], maxLength: 100 }
+        text: { type: string, minLength: 1, maxLength: 2000 }
+        options: { $ref: "#/components/schemas/Options" }
+        correct: { $ref: "#/components/schemas/OptionLetter" }
+        explanation: { type: [string, "null"], maxLength: 2000 }
+        seconds: { type: integer, minimum: 5, maximum: 300 }
+    QuizQuestion:
+      type: object
+      description: The lecturer's view, including the correct option. Never sent to students.
+      required: [id, lap, position, text, options, correct, seconds, status, aiGenerated]
+      properties:
+        id: { type: string }
+        lap: { type: integer, minimum: 1 }
+        position: { type: integer, minimum: 1, description: Order within the lap when randomise is off. }
+        topic: { type: [string, "null"] }
+        text: { type: string }
+        options: { $ref: "#/components/schemas/Options" }
+        correct: { $ref: "#/components/schemas/OptionLetter" }
+        explanation: { type: [string, "null"] }
+        seconds: { type: integer }
+        status: { $ref: "#/components/schemas/QuestionStatus" }
+        aiGenerated: { type: boolean }
+    LapSetting:
+      type: object
+      required: [lap]
+      properties:
+        lap: { type: integer, minimum: 1, maximum: 10 }
+        questionsPerStudent:
+          type: [integer, "null"]
+          minimum: 1
+          description: x in nCx. Each student gets x of the lap's n approved questions. Null means all.
+    QuizStatus:
+      type: string
+      enum: [draft, ready]
+    QuizInput:
+      type: object
+      required: [courseId, title, status, randomise, defaultSeconds, laps, questions]
+      properties:
+        courseId: { type: string }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        status: { $ref: "#/components/schemas/QuizStatus" }
+        randomise: { type: boolean, description: Each student gets their own stable question order within each lap. }
+        defaultSeconds: { type: integer, minimum: 5, maximum: 300 }
+        laps:
+          type: array
+          minItems: 1
+          maxItems: 10
+          description: One entry per lap, laps 1..n with no gaps.
+          items: { $ref: "#/components/schemas/LapSetting" }
+        questions:
+          type: array
+          maxItems: 500
+          description: Order in the array is the position within each lap.
+          items: { $ref: "#/components/schemas/QuestionInput" }
+    QuizUpdate:
+      allOf:
+        - { $ref: "#/components/schemas/QuizInput" }
+        - type: object
+          required: [version]
+          properties:
+            version: { type: integer, description: The `version` from the last read. }
+    LapSummary:
+      type: object
+      required: [lap, questionsPerStudent, questionCount, approvedCount]
+      properties:
+        lap: { type: integer }
+        questionsPerStudent: { type: [integer, "null"] }
+        questionCount: { type: integer, minimum: 0 }
+        approvedCount: { type: integer, minimum: 0 }
+    QuizSummary:
+      type: object
+      required: [id, courseId, courseCode, title, status, randomise, laps, questionCount, draftCount, updatedAt]
+      properties:
+        id: { type: string }
+        courseId: { type: string }
+        courseCode: { type: string }
+        title: { type: string }
+        status: { $ref: "#/components/schemas/QuizStatus" }
+        randomise: { type: boolean }
+        laps:
+          type: array
+          items: { $ref: "#/components/schemas/LapSummary" }
+        questionCount: { type: integer, minimum: 0 }
+        draftCount: { type: integer, minimum: 0 }
+        updatedAt: { type: string, format: date-time }
+    Quiz:
+      allOf:
+        - { $ref: "#/components/schemas/QuizSummary" }
+        - type: object
+          required: [defaultSeconds, version, questions]
+          properties:
+            defaultSeconds: { type: integer }
+            version: { type: integer }
+            questions:
+              type: array
+              items: { $ref: "#/components/schemas/QuizQuestion" }
+    ApproveRequest:
+      type: object
+      required: [questionIds]
+      properties:
+        questionIds:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items: { type: string }
+
+    # ── Quiz play ──
+    RunStatus:
+      type: string
+      enum: [live, ended]
+    PlayState:
+      type: object
+      required: [runId, lectureSessionId, title, courseCode, status, laps, unlockedLap, lapReleasedAt, answeredLaps, answersReleased]
+      properties:
+        runId: { type: string }
+        lectureSessionId: { type: string }
+        title: { type: string }
+        courseCode: { type: string }
+        status: { $ref: "#/components/schemas/RunStatus" }
+        laps: { type: integer, minimum: 1, description: Number of laps in the quiz. }
+        unlockedLap: { type: integer, minimum: 1, description: The highest lap students may play now. }
+        lapReleasedAt: { type: string, format: date-time }
+        answeredLaps:
+          type: array
+          description: Laps this student has answered every served question of.
+          items: { type: integer }
+        answersReleased: { type: boolean }
+    PlayEvent:
+      type: object
+      required: [type, state]
+      properties:
+        type: { type: string, enum: [snapshot, lap_unlocked, run_ended, answers_released] }
+        state: { $ref: "#/components/schemas/PlayState" }
+    ServedQuestion:
+      type: object
+      required: [id, number, text, options, seconds]
+      properties:
+        id: { type: string }
+        number: { type: integer, minimum: 1, description: 1-based position in this student's lap. }
+        topic: { type: [string, "null"] }
+        text: { type: string }
+        options: { $ref: "#/components/schemas/Options" }
+        seconds: { type: integer }
+    ServedLap:
+      type: object
+      required: [lap, servedAt, questions, answeredQuestionIds]
+      properties:
+        lap: { type: integer }
+        servedAt: { type: string, format: date-time, description: When this student was first served the lap. }
+        questions:
+          type: array
+          items: { $ref: "#/components/schemas/ServedQuestion" }
+        answeredQuestionIds:
+          type: array
+          description: Questions the server already has an answer for (resume after reload).
+          items: { type: string }
+    AnswerItem:
+      type: object
+      required: [questionId, option]
+      properties:
+        questionId: { type: string }
+        option:
+          oneOf:
+            - { $ref: "#/components/schemas/OptionLetter" }
+            - { type: "null" }
+          description: The chosen letter, or null for a timeout.
+        elapsedMs: { type: integer, minimum: 0, description: Client-measured time; may only lower the server time. }
+    SubmitAnswersRequest:
+      type: object
+      required: [answers]
+      properties:
+        answers:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: { $ref: "#/components/schemas/AnswerItem" }
+    AnswerAck:
+      type: object
+      required: [acknowledged, ranking]
+      properties:
+        acknowledged:
+          type: array
+          description: Question IDs the server has stored (including earlier duplicates).
+          items: { type: string }
+        ranking: { $ref: "#/components/schemas/RankingSnapshot" }
+    RankRow:
+      type: object
+      required: [rank, displayName, correct, total, totalTimeMs, own]
+      properties:
+        rank: { type: integer, minimum: 1 }
+        displayName: { type: string, description: The name shown to classmates (decided in B8). }
+        correct: { type: integer, minimum: 0 }
+        total: { type: integer, minimum: 0, description: Questions served so far in unlocked laps. }
+        totalTimeMs: { type: integer, minimum: 0 }
+        own: { type: boolean }
+    OwnRank:
+      type: object
+      required: [rank, correct, total, totalTimeMs, change, tied]
+      properties:
+        rank: { type: integer, minimum: 1 }
+        correct: { type: integer, minimum: 0 }
+        total: { type: integer, minimum: 0 }
+        totalTimeMs: { type: integer, minimum: 0 }
+        change: { type: integer, description: Places gained (positive) or lost since the previous lap. }
+        tied: { type: boolean }
+    RankingSnapshot:
+      type: object
+      required: [status, studentCount, own, topTen, answersReleased]
+      properties:
+        status: { type: string, enum: [provisional, final] }
+        studentCount: { type: integer, minimum: 0 }
+        own:
+          oneOf:
+            - { $ref: "#/components/schemas/OwnRank" }
+            - { type: "null" }
+          description: Null until the student has answered something.
+        topTen:
+          type: array
+          maxItems: 10
+          items: { $ref: "#/components/schemas/RankRow" }
+        answersReleased: { type: boolean }
+    Accuracy:
+      type: number
+      minimum: 0
+      maximum: 1
+      description: Share of served questions answered correctly (0–1).
+    StudentResult:
+      allOf:
+        - { $ref: "#/components/schemas/RankingSnapshot" }
+        - type: object
+          required: [runId, title, courseCode, completedAt, topics, laps]
+          properties:
+            runId: { type: string }
+            title: { type: string }
+            courseCode: { type: string }
+            completedAt: { type: [string, "null"], format: date-time }
+            topics:
+              type: array
+              items: { $ref: "#/components/schemas/TopicAccuracy" }
+            laps:
+              type: array
+              items: { $ref: "#/components/schemas/LapAccuracy" }
+    TopicAccuracy:
+      type: object
+      required: [topic, accuracy]
+      properties:
+        topic: { type: string }
+        accuracy: { $ref: "#/components/schemas/Accuracy" }
+    LapAccuracy:
+      type: object
+      required: [lap, accuracy]
+      properties:
+        lap: { type: integer }
+        accuracy: { $ref: "#/components/schemas/Accuracy" }
+    ReviewQuestion:
+      type: object
+      required: [id, lap, number, text, options, answer, correctAnswer, correct]
+      properties:
+        id: { type: string }
+        lap: { type: integer }
+        number: { type: integer, minimum: 1 }
+        topic: { type: [string, "null"] }
+        text: { type: string }
+        options: { $ref: "#/components/schemas/Options" }
+        answer:
+          oneOf:
+            - { $ref: "#/components/schemas/OptionLetter" }
+            - { type: "null" }
+          description: The student's answer; null if timed out or unanswered.
+        correctAnswer: { $ref: "#/components/schemas/OptionLetter" }
+        explanation: { type: [string, "null"] }
+        correct:
+          type: [boolean, "null"]
+          description: Null when unanswered.
+
+    # ── Quiz control ──
+    UnlockRequest:
+      type: object
+      required: [lap]
+      properties:
+        lap: { type: integer, minimum: 2, maximum: 10, description: Must be the current unlockedLap + 1. }
+    RunState:
+      type: object
+      required: [runId, status, laps, unlockedLap, lapReleasedAt, answersReleased]
+      properties:
+        runId: { type: string }
+        status: { $ref: "#/components/schemas/RunStatus" }
+        laps: { type: integer }
+        unlockedLap: { type: integer }
+        lapReleasedAt: { type: string, format: date-time }
+        endedAt: { type: [string, "null"], format: date-time }
+        answersReleased: { type: boolean }
+    RunLive:
+      allOf:
+        - { $ref: "#/components/schemas/RunState" }
+        - type: object
+          required: [title, playing, finishedCurrentLap, topTen]
+          properties:
+            title: { type: string }
+            playing: { type: integer, minimum: 0, description: Checked-in students who have fetched a lap. }
+            finishedCurrentLap: { type: integer, minimum: 0, description: Students who answered all of the unlocked lap. }
+            topTen:
+              type: array
+              maxItems: 10
+              items: { $ref: "#/components/schemas/RankRow" }
+
+    # ── AI ──
+    AiQuestionsRequest:
+      type: object
+      required: [quizId, count, difficulty, laps, seconds]
+      properties:
+        quizId: { type: string, description: The quiz the drafts are saved into. Its course scopes the prompt. }
+        topic: { type: string, minLength: 2, maxLength: 200 }
+        notes: { type: string, minLength: 20, maxLength: 50000 }
+        file:
+          type: string
+          contentMediaType: application/pdf
+          description: A PDF, at most 20 MB.
+        count: { type: integer, minimum: 1, maximum: 20 }
+        difficulty: { type: string, enum: [easy, medium, hard] }
+        laps: { type: integer, minimum: 1, maximum: 10, description: Spread the drafts over laps 1..laps. }
+        seconds: { type: integer, minimum: 5, maximum: 300 }
+        realWorld:
+          type: boolean
+          default: true
+          description: Frame questions around real-world business situations or problems.
+    AiUsage:
+      type: object
+      required: [month, used, cap, remaining, resetsAt]
+      properties:
+        month: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$", examples: ["2026-12"] }
+        used: { type: integer, minimum: 0, description: Generations this month. }
+        cap: { type: integer, minimum: 0, description: "`app.ai.monthly-cap` (default 30)." }
+        remaining: { type: integer, minimum: 0 }
+        resetsAt: { type: string, format: date-time }
+    AiGenerationResult:
+      type: object
+      required: [questions, usage]
+      properties:
+        questions:
+          type: array
+          description: The saved drafts (status `draft`, `aiGenerated` true).
+          items: { $ref: "#/components/schemas/QuizQuestion" }
+        usage: { $ref: "#/components/schemas/AiUsage" }
+
+    # ── Reports ──
+    OptionCounts:
+      type: object
+      required: [A, B, C, D]
+      properties:
+        A: { type: integer, minimum: 0 }
+        B: { type: integer, minimum: 0 }
+        C: { type: integer, minimum: 0 }
+        D: { type: integer, minimum: 0 }
+    QuestionReport:
+      type: object
+      required: [questionId, lap, text, served, answered, timedOut, correctShare, optionCounts, avgTimeMs]
+      properties:
+        questionId: { type: string }
+        lap: { type: integer }
+        topic: { type: [string, "null"] }
+        text: { type: string }
+        correct: { $ref: "#/components/schemas/OptionLetter" }
+        served: { type: integer, minimum: 0, description: Students this question was served to. }
+        answered: { type: integer, minimum: 0 }
+        timedOut: { type: integer, minimum: 0 }
+        correctShare: { $ref: "#/components/schemas/Accuracy" }
+        optionCounts: { $ref: "#/components/schemas/OptionCounts" }
+        avgTimeMs: { type: [integer, "null"], minimum: 0 }
+    QuizReport:
+      type: object
+      required: [runId, lectureSessionId, title, courseCode, status, checkedIn, participants, averageAccuracy, averageTimeMs, ranking, topics, laps, questions]
+      properties:
+        runId: { type: string }
+        lectureSessionId: { type: string }
+        title: { type: string }
+        courseCode: { type: string }
+        status: { $ref: "#/components/schemas/RunStatus" }
+        startedAt: { type: string, format: date-time }
+        endedAt: { type: [string, "null"], format: date-time }
+        checkedIn: { type: integer, minimum: 0 }
+        participants: { type: integer, minimum: 0, description: Students who answered at least one question. }
+        averageAccuracy: { $ref: "#/components/schemas/Accuracy" }
+        averageTimeMs: { type: [integer, "null"], minimum: 0 }
+        ranking:
+          type: array
+          description: Every participant. `displayName` here is the full register name and index.
+          items:
+            allOf:
+              - { $ref: "#/components/schemas/RankRow" }
+              - type: object
+                required: [indexNumber]
+                properties:
+                  indexNumber: { type: string }
+        topics:
+          type: array
+          items: { $ref: "#/components/schemas/TopicAccuracy" }
+        laps:
+          type: array
+          items: { $ref: "#/components/schemas/LapAccuracy" }
+        questions:
+          type: array
+          items: { $ref: "#/components/schemas/QuestionReport" }
+
+    # ── Streams ──
+    StreamTicketRequest:
+      type: object
+      required: [stream, id]
+      properties:
+        stream: { type: string, enum: [lecture, play], description: "`lecture` → lectureSessionId, `play` → runId." }
+        id: { type: string }
+    StreamTicket:
+      type: object
+      required: [ticket, expiresAt]
+      properties:
+        ticket: { type: string }
+        expiresAt: { type: string, format: date-time }
