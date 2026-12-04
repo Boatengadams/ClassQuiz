@@ -59,11 +59,38 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - It covers what `../Frontend/docs/BACKEND_HANDOVER.md` and `../Frontend/src/api/types.ts` need, or notes
     each deliberate difference.
   - Stop after this task so the user can review the contract before anything is built on it.
-- **Status:** done (waiting for the user's G1 review of the contract)
+- **Status:** done (G1 revision 1 applied; waiting for the user's G1 review again)
 - **Notes:**
-  - OpenAPI 3.1, 62 operations in 16 tags (the brief said "about 40"; the extra ones are admin search,
-    passkey list, check-in list, play state/ranking/result/review, release answers, stream tickets and the
-    dev login). Every operation has `operationId`, `x-roles` and its error codes in the response descriptions.
+  - **G1 revision 1 (user review, 4 Dec 2026), applied:**
+    1. Lecturers sign up by invite only: `POST/GET /admin/invites`, `DELETE /admin/invites/{id}`; single-use,
+       bound to one email, 7 days, token shown once and stored hashed; signup needs `inviteToken` + that email
+       (`invite_invalid`). First admin from `ADMIN_EMAIL` + `ADMIN_INITIAL_PASSWORD` at startup, only when no
+       admin exists.
+    2. Per-course register rows (`/courses/{courseId}/students/{rowId}`), unique per course on index and on
+       ref. `duplicate_index` / `duplicate_ref` only mean "on this course's register". The import report has
+       no "enrolled existing" status any more. Linking checks index + ref against every row holding the index;
+       rows that disagree on ref give `link_failed` and show to admins as `refConflict`.
+    3. Lecturers edit only their own courses' rows; a linked student's index/ref needs an admin + `reason`
+       (`student_linked`, `reason_required`).
+    4. `refId` is write-only everywhere (`refSet: true` in responses; admin search no longer shows or
+       searches refs).
+    5. Stream tickets: lecturer only for their own session (admin any), student only for a run they're checked
+       in to; 403 added to both stream routes.
+    6. Paging (`limit` default 50 / max 200, `cursor`, `{items, nextCursor}`) on register rows, check-ins,
+       lecture sessions, admin students and invites. `invalid_cursor` added.
+    7. Manual attendance: `POST /lecture-sessions/{id}/check-ins/manual` and
+       `PUT /lecture-sessions/{id}/check-ins/{studentId}`, status `present|absent|excused`, required reason,
+       always audited, `source: manual`, shown as e.g. `present (manual)` in exports; excused sessions are
+       left out of the percentage.
+    - Leaderboard names: classmates see first name + surname initial, a student sees their own full name,
+      lecturers see full names (`RankRow.displayName`).
+    - G2 answered: no contact column; linking is index + ref + 3-try lockout + passkey. B5's Notes still carry
+      the old open question (B5 lines weren't in this revision's scope).
+    - Admin search paging belongs to B5 (admin students), but B5's "Done when" wasn't in this revision's
+      scope, so it's recorded only here.
+  - OpenAPI 3.1, 67 operations in 16 tags (the brief said "about 40"; the extra ones are invites, admin search,
+    manual attendance, passkey list, check-in list, play state/ranking/result/review, release answers, stream
+    tickets and the dev login). Every operation has `operationId`, `x-roles` and its error codes in the response descriptions.
   - Lint: `npx @redocly/cli lint` was **not run**. The session's permission classifier blocked downloading
     the package. A local check (YAML parses, every `$ref` resolves, unique operation IDs, path params
     declared, 4xx on every operation, no unused components) passed. The user should run the lint.
@@ -71,15 +98,16 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     - SSE auth: `EventSource` can't send headers, so `POST /stream-tickets` returns a 60-second single-use
       ticket for `?ticket=` on the two streams. Reconnect = new ticket.
     - One lecturer stream (`/lecture-sessions/{id}/live`) carries headcount, flags and quiz progress together.
-    - Student linking takes **index number + ref number** (the index picks the register row, the ref proves
-      it) so the 3-try lockout is per register row. Wrong index and wrong ref both give `link_failed`, so
-      the register can't be probed. Consent and the notice version are sent with the link.
+    - Student linking takes **index number + ref number** (the index picks the student, the ref proves it),
+      so the 3-try lockout is per index. Wrong index and wrong ref both give `link_failed`, so the register
+      can't be probed. Consent and the notice version are sent with the link.
     - Student tokens carry `passkeyVerified`. Check-in needs it (`passkey_required`). Google sign-in alone
       gives `false`; registering or using a passkey gives `true`.
     - Google redirect results come back as `/student/signin#result=…`; an unlinked account gets a 10-minute
       `cq_link` cookie for `POST /students/link`.
     - Check-in adds `not_enrolled` after `index_mismatch` (a linked student who isn't on that course's
       register), and failures at steps 3, 5 and 6 count toward a limit of 5 attempts per session.
+    - Admin search can't find a student by ref (refs are write-only); search is by name or index.
     - Lap 1 is unlocked when the lecture session opens with a quiz; answer time starts at the later of the
       lap's release and when the student was first served it (late check-ins aren't penalised).
     - Quiz runs have their own ID (`runId`); student play and lecturer control both live under
@@ -103,12 +131,9 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     - `AiDraft` → `QuizQuestion` with `status: draft`; `subject` → `topic`; adds `realWorld`, `quizId`.
     - `GET /ai/reports/{id}` (AI report) is dropped; it isn't in the plan.
     - Network errors keep the frontend-only code `NETWORK_ERROR` (client side, not in the contract).
-  - **Open questions for the user:**
-    - Lecturer signup is open to anyone. Restrict it (email domain allow-list or admin invite)?
-    - Leaderboard names shown to classmates (`displayName`): full name, or a shortened form? (Act 843.)
-    - G2 (B5) is still open: if a contact column + one-time code is chosen, `LinkRequest` changes.
-    - No manual attendance override route yet (the rules mention auditing overrides). Add one?
-    - No pagination on lists (register up to 5,000, sessions capped at 200). Fine for now?
+  - **Open questions:** all five from the first review were answered in revision 1 (see above).
+  - Not changed (outside this revision's file scope): `CLASSQUIZ_BUILD.md` §3.5 doesn't list `ADMIN_EMAIL` /
+    `ADMIN_INITIAL_PASSWORD` among the required env vars; they're documented in the contract, §3.4 and B3.
 
 ## B3 – Security, errors and audit
 - **Depends on:** B2 approved
@@ -131,6 +156,11 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     `JWT_SECRET`) clearly before anything connects.
   - Existing error codes (`unknown_pin`, `session_ended`, …) reach clients again through the advice.
   - The lecturers table moves from username to email in `V2`. The dev seed gets a known dev-only password.
+  - Lecturer signup is by invite only: `POST`/`GET /admin/invites` (paged) and `DELETE /admin/invites/{id}`
+    (ADMIN). An invite is single-use, bound to one email, valid 7 days; only its token hash is stored and the
+    token is shown once. Signup needs the token and that email (`invite_invalid`). Invites are audited.
+  - At startup, when no admin exists, the first admin is created from `ADMIN_EMAIL` and
+    `ADMIN_INITIAL_PASSWORD` (the startup check names them if they're missing in that case only).
 - **Status:** todo
 - **Notes:**
 
@@ -140,11 +170,17 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   `src/main/java/com/quiz/identity/**` (register only),
   new migration `V3__*.sql`, `src/test/**`
 - **Done when:**
-  - Courses and enrolments exist.
+  - Courses exist, and each course keeps its own register rows (name, ref ID, index number), unique per
+    course on index and on ref. A student (the person behind one index number) exists separately from rows.
   - Register CSV import with columns name, ref ID and index: max 2 MB, file type checked with Tika, a
-    per-row validation report, and no duplicate index or ref.
-  - Manual add, edit and remove of students, each written to the audit log.
+    per-row validation report, and no duplicate index or ref **within the course**. `duplicate_index` /
+    `duplicate_ref` never reveal anything about other courses.
+  - Manual add, edit and remove of rows, each written to the audit log. A lecturer changes only rows in
+    their own courses. Once a student is linked, only an admin can change their index or ref, with a reason.
+  - The ref ID is write-only: accepted on import, add and edit and never returned (`refSet: true`).
+  - The register list is paged (`limit` default 50 / max 200, `cursor`).
   - Only a lecturer or admin can manage their own courses.
+  - Manual attendance is not part of B4; it belongs to B7.
 - **Status:** todo
 - **Notes:**
 
@@ -184,6 +220,13 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     order given in `AGENTS.md`.
   - One insert per student, protected by a unique constraint. Flags are recorded.
   - Live headcount over SSE for the lecturer.
+  - Manual attendance: `POST /lecture-sessions/{id}/check-ins/manual` and
+    `PUT /lecture-sessions/{id}/check-ins/{studentId}` (the course's lecturer or an admin) mark
+    present/absent/excused with a required reason, are always audited, and are recorded as `manual`.
+  - Stream tickets (`POST /stream-tickets`) are bound to the caller and one stream: a lecturer only for their
+    own lecture session, a student only for a quiz run they're checked in to; otherwise 403, on both the ticket
+    and the stream route.
+  - Check-ins and lecture sessions lists are paged (`limit` default 50 / max 200, `cursor`).
   - A test simulates 500 check-ins within 2 minutes and finds no duplicates.
 - **Status:** todo
 - **Notes:**

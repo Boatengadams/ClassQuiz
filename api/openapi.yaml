@@ -23,12 +23,35 @@ info:
       (`HttpOnly; Secure; SameSite=Strict; Path=/api/auth`). Reusing a rotated token revokes the whole family.
     - **Roles:** `STUDENT`, `LECTURER`, `ADMIN`. Each operation lists the roles allowed in `x-roles`.
       A missing or invalid token gives 401 `unauthenticated`. A wrong role gives 403 `forbidden`.
+    - **Lecturers** join by invite only. An admin creates a single-use invite bound to one email
+      (`POST /admin/invites`, valid 7 days), and `POST /auth/signup` needs that invite token and that email.
+    - **First admin:** at startup, when no admin exists, the server creates one from the environment variables
+      `ADMIN_EMAIL` and `ADMIN_INITIAL_PASSWORD` (the password must be changed later; both are required only
+      while no admin exists). Otherwise both are ignored.
     - **Students** sign in with Google (`/oauth2/authorization/google`). The first time, they link the Google
-      account to a register row with their index number + ref number, accept the consent notice, and register a
-      passkey. A student token carries a `passkeyVerified` flag. It is true only when the token family started
-      from a passkey ceremony. Check-in requires it.
+      account with their index number + ref number, accept the consent notice, and register a passkey. A
+      student token carries a `passkeyVerified` flag. It is true only when the token family started from a
+      passkey ceremony. Check-in requires it.
     - **Server-sent events:** `EventSource` cannot send headers, so SSE routes take a short-lived `ticket`
-      query parameter from `POST /stream-tickets` instead of the bearer token.
+      query parameter from `POST /stream-tickets` instead of the bearer token. A ticket is bound to the caller
+      and one stream.
+
+    ## Register and student identity
+
+    - Each course keeps its **own register rows** (name, ref ID, index number), unique per course on index and
+      on ref. `duplicate_index` / `duplicate_ref` only ever mean "already on this course's register" and never
+      reveal anything about other courses.
+    - The **ref ID is write-only.** It is accepted on import, add and edit and never returned in any response;
+      responses carry `refSet: true` instead.
+    - A **student** (`studentId`) is the person behind one index number. It holds the Google link, the link
+      lockout, consent and passkeys. Register rows in several courses can share one index number.
+    - A lecturer edits only rows in their own courses. Once a student is linked, the index and ref of their rows
+      can only be changed by an admin (audited).
+
+    ## Paging
+
+    List routes marked as paged take `limit` (default 50, max 200) and `cursor` (the `nextCursor` of the previous
+    page) and return `{ items, nextCursor }`. `nextCursor` is null on the last page. Cursors are opaque.
 
     ## Errors
 
@@ -52,7 +75,7 @@ tags:
   - name: Passkeys
     description: WebAuthn passkeys for students (at most 2 per student).
   - name: Admin
-    description: Student account support (unlink, passkey reset).
+    description: Lecturer invites and student account support (unlink, passkey reset, ref conflicts).
   - name: Courses
     description: Course offerings.
   - name: Register
@@ -87,8 +110,10 @@ paths:
     post:
       tags: [Lecturer auth]
       operationId: signup
-      summary: Create a lecturer account
-      description: Creates a `LECTURER` account, signs it in and sets the refresh cookie.
+      summary: Create a lecturer account from an invite
+      description: |
+        Needs a valid invite token and the email the invite was made for. Creates a `LECTURER` account, marks
+        the invite used, signs the lecturer in and sets the refresh cookie. Audited.
       security: []
       x-roles: [PUBLIC]
       requestBody:
@@ -105,6 +130,13 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AuthResponse" }
         "400": { $ref: "#/components/responses/ValidationFailed" }
+        "403":
+          description: |
+            `invite_invalid` (unknown, used, revoked or expired token, or the email isn't the invite's email; one
+            code for all of these)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "409":
           description: "`email_taken`"
           content:
@@ -273,11 +305,16 @@ paths:
       operationId: linkStudent
       summary: Link the Google account to a register row (first sign-in only)
       description: |
-        Needs the `cq_link` cookie from the Google redirect. The index number picks the register row and the ref
-        number proves it. A wrong pair counts against that row; the 3rd failure locks it (`link_locked`) until an
-        admin unlinks it. The consent notice must be accepted (Ghana Data Protection Act, Act 843): the consent
-        time and notice version are stored. On success the student is signed in with `passkeyVerified: false`
-        and must register a passkey next. Audited (link and failed link).
+        Needs the `cq_link` cookie from the Google redirect. The index number picks the student and the ref
+        number proves it: it is checked against every register row (in any course) holding that index. The link
+        succeeds only when at least one row holds the index and all such rows have the same ref, equal to the one
+        sent. If rows for the same index disagree on ref, linking fails with `link_failed` and the index is shown
+        to admins as a ref conflict (`GET /admin/students?refConflict=true`) to resolve.
+
+        A failed attempt on an index that exists counts against that student; the 3rd failure locks them
+        (`link_locked`) until an admin unlinks them. The consent notice must be accepted (Ghana Data Protection
+        Act, Act 843): the consent time and notice version are stored. On success the student is signed in with
+        `passkeyVerified: false` and must register a passkey next. Audited (link and failed link).
       security:
         - linkCookie: []
       x-roles: [PUBLIC]
@@ -297,7 +334,7 @@ paths:
         "400":
           description: |
             `validation_failed`, `consent_required` (consent was not true), or `link_failed` (no register row
-            with that index and ref; the same code whether the index or the ref was wrong).
+            with that index, a wrong ref, or rows that disagree on ref; one code for all of these).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -307,12 +344,12 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "409":
-          description: "`already_linked` (that register row is linked to another Google account)"
+          description: "`already_linked` (that student is linked to another Google account)"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "423":
-          description: "`link_locked` (3 failed attempts on that row)"
+          description: "`link_locked` (3 failed attempts on that index)"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -447,28 +484,117 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
 
   # ───────────────────────────── Admin ─────────────────────────────
+  /admin/invites:
+    get:
+      tags: [Admin]
+      operationId: listInvites
+      summary: Lecturer invites (paged)
+      x-roles: [ADMIN]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/InviteStatus" }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: Newest first. Tokens are never listed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InvitePage" }
+        "400": { $ref: "#/components/responses/InvalidPaging" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Admin]
+      operationId: createInvite
+      summary: Invite one lecturer by email
+      description: |
+        Creates a single-use invite bound to `email`, valid 7 days. The token is returned **only here**, once;
+        only its hash is stored. The admin passes the sign-up link on. Creating a new invite for an email with
+        a pending one revokes the old one. Audited.
+      x-roles: [ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InviteRequest" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InviteCreated" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: "`email_taken` (an account already uses that email)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /admin/invites/{inviteId}:
+    parameters: [{ $ref: "#/components/parameters/InviteId" }]
+    delete:
+      tags: [Admin]
+      operationId: revokeInvite
+      summary: Revoke a pending invite
+      description: Idempotent for an already revoked or expired invite. Audited.
+      x-roles: [ADMIN]
+      responses:
+        "204": { description: Revoked. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "`invite_not_found`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "`invite_used` (a used invite can't be revoked)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /admin/students:
     get:
       tags: [Admin]
       operationId: searchStudentAccounts
-      summary: Find students and their account status
+      summary: Find students and their account status (paged)
+      description: Give `q`, or `refConflict=true` / `locked=true` to list cases to resolve, or several of them.
       x-roles: [ADMIN]
       parameters:
         - name: q
           in: query
-          required: true
-          description: Name, index number or ref ID (at least 2 characters).
+          required: false
+          description: Name or index number (at least 2 characters). Ref IDs are not searchable.
           schema: { type: string, minLength: 2, maxLength: 100 }
+        - name: refConflict
+          in: query
+          required: false
+          description: Only indexes whose register rows disagree on ref.
+          schema: { type: boolean }
+        - name: locked
+          in: query
+          required: false
+          description: Only students locked after 3 failed link attempts.
+          schema: { type: boolean }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
       responses:
         "200":
-          description: Up to 50 matches.
+          description: Sorted by index number.
           content:
             application/json:
-              schema:
-                type: array
-                maxItems: 50
-                items: { $ref: "#/components/schemas/StudentAccountStatus" }
-        "400": { $ref: "#/components/responses/ValidationFailed" }
+              schema: { $ref: "#/components/schemas/StudentAccountPage" }
+        "400":
+          description: "`validation_failed`, `invalid_cursor`, `filter_required` (none of q, refConflict, locked)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
@@ -617,7 +743,7 @@ paths:
       tags: [Courses]
       operationId: deleteCourse
       summary: Delete a course that has no lecture sessions
-      description: Removes its enrolments, not the students. Audited.
+      description: Removes its register rows; students' accounts are kept. Audited.
       x-roles: [LECTURER, ADMIN]
       responses:
         "204": { description: Deleted. }
@@ -636,7 +762,7 @@ paths:
     get:
       tags: [Register]
       operationId: listRegister
-      summary: The course's register
+      summary: The course's register rows (paged)
       x-roles: [LECTURER, ADMIN]
       parameters:
         - name: q
@@ -644,44 +770,44 @@ paths:
           required: false
           description: Filter by name or index number (case-insensitive substring).
           schema: { type: string, maxLength: 100 }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
       responses:
         "200":
-          description: Students sorted by name.
+          description: Rows sorted by name. `refId` is never returned.
           content:
             application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/RegisterStudent" }
+              schema: { $ref: "#/components/schemas/RegisterPage" }
+        "400": { $ref: "#/components/responses/InvalidPaging" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/CourseNotFound" }
     post:
       tags: [Register]
-      operationId: addRegisterStudent
-      summary: Add one student by hand
+      operationId: addRegisterRow
+      summary: Add one student to this course's register by hand
       description: |
-        If a student with the same index **and** ref already exists (from another course), they are enrolled
-        instead of duplicated. Audited.
+        Creates a row on this course's register only. Nothing about other courses' registers is checked or
+        revealed. Audited.
       x-roles: [LECTURER, ADMIN]
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/StudentInput" }
+            schema: { $ref: "#/components/schemas/RegisterRowInput" }
       responses:
         "201":
-          description: Added to the register.
+          description: Added.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/RegisterStudent" }
+              schema: { $ref: "#/components/schemas/RegisterRow" }
         "400": { $ref: "#/components/responses/ValidationFailed" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/CourseNotFound" }
         "409":
           description: |
-            `duplicate_index` (the index belongs to a student with another ref), `duplicate_ref` (the ref belongs to
-            a student with another index), `already_enrolled`
+            `duplicate_index`, `duplicate_ref` (already on **this** course's register; never about other courses)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -691,12 +817,12 @@ paths:
     post:
       tags: [Register]
       operationId: importRegister
-      summary: Import a register CSV
+      summary: Import a register CSV into this course
       description: |
         UTF-8 CSV, at most 2 MB and 5,000 rows, type checked with Tika. The header row must be
         `name,refId,indexNumber` (any order, case-insensitive). Every row is validated on its own: good rows
-        import, bad rows are reported and skipped. Rows matching an existing student (same index and ref) are
-        enrolled. Audited once per import with the counts.
+        import, bad rows are reported and skipped. Duplicates are checked against this file and this course's
+        register only. Audited once per import with the counts.
       x-roles: [LECTURER, ADMIN]
       requestBody:
         required: true
@@ -717,8 +843,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ImportReport" }
         "400":
-          description: "`validation_failed`, `csv_header_invalid` (`details.missing` lists missing columns),
-            `csv_unreadable`, `too_many_rows`"
+          description: |
+            `validation_failed`, `csv_header_invalid` (`details.missing` lists missing columns), `csv_unreadable`,
+            `too_many_rows`
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -728,54 +855,65 @@ paths:
         "413": { $ref: "#/components/responses/FileTooLarge" }
         "415": { $ref: "#/components/responses/UnsupportedFileType" }
 
-  /courses/{courseId}/students/{studentId}:
+  /courses/{courseId}/students/{rowId}:
     parameters:
       - { $ref: "#/components/parameters/CourseId" }
-      - { $ref: "#/components/parameters/StudentId" }
+      - { $ref: "#/components/parameters/RowId" }
     put:
       tags: [Register]
-      operationId: updateRegisterStudent
-      summary: Correct a student's name, ref ID or index number
-      description: The student record is shared by every course they are enrolled in, so the change shows in all of
-        them. Audited with the old and new values.
+      operationId: updateRegisterRow
+      summary: Correct a register row's name, ref ID or index number
+      description: |
+        Changes this course's row only. A lecturer may edit rows of their own courses. Once the student is linked,
+        their index and ref can only be changed by an admin, who must give a `reason`. Leave `refId` out to keep
+        the stored ref. Audited with the old and new values (the ref is logged as changed, never in clear).
       x-roles: [LECTURER, ADMIN]
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/StudentInput" }
+            schema: { $ref: "#/components/schemas/RegisterRowUpdate" }
       responses:
         "200":
           description: Updated.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/RegisterStudent" }
-        "400": { $ref: "#/components/responses/ValidationFailed" }
+              schema: { $ref: "#/components/schemas/RegisterRow" }
+        "400":
+          description: "`validation_failed`, `reason_required` (an admin changing a linked student's index or ref)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403":
+          description: |
+            `forbidden` (not the course's lecturer), `student_linked` (a lecturer tried to change a linked
+            student's index or ref; ask an admin)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "404":
-          description: "`course_not_found`, `student_not_found` (or not enrolled in this course)"
+          description: "`course_not_found`, `row_not_found`"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "409":
-          description: "`duplicate_index`, `duplicate_ref`, `student_linked` (a linked student's index or ref can
-            only change after an admin unlinks them)"
+          description: "`duplicate_index`, `duplicate_ref` (on this course's register)"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
     delete:
       tags: [Register]
-      operationId: removeRegisterStudent
-      summary: Remove a student from this course's register
-      description: Removes the enrolment only. Past attendance is kept. Audited.
+      operationId: removeRegisterRow
+      summary: Remove a row from this course's register
+      description: Past attendance and the student's account are kept. Audited.
       x-roles: [LECTURER, ADMIN]
       responses:
         "204": { description: Removed. }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404":
-          description: "`course_not_found`, `student_not_found`"
+          description: "`course_not_found`, `row_not_found`"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -885,22 +1023,22 @@ paths:
     get:
       tags: [Lecture sessions]
       operationId: listLectureSessions
-      summary: Lecture sessions of the caller's courses
+      summary: Lecture sessions of the caller's courses (paged)
       x-roles: [LECTURER, ADMIN]
       parameters:
         - { name: courseId, in: query, required: false, schema: { type: string } }
         - { name: status, in: query, required: false, schema: { $ref: "#/components/schemas/LectureSessionStatus" } }
         - { name: from, in: query, required: false, description: First date (inclusive, UTC), schema: { type: string, format: date } }
         - { name: to, in: query, required: false, description: Last date (inclusive, UTC), schema: { type: string, format: date } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
       responses:
         "200":
-          description: Newest first, at most 200.
+          description: Newest first.
           content:
             application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/LectureSession" }
-        "400": { $ref: "#/components/responses/ValidationFailed" }
+              schema: { $ref: "#/components/schemas/LectureSessionPage" }
+        "400": { $ref: "#/components/responses/InvalidPaging" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
     post:
@@ -983,7 +1121,8 @@ paths:
     get:
       tags: [Lecture sessions]
       operationId: listCheckIns
-      summary: Everyone checked in to the session, with flags
+      summary: The session's attendance records, with flags (paged)
+      description: Check-ins and manual marks. Students on the register with no record are absent.
       x-roles: [LECTURER, ADMIN]
       parameters:
         - name: flagged
@@ -991,17 +1130,87 @@ paths:
           required: false
           description: Only flagged check-ins.
           schema: { type: boolean, default: false }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
       responses:
         "200":
           description: Oldest first.
           content:
             application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/CheckIn" }
+              schema: { $ref: "#/components/schemas/CheckInPage" }
+        "400": { $ref: "#/components/responses/InvalidPaging" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/LectureSessionNotFound" }
+
+  /lecture-sessions/{lectureSessionId}/check-ins/manual:
+    parameters: [{ $ref: "#/components/parameters/LectureSessionId" }]
+    post:
+      tags: [Lecture sessions]
+      operationId: markAttendanceManually
+      summary: Mark a register student present, absent or excused by hand
+      description: |
+        For a student on the course's register who has no record in this session yet (open or closed session).
+        No location is stored. The record has `source: manual` and shows as manual in exports. Always audited
+        with the reason. Only the course's lecturer or an admin.
+      x-roles: [LECTURER, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ManualAttendanceRequest" }
+      responses:
+        "201":
+          description: Recorded.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CheckIn" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "`lecture_session_not_found`, `not_enrolled` (no row with that index on this course's register)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "`already_checked_in` (a record exists; change it with PUT)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /lecture-sessions/{lectureSessionId}/check-ins/{studentId}:
+    parameters:
+      - { $ref: "#/components/parameters/LectureSessionId" }
+      - { $ref: "#/components/parameters/StudentId" }
+    put:
+      tags: [Lecture sessions]
+      operationId: overrideAttendance
+      summary: Change a student's attendance in this session by hand
+      description: |
+        Overrides an existing record (a check-in or an earlier manual mark). A check-in's stored accuracy and flags
+        are kept for the record; `source` becomes `manual`. Always audited with the old status, the new status
+        and the reason. Only the course's lecturer or an admin.
+      x-roles: [LECTURER, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AttendanceOverride" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CheckIn" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "`lecture_session_not_found`, `attendance_not_found` (no record yet; use POST …/manual)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /lecture-sessions/{lectureSessionId}/live:
     parameters: [{ $ref: "#/components/parameters/LectureSessionId" }]
@@ -1025,6 +1234,11 @@ paths:
             text/event-stream:
               schema: { $ref: "#/components/schemas/LectureLive" }
         "401": { $ref: "#/components/responses/TicketInvalid" }
+        "403":
+          description: "`forbidden` (the ticket's owner is not this session's lecturer or an admin, or the ticket is for another stream)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "404": { $ref: "#/components/responses/LectureSessionNotFound" }
 
   # ───────────────────────────── Check-in ─────────────────────────────
@@ -1038,8 +1252,8 @@ paths:
 
         1. Valid student token with `passkeyVerified: true` → `unauthenticated` / `passkey_required`
         2. `code` matches an open session within its window → `unknown_code` / `session_closed`
-        3. `indexNumber` equals the account's linked index → `index_mismatch`; and the student is on that course's
-           register → `not_enrolled`
+        3. `indexNumber` equals the account's linked index → `index_mismatch`; and that course's register has a row
+           with that index → `not_enrolled`
         4. Under the attempt limit (5 failed attempts per student per session) → `too_many_attempts`
         5. `accuracy` ≤ 50 m → `gps_accuracy_too_low`
         6. The point is inside the venue polygon → `outside_venue`
@@ -1423,6 +1637,11 @@ paths:
             text/event-stream:
               schema: { $ref: "#/components/schemas/PlayEvent" }
         "401": { $ref: "#/components/responses/TicketInvalid" }
+        "403":
+          description: "`forbidden` (the ticket's owner is not checked in to this run, or the ticket is for another stream)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "404": { $ref: "#/components/responses/RunNotFound" }
 
   # ───────────────────────────── Quiz control (lecturer) ─────────────────────────────
@@ -1580,9 +1799,10 @@ paths:
       operationId: exportAttendance
       summary: Attendance export for the allowance office
       description: |
-        One row per student on the register, one column per lecture session in the range (`present`, `absent` or
-        `flagged`), then totals and the percentage. Every cell starting with `=`, `+`, `-`, `@`, tab or CR is
-        prefixed with `'`. Audited.
+        One row per student on the register, one column per lecture session in the range (`present`, `absent`,
+        `flagged` or `excused`; a manual mark or override is written with ` (manual)` after it, e.g.
+        `present (manual)`), then totals and the percentage (excused sessions are left out of the percentage).
+        Every cell starting with `=`, `+`, `-`, `@`, tab or CR is prefixed with `'`. Audited.
       x-roles: [LECTURER, ADMIN]
       parameters:
         - { name: courseId, in: query, required: true, schema: { type: string } }
@@ -1630,8 +1850,11 @@ paths:
       tags: [Streams]
       operationId: createStreamTicket
       summary: Get a one-time ticket to open an SSE stream
-      description: The ticket is bound to the caller and the stream, is single-use and must be used within 60
-        seconds. An open stream stays open after the ticket expires.
+      description: |
+        The ticket is bound to the caller and to one stream, is single-use and must be used within 60 seconds.
+        An open stream stays open after the ticket expires. Issued only when the caller may read that stream:
+        a lecturer only for a lecture session of their own course (an admin for any); a student only for a quiz
+        run whose lecture session they are checked in to. Otherwise 403. The stream route checks the same again.
       x-roles: [STUDENT, LECTURER, ADMIN]
       requestBody:
         required: true
@@ -1647,7 +1870,9 @@ paths:
         "400": { $ref: "#/components/responses/ValidationFailed" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403":
-          description: "`forbidden` (not the owner of that lecture session), `not_checked_in` (play stream)"
+          description: |
+            `forbidden` (a lecturer asking for another lecturer's session, or a role that can't read that stream),
+            `not_checked_in` (a student asking for a run they aren't checked in to)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -1730,7 +1955,30 @@ components:
       name: studentId
       in: path
       required: true
+      description: The student (the person behind one index number), not a register row.
       schema: { type: string }
+    RowId:
+      name: rowId
+      in: path
+      required: true
+      description: A register row of this course.
+      schema: { type: string }
+    InviteId:
+      name: inviteId
+      in: path
+      required: true
+      schema: { type: string }
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: The `nextCursor` of the previous page. Leave out for the first page.
+      schema: { type: string, maxLength: 200 }
     VenueId:
       name: venueId
       in: path
@@ -1770,6 +2018,11 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
           example: { message: "Some fields are invalid.", code: validation_failed, details: { fields: { email: "must be a valid email" } } }
+    InvalidPaging:
+      description: "`validation_failed` (e.g. `limit` over 200), `invalid_cursor` (unknown or tampered cursor)"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
     Unauthenticated:
       description: "`unauthenticated` (missing, invalid or expired access token)"
       content:
@@ -1867,8 +2120,9 @@ components:
     # ── Auth ──
     SignupRequest:
       type: object
-      required: [name, email, password]
+      required: [inviteToken, name, email, password]
       properties:
+        inviteToken: { type: string, minLength: 20, maxLength: 200, writeOnly: true, description: From the invite link. }
         name: { type: string, minLength: 2, maxLength: 120 }
         email: { type: string, format: email, maxLength: 254 }
         password: { type: string, minLength: 10, maxLength: 128, writeOnly: true }
@@ -1988,20 +2242,72 @@ components:
       required: [reason]
       properties:
         reason: { type: string, minLength: 5, maxLength: 500, description: Stored in the audit log. }
+    InviteStatus:
+      type: string
+      enum: [pending, used, revoked, expired]
+    InviteRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email, maxLength: 254, description: Only this email can sign up with the invite. }
+    Invite:
+      type: object
+      required: [id, email, status, createdAt, expiresAt, createdBy]
+      properties:
+        id: { type: string }
+        email: { type: string, format: email }
+        status: { $ref: "#/components/schemas/InviteStatus" }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time, description: 7 days after creation. }
+        createdBy: { type: string, description: The admin's name. }
+        usedAt: { type: [string, "null"], format: date-time }
+    InviteCreated:
+      allOf:
+        - { $ref: "#/components/schemas/Invite" }
+        - type: object
+          required: [token]
+          properties:
+            token: { type: string, description: Shown once. Only its hash is stored. }
+    InvitePage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Invite" }
+        nextCursor: { type: [string, "null"] }
     StudentAccountStatus:
       type: object
-      required: [studentId, name, indexNumber, refId, linked, locked, passkeyCount]
+      description: The ref ID is never returned.
+      required: [studentId, indexNumber, names, courses, refConflict, linked, locked, passkeyCount]
       properties:
         studentId: { type: string }
-        name: { type: string }
         indexNumber: { type: string }
-        refId: { type: string }
+        names:
+          type: array
+          description: The distinct names on the register rows holding this index.
+          items: { type: string }
+        courses:
+          type: array
+          description: Codes of the courses whose registers hold this index.
+          items: { type: string }
+        refConflict:
+          type: boolean
+          description: The register rows for this index disagree on ref, so linking fails until an admin fixes a row.
         linked: { type: boolean }
         linkedAt: { type: [string, "null"], format: date-time }
         locked: { type: boolean, description: True after 3 failed link attempts. }
         failedAttempts: { type: integer, minimum: 0 }
         passkeyCount: { type: integer, minimum: 0, maximum: 2 }
         consentAt: { type: [string, "null"], format: date-time }
+    StudentAccountPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/StudentAccountStatus" }
+        nextCursor: { type: [string, "null"] }
 
     # ── Courses and register ──
     CourseInput:
@@ -2028,28 +2334,62 @@ components:
         lecturerName: { type: string }
         studentCount: { type: integer, minimum: 0 }
         createdAt: { type: string, format: date-time }
-    StudentInput:
+    RegisterRowInput:
       type: object
       required: [name, refId, indexNumber]
       properties:
         name: { type: string, minLength: 2, maxLength: 120 }
-        refId: { type: string, minLength: 1, maxLength: 30, pattern: "^[A-Za-z0-9/-]+$" }
+        refId:
+          type: string
+          minLength: 1
+          maxLength: 30
+          pattern: "^[A-Za-z0-9/-]+$"
+          writeOnly: true
+          description: Write-only. Never returned in any response.
         indexNumber: { type: string, minLength: 1, maxLength: 30, pattern: "^[A-Za-z0-9/-]+$" }
-    RegisterStudent:
+    RegisterRowUpdate:
       type: object
-      required: [id, name, refId, indexNumber, linked]
+      required: [name, indexNumber]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 120 }
+        refId:
+          type: string
+          minLength: 1
+          maxLength: 30
+          pattern: "^[A-Za-z0-9/-]+$"
+          writeOnly: true
+          description: Write-only. Leave out to keep the stored ref.
+        indexNumber: { type: string, minLength: 1, maxLength: 30, pattern: "^[A-Za-z0-9/-]+$" }
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 500
+          description: Required when an admin changes a linked student's index or ref. Stored in the audit log.
+    RegisterRow:
+      type: object
+      description: One row of one course's register. The ref ID is never returned.
+      required: [id, courseId, name, indexNumber, refSet, linked]
       properties:
         id: { type: string }
+        courseId: { type: string }
         name: { type: string }
-        refId: { type: string }
         indexNumber: { type: string }
-        linked: { type: boolean, description: The student has linked a Google account. }
+        refSet: { type: boolean, description: Always true; a ref is stored for this row. }
+        linked: { type: boolean, description: The student with this index has linked a Google account. }
+    RegisterPage:
+      type: object
+      required: [items, nextCursor, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/RegisterRow" }
+        nextCursor: { type: [string, "null"] }
+        total: { type: integer, minimum: 0, description: Rows matching the filter. }
     ImportReport:
       type: object
-      required: [imported, enrolledExisting, skipped, rows]
+      required: [imported, skipped, rows]
       properties:
-        imported: { type: integer, minimum: 0, description: New students created and enrolled. }
-        enrolledExisting: { type: integer, minimum: 0, description: Existing students enrolled. }
+        imported: { type: integer, minimum: 0, description: Rows added to this course's register. }
         skipped: { type: integer, minimum: 0 }
         rows:
           type: array
@@ -2061,11 +2401,13 @@ components:
       properties:
         row: { type: integer, minimum: 2, description: Line number in the file (the header is line 1). }
         indexNumber: { type: [string, "null"] }
-        status: { type: string, enum: [imported, enrolled_existing, skipped] }
+        status: { type: string, enum: [imported, skipped] }
         reason:
           type: [string, "null"]
-          enum: [missing_field, invalid_name, invalid_ref, invalid_index, duplicate_in_file, duplicate_index, duplicate_ref, already_enrolled, null]
-          description: Set when skipped.
+          enum: [missing_field, invalid_name, invalid_ref, invalid_index, duplicate_in_file, duplicate_index, duplicate_ref, null]
+          description: |
+            Set when skipped. `duplicate_index` / `duplicate_ref` mean already on this course's register;
+            `duplicate_in_file` means repeated earlier in the same file.
 
     # ── Venues ──
     GeoJsonPolygon:
@@ -2137,26 +2479,68 @@ components:
         closesAt: { type: string, format: date-time }
         status: { $ref: "#/components/schemas/LectureSessionStatus" }
         registerSize: { type: integer, minimum: 0 }
-        checkedIn: { type: integer, minimum: 0 }
+        checkedIn: { type: integer, minimum: 0, description: Records with status `present`. }
         flagged: { type: integer, minimum: 0 }
+    LectureSessionPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/LectureSession" }
+        nextCursor: { type: [string, "null"] }
     FlagReason:
       type: string
       enum: [off_campus_ip, low_accuracy, last_minute]
       description: "`off_campus_ip`: IP outside `app.campus-cidrs`. `low_accuracy`: accuracy over 30 m.
         `last_minute`: in the last minute of the window."
+    AttendanceStatus:
+      type: string
+      enum: [present, absent, excused]
     CheckIn:
       type: object
-      description: What the lecturer sees. The raw IP and location are not exposed.
-      required: [studentId, name, indexNumber, checkedInAt, accuracyM, flags]
+      description: |
+        One attendance record as the lecturer sees it: a check-in or a manual mark. The raw IP and location are
+        not exposed.
+      required: [studentId, name, indexNumber, status, source, checkedInAt, accuracyM, flags]
       properties:
         studentId: { type: string }
-        name: { type: string }
+        name: { type: string, description: The name on this course's register row. }
         indexNumber: { type: string }
-        checkedInAt: { type: string, format: date-time }
-        accuracyM: { type: number, minimum: 0 }
+        status: { $ref: "#/components/schemas/AttendanceStatus" }
+        source:
+          type: string
+          enum: [checkin, manual]
+          description: "`manual` for a manual mark or an override of a check-in; exports show it as manual."
+        checkedInAt: { type: string, format: date-time, description: When the record was created. }
+        accuracyM: { type: [number, "null"], minimum: 0, description: Null for a manual mark. }
         flags:
           type: array
           items: { $ref: "#/components/schemas/FlagReason" }
+        reason: { type: [string, "null"], description: The reason given for the latest manual mark or override. }
+        markedBy: { type: [string, "null"], description: Name of who made the latest manual mark or override. }
+        markedAt: { type: [string, "null"], format: date-time }
+    CheckInPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/CheckIn" }
+        nextCursor: { type: [string, "null"] }
+    ManualAttendanceRequest:
+      type: object
+      required: [indexNumber, status, reason]
+      properties:
+        indexNumber: { type: string, minLength: 1, maxLength: 30, description: Must be on this course's register. }
+        status: { $ref: "#/components/schemas/AttendanceStatus" }
+        reason: { type: string, minLength: 5, maxLength: 500, description: Required. Stored in the audit log. }
+    AttendanceOverride:
+      type: object
+      required: [status, reason]
+      properties:
+        status: { $ref: "#/components/schemas/AttendanceStatus" }
+        reason: { type: string, minLength: 5, maxLength: 500, description: Required. Stored in the audit log. }
     CheckInRequest:
       type: object
       required: [code, indexNumber, lat, lng, accuracy]
@@ -2397,7 +2781,11 @@ components:
       required: [rank, displayName, correct, total, totalTimeMs, own]
       properties:
         rank: { type: integer, minimum: 1 }
-        displayName: { type: string, description: The name shown to classmates (decided in B8). }
+        displayName:
+          type: string
+          description: |
+            To students: a classmate's first name + surname initial (e.g. "Kwame A."), the student's own row in
+            full. To lecturers and admins (lecture live stream, quiz report): the full register name.
         correct: { type: integer, minimum: 0 }
         total: { type: integer, minimum: 0, description: Questions served so far in unlocked laps. }
         totalTimeMs: { type: integer, minimum: 0 }
