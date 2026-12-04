@@ -1,0 +1,65 @@
+package com.quiz;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** On an empty database, Flyway runs V1 and creates every table the app uses. */
+class FlywayMigrationTest extends MariaDbTestBase {
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Test
+    void appliesBaselineMigrationToEmptyDatabase() {
+        List<Map<String, Object>> history = jdbc.queryForList(
+                "SELECT version, type, success FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank");
+        assertThat(history).hasSize(1);
+        assertThat(history.getFirst().get("version")).isEqualTo("1");
+        assertThat(history.getFirst().get("type")).isEqualTo("SQL");
+        assertThat(history.getFirst().get("success")).isIn(true, 1);
+    }
+
+    @Test
+    void createsEveryTable() {
+        List<String> tables = jdbc.queryForList(
+                "SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()", String.class);
+        assertThat(tables).contains("quizzes", "questions", "sessions", "participants", "answers",
+                "scores", "question_stats", "ai_report", "lecturers");
+    }
+
+    @Test
+    void keepsConstraintsFromTheOldSchema() {
+        jdbc.update("INSERT INTO quizzes (id, title, owner) VALUES (900, 'T', 'o')");
+        try {
+            // chk_correct only allows A-D
+            assertThatThrownBy(() -> jdbc.update(
+                    "INSERT INTO questions (quiz_id, lap, position, text, options, correct_option) "
+                            + "VALUES (900, 1, 1, 'q', JSON_OBJECT('A','a'), 'E')"))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        } finally {
+            jdbc.update("DELETE FROM quizzes WHERE id = 900");
+        }
+    }
+
+    @Test
+    void v1IsTheOldSchemaWithoutCreateDatabaseOrUse() throws Exception {
+        String v1 = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/resources/db/migration/V1__baseline.sql"));
+        String schema = java.nio.file.Files.readString(java.nio.file.Path.of("db/schema.sql"));
+        assertThat(stripComments(v1)).isEqualTo(stripComments(schema
+                .replaceFirst("(?s)CREATE DATABASE IF NOT EXISTS quizdb.*?;", "")
+                .replaceFirst("USE quizdb;", "")));
+        assertThat(stripComments(v1)).doesNotContainIgnoringCase("CREATE DATABASE").doesNotContain("USE ");
+    }
+
+    private static String stripComments(String sql) {
+        return sql.replaceAll("(?m)^--.*$", "").replaceAll("\\s+", " ").trim();
+    }
+}

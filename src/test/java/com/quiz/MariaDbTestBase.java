@@ -1,0 +1,35 @@
+package com.quiz;
+
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.mariadb.MariaDBContainer;
+
+import java.util.Map;
+
+/**
+ * Base class for every test that needs the database.
+ * One MariaDB 11 LTS container is started for the whole test run and shared by all test classes;
+ * Flyway builds its schema when the first application context starts. The data directory is a
+ * tmpfs (in memory), so the tests write nothing to disk.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureMockMvc
+public abstract class MariaDbTestBase {
+
+    public static final MariaDBContainer MARIADB = new MariaDBContainer("mariadb:11.4")
+            .withTmpFs(Map.of("/var/lib/mysql", "rw"))
+            .withCommand("--innodb-log-file-size=16M", "--innodb-buffer-pool-size=64M");
+
+    static {
+        MARIADB.start();   // stopped by Testcontainers when the JVM exits
+    }
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", MARIADB::getJdbcUrl);
+        registry.add("spring.datasource.username", MARIADB::getUsername);
+        registry.add("spring.datasource.password", MARIADB::getPassword);
+    }
+}

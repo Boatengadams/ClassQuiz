@@ -1,7 +1,5 @@
 package com.quiz;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.quiz.Dto.*;
 import com.quiz.QuizRepository.Participant;
 import com.quiz.QuizRepository.QuestionInfo;
@@ -12,6 +10,8 @@ import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -126,7 +126,7 @@ public class SessionController {
             q.put("text", r.get("text"));
             try {
                 q.put("options", mapper.readTree((String) r.get("options")));
-            } catch (JsonProcessingException e) {
+            } catch (JacksonException e) {
                 throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "bad_options_json");
             }
             q.put("seconds", r.get("seconds"));

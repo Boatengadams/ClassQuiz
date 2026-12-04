@@ -1,15 +1,17 @@
--- Sample data for the prototype. Run after schema.sql
-USE quizdb;
+-- Dev-only sample data. The app loads it on startup only under the `dev` profile
+-- (spring.sql.init in application.properties), after Flyway has migrated the schema.
+-- Never load it into production, and never put a real or plaintext password here.
+-- Every insert is INSERT IGNORE, so restarting the app does not duplicate rows or fail.
 
--- Lecturer: username "lecturer", password "changeme"
--- (BCrypt hash is a placeholder: replace it with one the backend generates)
-INSERT INTO lecturers (username, password_hash, display_name)
-VALUES ('lecturer', '{noop}changeme', 'Demo Lecturer');
+-- Lecturer "lecturer": BCrypt hash of a random password that was not kept, so nobody can
+-- sign in with it. Replace it with your own hash when lecturer sign-in (B3) exists.
+INSERT IGNORE INTO lecturers (username, password_hash, display_name)
+VALUES ('lecturer', '{bcrypt}$2a$10$UDH7wpJ7dNrgtf8q0GVAPuHiTJ9PEPF3wxGzQHOv4P7PFI0/Ix.Mm', 'Demo Lecturer');
 
-INSERT INTO quizzes (id, title, owner) VALUES (1, 'Intro to Operating Systems', 'lecturer');
+INSERT IGNORE INTO quizzes (id, title, owner) VALUES (1, 'Intro to Operating Systems', 'lecturer');
 
 -- 6 questions, 2 laps of 3
-INSERT INTO questions (quiz_id, lap, position, topic, text, options, correct_option, seconds) VALUES
+INSERT IGNORE INTO questions (quiz_id, lap, position, topic, text, options, correct_option, seconds) VALUES
 (1,1,1,'Linux basics','Which command lists files in a directory?',
  JSON_OBJECT('A','ls','B','cd','C','rm','D','pwd'),'A',15),
 (1,1,2,'Linux basics','Which command prints the current working directory?',
@@ -24,5 +26,5 @@ INSERT INTO questions (quiz_id, lap, position, topic, text, options, correct_opt
  JSON_OBJECT('A','chmod','B','chown','C','chgrp -r','D','umask'),'B',20);
 
 -- A ready session: PIN 123456, unlock code OPEN42
-INSERT INTO sessions (id, quiz_id, pin, unlock_code, fallback_code, laps, status)
+INSERT IGNORE INTO sessions (id, quiz_id, pin, unlock_code, fallback_code, laps, status)
 VALUES (1, 1, '123456', 'OPEN42', 'FALLBACK-7XQ2-M9KD', 2, 'created');
