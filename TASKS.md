@@ -1,0 +1,210 @@
+# Backend tasks (branch `backend`)
+
+Work on one task at a time, only when a prompt names it. The task lock rules are in `AGENTS.md`.
+"May change" lists every file the task may touch. Everything else is locked.
+Every task also requires: tests for its rules, all tests passing, and commits made in the user's name.
+
+Run order across both folders:
+B1 + F1 → B2 (the user reviews the contract) → B3 → F2 → B4 + F6 → B5 + F3 → B6 + F9 → B7 → B8 → F4 + F5 + F8
+→ B9 + F7 → B10 + F10 → F11 → B11 → F12
+Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
+
+---
+
+## B1 – Foundation upgrade
+- **Depends on:** nothing
+- **May change:** `pom.xml`, `mvnw`, `mvnw.cmd`, `.mvn/**`, `src/main/resources/application.properties`,
+  `src/main/resources/db/migration/**`, `src/test/**`, `db/seed.sql`, `README.md`, `.gitignore`
+- **Done when:**
+  - Spring Boot 4.1.x, Java 21, Maven wrapper added. The app starts and the existing endpoints still respond.
+  - Flyway added. `V1__baseline.sql` has the same content as `db/schema.sql`, minus `CREATE DATABASE`/`USE`.
+  - The dev seed runs only under a `dev` profile and contains no plaintext password.
+  - Database credentials come only from environment variables, with no defaults, and the app fails fast if
+    they're missing. `server.error.include-message=never`. Virtual threads are on.
+  - A Testcontainers MariaDB base test class exists, plus one smoke test that boots the app.
+  - `README.md` describes this backend, not the frontend.
+- **Status:** done
+- **Notes:**
+  - `SessionController.java` (locked) got only the approved 3-line Jackson 3 import change.
+  - Existing bug, not fixed: the first answer of a session counts twice in the in-memory ranking when nothing
+    has loaded that session's ranking yet (e.g. after a restart). `addScore` writes the score, then
+    `RankingService.add` → `load()` reads that row from the database and adds the answer again. The
+    response then shows `correct: 2` after one right answer. Database rows are correct. Recommend its own
+    task (or B8). The smoke test checks the database instead of that field.
+  - Missing `DB_URL` stops startup before any connection, but the error says `'url' must start with "jdbc"`,
+    not the variable name. Missing `DB_USER`/`DB_PASSWORD` stops startup after one failed login with the
+    literal placeholder. A clear startup check needs Java code in `common` (B3).
+  - With `server.error.include-message=never`, error codes such as `unknown_pin` and `session_ended` no
+    longer reach clients until B3's `@RestControllerAdvice` returns `{message, code}`.
+  - `spring.jackson.use-jackson2-defaults=true` keeps the old JSON behaviour (missing `timeMs` → 0,
+    record field order). Revisit when the DTOs are rewritten.
+  - The dev lecturer's password is a BCrypt hash of a random, unkept password: replace it once B3 has login.
+    The seed still has `unlock_code`/`fallback_code` values until B8 drops those columns.
+  - `db/schema.sql` is kept (locked) and now duplicates `V1__baseline.sql`. Decide whether to delete it.
+  - `CorsConfig` still allows every origin (B3).
+  - `.idea/misc.xml` (not in Git) still points IntelliJ at JDK 25. Set the project SDK to 21 by hand.
+  - The local `quizdb` was not touched. Its first start on this version records it as Flyway V1 (adds only
+    `flyway_schema_history`) and needs `DB_URL`, `DB_USER` and `DB_PASSWORD` set.
+
+## B2 – API contract
+- **Depends on:** B1
+- **May change:** `api/openapi.yaml` only
+- **Done when:**
+  - `openapi.yaml` describes every route for: lecturer auth, student Google sign-in + ref linking + passkeys,
+    courses + register (name, ref ID, index; CSV import and manual entry), venues, lecture sessions
+    (one code, check-in, live headcount via SSE, flags), quizzes (randomise on/off, questions per student per
+    lap), quiz play (laps, answers as `"A"`–`"D"`/`null`, state via SSE), AI generation (course-scoped,
+    real-world framing), reports and exports.
+  - It follows the shared conventions in `../AGENTS.md` (error shape, camelCase, `/api`).
+  - It covers what `../Frontend/docs/BACKEND_HANDOVER.md` and `../Frontend/src/api/types.ts` need, or notes
+    each deliberate difference.
+  - Stop after this task so the user can review the contract before anything is built on it.
+- **Status:** todo
+- **Notes:**
+
+## B3 – Security, errors and audit
+- **Depends on:** B2 approved
+- **May change:** `pom.xml`, `src/main/java/com/quiz/common/**`, `src/main/java/com/quiz/identity/**`
+  (lecturer accounts only), `src/main/java/com/quiz/CorsConfig.java` (move into `common`),
+  `src/main/java/com/quiz/SessionController.java` (security annotations and error codes only),
+  `src/main/resources/application.properties`, `db/seed.sql` (dev lecturer password only),
+  new migration `V2__*.sql`, `src/test/**`
+- **Done when:**
+  - Lecturer signup, login, `me` and profile work. Passwords use BCrypt.
+  - Access JWTs last 15 minutes. Refresh tokens rotate on every use, are stored hashed, and are sent in an
+    `HttpOnly; Secure; SameSite=Strict` cookie.
+  - The roles STUDENT, LECTURER and ADMIN exist, and method security is on.
+  - CORS allows only `app.frontend-origin`.
+  - One `@RestControllerAdvice` returns `{message, code, details}` for every error.
+  - An insert-only `audit_log` table and an `AuditService` exist.
+  - A Bucket4j rate-limit helper keyed by user exists.
+  - Tests prove that unauthenticated and wrong-role calls are rejected.
+  - A startup check in `common` names any missing required env var (`DB_URL`, `DB_USER`, `DB_PASSWORD`,
+    `JWT_SECRET`) clearly before anything connects.
+  - Existing error codes (`unknown_pin`, `session_ended`, …) reach clients again through the advice.
+  - The lecturers table moves from username to email in `V2`. The dev seed gets a known dev-only password.
+- **Status:** todo
+- **Notes:**
+
+## B4 – Courses and student register
+- **Depends on:** B3
+- **May change:** `pom.xml` (Commons CSV, Apache Tika only), `src/main/java/com/quiz/course/**`,
+  `src/main/java/com/quiz/identity/**` (register only),
+  new migration `V3__*.sql`, `src/test/**`
+- **Done when:**
+  - Courses and enrolments exist.
+  - Register CSV import with columns name, ref ID and index: max 2 MB, file type checked with Tika, a
+    per-row validation report, and no duplicate index or ref.
+  - Manual add, edit and remove of students, each written to the audit log.
+  - Only a lecturer or admin can manage their own courses.
+- **Status:** todo
+- **Notes:**
+
+## B5 – Student Google sign-in, ref linking and passkeys
+- **Depends on:** B4
+- **May change:** `pom.xml`, `src/main/java/com/quiz/identity/**`, `src/main/java/com/quiz/common/**`
+  (security config only), new migration `V4__*.sql`, `src/test/**`
+- **Done when:**
+  - Google sign-in links on the Google `sub` ID, not the email.
+  - First sign-in: the student enters their ref number, it's matched to a register row, and the link is
+    stored. The link locks after 3 failed attempts, and an admin can unlink. Both are audited.
+  - Later sign-ins are automatic.
+  - Passkey registration and login, with up to 2 devices per student, and admin device reset.
+  - Under the `dev` profile only, `POST /dev/test-login {role, indexNumber|email}` for end-to-end tests.
+    A test proves it doesn't exist in any other profile.
+- **Status:** todo
+- **Notes:** Open question: the register has no email or phone, so the planned one-time code can't be sent.
+  Ask the user before adding a contact column.
+
+## B6 – Venues
+- **Depends on:** B3
+- **May change:** `src/main/java/com/quiz/venue/**`, new migration `V5__*.sql`, `src/test/**`
+- **Done when:**
+  - Create, read, update and delete venues with a `POLYGON` (GeoJSON in the API) and a `SPATIAL INDEX`.
+  - Admin only.
+  - A Testcontainers test checks point-in-polygon with `ST_Contains`.
+- **Status:** todo
+- **Notes:**
+
+## B7 – Lecture sessions and check-in
+- **Depends on:** B4, B5, B6
+- **May change:** `src/main/java/com/quiz/attendance/**`, `pom.xml` (Caffeine only), new migration
+  `V6__*.sql`, `src/test/**`
+- **Done when:**
+  - A lecturer opens a lecture session (course, venue, window of about 10 minutes) and gets one code.
+  - Check-in takes the code + index number + latitude, longitude and accuracy, and runs the checks in the
+    order given in `AGENTS.md`.
+  - One insert per student, protected by a unique constraint. Flags are recorded.
+  - Live headcount over SSE for the lecturer.
+  - A test simulates 500 check-ins within 2 minutes and finds no duplicates.
+- **Status:** todo
+- **Notes:**
+
+## B8 – Quiz on the new rules
+- **Depends on:** B7
+- **May change:** `src/main/java/com/quiz/quiz/**`, `src/main/resources/application.properties`
+  (Jackson setting only), `db/seed.sql`, the existing
+  `SessionController.java`/`QuizRepository.java`/`RankingService.java`/`LiveStreamService.java`/`Dto.java`
+  (move them into `quiz`), new migration `V7__*.sql`, `src/test/**`
+- **Done when:**
+  - Quizzes have CRUD and are linked to a lecture session.
+  - Only checked-in students can play.
+  - Offline mode is removed: `PROTOTYPE_KEY`, `unlock_code` and `fallback_code` are gone.
+  - The server stores the unlocked lap and serves and accepts only unlocked laps.
+  - Answer time is measured on the server.
+  - The **randomise** setting (on/off per quiz) gives each student their own order, seeded by
+    session + student + lap, so it's the same after a reload.
+  - Optional **questions per student (x of n)** per lap, using the same seed. Scoring counts only the
+    questions that student was served.
+  - Student quiz state is pushed over SSE.
+  - The double-count bug from B1's Notes is fixed: the first answer after a restart must not count twice in
+    the in-memory ranking. A regression test covers it.
+  - `spring.jackson.use-jackson2-defaults` is removed once the new DTOs are records with explicit fields.
+  - All of it matches the contract.
+- **Status:** todo
+- **Notes:**
+
+## B9 – AI question generation
+- **Depends on:** B8
+- **May change:** `pom.xml` (Anthropic SDK, OWASP sanitizer, Tika if not present), `src/main/java/com/quiz/ai/**`,
+  `src/main/java/com/quiz/course/**` (add an optional course `description` only),
+  new migration `V8__*.sql`, `src/test/**`
+- **Done when:**
+  - Questions are generated with `claude-haiku-5-5` from the course offering's content plus a topic, notes
+    or a PDF (max 20 MB, type checked).
+  - The prompt asks for questions framed around real-world business situations or problems.
+  - Prompts stay under 100,000 tokens and the system prompt is cached.
+  - There's a monthly cap per lecturer.
+  - Output is sanitised, and the questions are saved as drafts until the lecturer approves them.
+  - The API key is read from the environment.
+- **Status:** todo
+- **Notes:**
+
+## B10 – Reports, exports and retention
+- **Depends on:** B7, B8
+- **May change:** `src/main/java/com/quiz/reporting/**`, `pom.xml` (Commons CSV, POI),
+  new migration `V9__*.sql`, `src/test/**`
+- **Done when:**
+  - Attendance export per course and period, as CSV and XLSX, with formula injection neutralised.
+  - Quiz report per session.
+  - A scheduled retention purge for check-in data.
+  - Consent is recorded when a student links their account.
+  - Every export is audited.
+- **Status:** todo
+- **Notes:**
+
+## B11 – Deployment, CI and load test
+- **Depends on:** B10, F11
+- **May change:** `Dockerfile`, `.dockerignore`, `deploy/**`, `.github/workflows/backend.yml`, `load/**`, `README.md`
+- **Done when:**
+  - A multi-stage Dockerfile builds on a Java 21 JRE and runs as a non-root user.
+  - `deploy/docker-compose.yml` runs `mariadb:11` (volume and healthcheck), the app, and Caddy.
+  - `deploy/Caddyfile` gives HTTPS for `${DOMAIN}`, serves `./frontend-dist`, proxies `/api` and streams SSE
+    without buffering.
+  - `deploy/.env.example` lists the variable names only, with no values.
+  - `deploy/backup.sh` takes a nightly `mariadb-backup` and keeps 14 copies.
+  - A GitHub Actions workflow runs `./mvnw verify`, Gitleaks and OWASP Dependency-Check (fails on CVSS ≥ 7).
+  - The k6 script `load/checkin.js` checks in 500 students within 120 s with p95 under 500 ms and under 1 %
+    errors. If it fails, report the results rather than changing app code.
+- **Status:** todo
+- **Notes:**
