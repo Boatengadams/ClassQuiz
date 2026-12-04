@@ -204,7 +204,8 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
       1 s, 2 s, 4 s … (max 30 s) plus one `login.alert` audit row, but a correct password still signs in.
       The contract was changed first. This deliberately uses the client address, which the AGENTS.md
       rule "never per IP" otherwise forbids (it only narrows the block, never widens it).
-    - Security review of the follow-up: client addresses are grouped (IPv6 by /64). **Open, your call:** the
+    - Security review of the follow-up: client addresses are grouped (IPv6 by /64). **Decided 4 Dec 2026: keep
+      the limits as they are; parallel guessing is only slowed (accepted).** Background: the
       per-email slowdown makes each request wait but does not serialise them, so an attacker sending many
       requests in parallel still gets many guesses (bounded only by BCrypt cost and server capacity). Capping
       them means refusing attempts past a limit (which would also refuse the right password) unless the
@@ -376,6 +377,8 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - `deploy/.env.example` lists the variable names only, with no values.
   - `deploy/backup.sh` takes a nightly `mariadb-backup` and keeps 14 copies.
   - A GitHub Actions workflow runs `./mvnw verify`, Gitleaks and OWASP Dependency-Check (fails on CVSS ≥ 7).
+  - `server.forward-headers-strategy=native` in the prod profile, and a test that the login limit uses the client
+    IP from `X-Forwarded-For` only when the request comes from the proxy.
   - The k6 script `load/checkin.js` checks in 500 students within 120 s with p95 under 500 ms and under 1 %
     errors. If it fails, report the results rather than changing app code.
 - **Status:** todo
