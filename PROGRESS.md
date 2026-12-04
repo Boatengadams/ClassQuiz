@@ -78,3 +78,29 @@ Vitest in the frontend guide.
 **Open questions:** none. Details are in F1's Notes in `Frontend/TASKS.md`.
 
 **Next:** P3 – B2 API contract (`backend_DB/`), then STOP at G1 for the user's review.
+
+---
+
+## 2026-12-04 – P3 B2 API contract (`backend_DB/`, branch `backend`)
+
+**Commit:** `61f4066` api: write the full contract for attendance, quiz, AI and reports (on `backend`).
+
+**Built:** `backend_DB/api/openapi.yaml` rewritten as OpenAPI 3.1: 62 operations in 16 tags (lecturer auth,
+student Google sign-in + linking, passkeys, admin, courses, register, venues, lecture sessions, check-in,
+quizzes, quiz play, quiz control, AI, reports, SSE stream tickets, dev login). No code changed.
+
+**Tests:** no code tests for this phase. `npx @redocly/cli lint` was **not run**: the session's permission
+classifier blocked downloading it. A local structural check passed (YAML parses, all `$ref`s resolve, unique
+operation IDs, path params declared, 4xx on every operation, no unused components).
+
+**For the user (G1 – STOP)**
+
+- Run `cd backend_DB && npx @redocly/cli lint api/openapi.yaml`, then
+  `npx @redocly/cli preview-docs api/openapi.yaml` and review the contract.
+- Decisions to confirm and open questions are listed in B2's Notes in `backend_DB/TASKS.md` (SSE tickets,
+  index + ref linking, `passkeyVerified`, `not_enrolled`, `quizId` for AI, open lecturer signup, leaderboard
+  names, attendance override, pagination).
+- `backend_DB/AGENTS.md` has uncommitted edits (Task lock + Added scope sections) that this phase didn't make;
+  they were left as they are.
+
+**Next:** P4 – B3 Security, errors and audit, once the contract is approved.
