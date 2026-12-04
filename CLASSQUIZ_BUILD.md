@@ -147,8 +147,10 @@ The frontend mirrors this: `src/api/<module>.ts` for each module, with screens u
 - **Auth:** lecturers use email + BCrypt and join **by invite only**: an admin creates a single-use invite
   bound to one email (7 days, token stored hashed, shown once), and signup needs that token and email. The
   first admin is created at startup from `ADMIN_EMAIL` and `ADMIN_INITIAL_PASSWORD`, only when no admin
-  exists. Students use Google `sub` + index + ref link (3 tries → locked, admin unlink) + passkey; no contact
-  column or one-time code. Access JWT lasts 15 min and stays in browser memory. The refresh token rotates, is stored
+  exists. Students use Google `sub` + index + ref link + passkey; no contact column or one-time code. The
+  3-try link lock is keyed on (index number + Google account), so a stranger can't lock a real student out;
+  an admin clears it with unlink. 10 failed attempts on one index within 24 h (any accounts) writes an admin
+  alert to the audit log and lists the index under `GET /admin/students?alerts=true`, without locking. Access JWT lasts 15 min and stays in browser memory. The refresh token rotates, is stored
   hashed, and travels in an `HttpOnly; Secure; SameSite=Strict` cookie. Roles are STUDENT/LECTURER/ADMIN, with
   `@PreAuthorize` on every service method.
 - **Register:** each course keeps its own register rows, unique per course on index and on ref.
@@ -183,7 +185,8 @@ The frontend mirrors this: `src/api/<module>.ts` for each module, with screens u
 | Test | Vitest, Playwright | JUnit 5 + Testcontainers MariaDB | throwaway containers | test values |
 | Prod | `dist/` served by Caddy | container behind Caddy | container + nightly backup | Docker secrets / root-only `.env` |
 
-Required env vars: `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET` (B3), `GOOGLE_CLIENT_ID`,
+Required env vars: `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `ADMIN_EMAIL` and
+`ADMIN_INITIAL_PASSWORD` (B3; the admin pair only while no admin exists), `GOOGLE_CLIENT_ID`,
 `GOOGLE_CLIENT_SECRET` (B5), `ANTHROPIC_API_KEY` (B9), `APP_FRONTEND_ORIGIN`, `DOMAIN` (B11).
 
 ---------------------------------------------------------------------------------------------------------------

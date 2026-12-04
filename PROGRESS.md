@@ -159,3 +159,32 @@ explicitly ignored. Local structural check passed (67 operations, 16 tags).
 **For the user (G1 – STOP):** review with `npx @redocly/cli preview-docs api/openapi.yaml` and approve.
 
 **Next:** P4 – B3 Security, errors and audit, once the contract is approved.
+
+---
+
+## 2026-12-04 – P3 B2 API contract: G1 approved (`backend_DB/`, branch `backend`)
+
+**Gates:** **G1 decided** (contract approved with the final changes below). **G2 decided** at G1: no contact
+column; students link with index + ref + per-account lockout + passkey. P8 (B5) does not stop for G2 (the
+Google OAuth client and `GOOGLE_CLIENT_ID`/`SECRET` are still needed before B5's manual Google test).
+
+**Commits:** `858d86b` api: lock links per index and Google account and alert admins on repeated failures (on
+`backend`, with B2's Notes and B5's Notes/Done-when) · this commit on `frontend` (`CLASSQUIZ_BUILD.md` §3.4,
+§3.5 and `PROGRESS.md`).
+
+**Changed**
+
+- Link lock keyed on (index number + Google account), 3 tries; unlink clears all locks on the index.
+  10 failures on one index in 24 h (any accounts) → audit-log alert + `GET /admin/students?alerts=true`, no
+  lock. `StudentAccountStatus` gains `lockedAccounts`, `failedAttempts24h`, `alert`. The Google redirect's
+  `#result=link_locked` case is removed.
+- Excused sessions left out of the attendance percentage: confirmed.
+- B5 Notes: "Decided at G1: no contact column; index + ref + per-account lockout + passkey"; B5 Done-when:
+  admin student search is paged. §3.5 lists `ADMIN_EMAIL` and `ADMIN_INITIAL_PASSWORD` (B3).
+
+**Tests:** `npx --no-install @redocly/cli lint api/openapi.yaml`: 0 errors, 0 warnings, 3 explicitly ignored.
+
+**Left as worded:** B5's Done-when line "The link locks after 3 failed attempts" (not in the approved lines);
+the contract and B5's Notes say the lock is per index + Google account.
+
+**Next:** P4 – B3 Security, errors and audit.
