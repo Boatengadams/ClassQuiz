@@ -351,3 +351,21 @@ shown.
   instead of the sign-up link. Lighthouse mobile `/` 100/100, `/login` 99/100. `pnpm test` 54 passed.
 
 **Next:** P7.
+
+## P7 – F6 Courses and register screens (4 Dec 2026)
+
+**Status:** done. **Commit:** `5755ce9` courses: lecturer course list, course page and register with CSV import (F6).
+
+- `pnpm gen:api` run first. New `src/api/courses.ts` (all course/register routes, error and skip-reason wording) and
+  `src/api/registerCsv.ts` (client-side preview only).
+- Screens in `src/lecturer/`: course list (create), course page (edit, delete), register (search, "Show more"
+  paging, add/edit/remove with confirmation and a reason field for linked students), CSV import (file, preview of
+  the first rows and missing columns, the server's row-by-row report). Loading, empty, error and offline states.
+- Built from the F1b parts (Modal, EmptyState, SkeletonList, toasts); lecturer chunk 13.7 → 19.5 kB gzipped.
+
+**Tests:** `pnpm test` 62 passed; `pnpm build` clean. Browser check (headless Chromium against the dev backend,
+the MCP browser hung): sign in → Courses → New course → Import the 3-row CSV → report 2 imported / 1
+`duplicate_in_file` → add one student → remove one → search → 360 px without horizontal scroll. Fixed from the
+screenshots: skip reasons wrap; phone toasts sit above the bottom navigation.
+
+**Next:** P8 – B5 (stops at G2 for the Google OAuth client before the manual Google test).
