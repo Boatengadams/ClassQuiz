@@ -174,7 +174,16 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "429":
-          description: "`rate_limited` (keyed by the email tried, never by IP)"
+          description: >-
+            `login_rate_limited` (`details.retryAfterSeconds`): 10 failed sign-ins for this email from this
+            client address within 15 minutes. Only that email and address pair is blocked; the same email from
+            another address still works. After 20 failed sign-ins for one email within 15 minutes (any
+            addresses), every attempt for it is answered after a growing delay (1 s, 2 s, 4 s … at most 30 s)
+            and admins get an audit alert, but a correct password is never refused for that reason.
+          headers:
+            Retry-After:
+              description: Seconds until this email and address pair may try again.
+              schema: { type: integer, minimum: 1 }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
