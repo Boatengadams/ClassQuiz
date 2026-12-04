@@ -32,7 +32,6 @@ import java.util.UUID;
 @Service
 public class AuthService {
 
-    static final Limit LOGIN = new Limit("login", 10, Duration.ofMinutes(15));
     static final Limit SIGNUP = new Limit("signup", 5, Duration.ofHours(1));
 
     static final String OWNER_LECTURER = "LECTURER";
@@ -53,20 +52,22 @@ public class AuthService {
     private final PasswordEncoder passwords;
     private final JwtService jwt;
     private final RateLimiter rateLimiter;
+    private final LoginThrottle loginThrottle;
     private final AuditService audit;
     private final Clock clock;
     /** Compared against when the email is unknown, so a miss takes as long as a wrong password. */
     private final String dummyHash;
 
     public AuthService(LecturerRepository lecturers, RefreshTokenRepository refreshTokens, InviteService invites,
-                       PasswordEncoder passwords, JwtService jwt, RateLimiter rateLimiter, AuditService audit,
-                       Clock clock) {
+                       PasswordEncoder passwords, JwtService jwt, RateLimiter rateLimiter,
+                       LoginThrottle loginThrottle, AuditService audit, Clock clock) {
         this.lecturers = lecturers;
         this.refreshTokens = refreshTokens;
         this.invites = invites;
         this.passwords = passwords;
         this.jwt = jwt;
         this.rateLimiter = rateLimiter;
+        this.loginThrottle = loginThrottle;
         this.audit = audit;
         this.clock = clock;
         this.dummyHash = passwords.encode(Tokens.random());
@@ -92,14 +93,17 @@ public class AuthService {
         return startSession(lecturer);
     }
 
-    public Session login(LoginRequest req) {
+    /** {@code clientAddress} only keys the failed-login limit (see {@link LoginThrottle}); it is not stored. */
+    public Session login(LoginRequest req, String clientAddress) {
         String email = normaliseEmail(req.email());
-        rateLimiter.check(LOGIN, email);
+        loginThrottle.beforeAttempt(email, clientAddress);
         Lecturer lecturer = lecturers.findByEmail(email).orElse(null);
         boolean matches = passwords.matches(req.password(), lecturer == null ? dummyHash : lecturer.passwordHash());
         if (lecturer == null || !matches) {
+            loginThrottle.failed(email, clientAddress);
             throw ApiException.unauthorized("invalid_credentials", "The email or password is wrong.");
         }
+        loginThrottle.succeeded(email, clientAddress);
         return startSession(lecturer);
     }
 

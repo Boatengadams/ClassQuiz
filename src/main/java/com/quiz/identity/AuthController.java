@@ -46,7 +46,7 @@ public class AuthController {
 
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest body, HttpServletRequest req, HttpServletResponse res) {
-        return signedIn(auth.login(body), req, res);
+        return signedIn(auth.login(body, req.getRemoteAddr()), req, res);
     }
 
     @PostMapping("/refresh")

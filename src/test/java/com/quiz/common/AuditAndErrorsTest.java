@@ -92,22 +92,26 @@ class AuditAndErrorsTest extends MariaDbTestBase {
     }
 
     @Test
-    void loginIsRateLimitedPerEmailNotPerCaller() throws Exception {
+    void failedLoginsAreLimitedPerEmailAndAddressPair() throws Exception {
         String email = TestAuth.uniqueEmail("limited");
         for (int i = 0; i < 10; i++) {
-            login(email).andExpect(status().isUnauthorized());
+            login(email, "10.0.0.1").andExpect(status().isUnauthorized());
         }
-        login(email).andExpect(status().isTooManyRequests())
-                .andExpect(jsonPath("$.code").value("rate_limited"))
+        login(email, "10.0.0.1").andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("login_rate_limited"))
                 .andExpect(jsonPath("$.details.retryAfterSeconds").isNumber())
                 .andExpect(header().exists("Retry-After"));
-        // the same caller (same IP) can still sign in to another account
-        login(TestAuth.uniqueEmail("other")).andExpect(status().isUnauthorized())
+        // the same email from another address is not blocked
+        login(email, "10.0.0.2").andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("invalid_credentials"));
+        // nor is another email from the blocked address
+        login(TestAuth.uniqueEmail("other"), "10.0.0.1").andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("invalid_credentials"));
     }
 
-    private org.springframework.test.web.servlet.ResultActions login(String email) throws Exception {
+    private org.springframework.test.web.servlet.ResultActions login(String email, String address) throws Exception {
         return mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .with(r -> { r.setRemoteAddr(address); return r; })
                 .content("{\"email\":\"" + email + "\",\"password\":\"whatever\"}"));
     }
 }

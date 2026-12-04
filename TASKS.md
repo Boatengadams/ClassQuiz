@@ -198,10 +198,15 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - Found, not changed:
     - The contract says the first admin's password "must be changed later", but it has no change-password
       route. Add one to the contract (and a task) if wanted.
-    - **Your decision (code review):** rate limiting by email lets anyone block one lecturer's logins
-      (10 wrong tries every 15 min → the right password also gets 429). It is per user as the rules require
-      (never per IP). Options: keep as is; or let a correct password through while limited (weakens
-      guessing protection); or add a per-device cookie bucket. Not changed, as it is security behaviour.
+    - **Follow-up (decided 4 Dec 2026):** the per-email login limit let a stranger lock a lecturer out. It
+      is replaced by `LoginThrottle`, which counts failures only: 10 per (email + client address) in 15 min
+      → `login_rate_limited` for that pair only; 20 per email from any address → each attempt waits
+      1 s, 2 s, 4 s … (max 30 s) plus one `login.alert` audit row, but a correct password still signs in.
+      The contract was changed first. This deliberately uses the client address, which the AGENTS.md
+      rule "never per IP" otherwise forbids (it only narrows the block, never widens it).
+    - **Before production (B11):** behind Caddy, `getRemoteAddr()` is the proxy's address, so every
+      client would share one pair. Set `server.forward-headers-strategy=native` (Tomcat trusts private
+      proxy addresses only) when deploying; `application.properties` is outside this follow-up's files.
     - Code review, deferred to B8: any lecturer (not only the owner) can start, end, stream or snapshot a
       B1 PIN session; the B1 tables have no owner link to check. The seeded quiz still has
       `owner = 'lecturer'`, which matches no account since V2 replaced usernames with emails.
