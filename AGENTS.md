@@ -13,6 +13,34 @@ The two branches are never merged. Plan: https://claude.ai/artifact/MRGpyh1jQzWF
   Never change Git identity or pass `--author`.
 - **Never push.** Never commit `.env`, `target/`, `.idea/` or secrets.
 
+## Task lock
+
+Tasks are in `TASKS.md` (B1, B2, …). Every prompt names exactly one task. While working on it:
+
+1. Do only that task. Don't start or "improve" any other task.
+2. Change only the files that task lists under "May change". Every other file is locked: no edits, renames,
+   moves, deletes or reformatting.
+3. No unrequested dependency upgrades, refactors, renames or features beyond the task's "Done when" list.
+4. If you can't finish without touching a locked file, stop, explain what you need and wait for approval.
+5. When done, change only that task's `Status` line to `done` and list anything you found but didn't change
+   under its `Notes`.
+6. Don't start the next task until the user names it.
+
+## Added scope (4 Dec 2026)
+
+- **Register:** each course's student list holds name, ref ID and index number (CSV import or manual).
+- **Sign-in:** the first time, a student continues with Google and links the account with their **ref number**.
+  After that sign-in is automatic, and each session asks only for the **index number**.
+- **One code per lecture:** the lecturer's code + the student's index number records attendance (all check-in
+  checks). Lap 1 of that lecture's quiz then loads.
+- **Randomisation:** a per-quiz on/off setting. When on, each student gets their own question order within each
+  lap. Derive it from a seed of `hash(sessionId, studentId, lap)`, so a reload gives the same order. The server
+  decides the order, never the client.
+- **Question pool (nCx):** an optional `questionsPerStudent` (x) per lap. Each student gets x of the lap's n
+  questions, chosen with the same seed. Scoring and statistics count only the questions that student was served.
+- **AI scope:** generation prompts include the course offering's content and ask for questions framed around
+  real-world business situations or problems.
+
 ## Stack (agreed)
 
 - Java 21. Spring Boot 4.1.x. Upgrade from 3.3.5 is the first task, and IntelliJ must be set to JDK 21.
