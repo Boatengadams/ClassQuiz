@@ -144,20 +144,35 @@ public class PlayService {
             }
         }
         Instant now = clock.instant();
-        Map<Integer, Instant> lapClock = new HashMap<>();
+        // the new answers of each lap, in request order, share that lap's window on the server clock
+        Map<Integer, List<Long>> newByLap = new LinkedHashMap<>();
+        for (Long id : items.keySet()) {
+            if (!served.get(id).answered()) {
+                newByLap.computeIfAbsent(served.get(id).lap(), l -> new ArrayList<>()).add(id);
+            }
+        }
+        Map<Long, Integer> times = new HashMap<>();
+        newByLap.forEach((lap, ids) -> {
+            Target first = served.get(ids.getFirst());
+            Instant from = first.lastAnswerAt() != null && first.lastAnswerAt().isAfter(first.servedAt())
+                    ? first.lastAnswerAt() : first.servedAt();
+            List<Integer> claimed = ids.stream().map(id -> items.get(id).elapsedMs()).toList();
+            List<Integer> seconds = ids.stream().map(id -> served.get(id).seconds()).toList();
+            List<Integer> allotted = allot(Math.max(0, Duration.between(from, now).toMillis()), claimed, seconds);
+            for (int i = 0; i < ids.size(); i++) {
+                times.put(ids.get(i), allotted.get(i));
+            }
+        });
         boolean stored = false;
         List<String> acknowledged = new ArrayList<>();
         for (Map.Entry<Long, AnswerItem> entry : items.entrySet()) {
             Target t = served.get(entry.getKey());
             AnswerItem item = entry.getValue();
             if (!t.answered()) {
-                Instant from = lapClock.computeIfAbsent(t.lap(), l -> t.lastAnswerAt() != null
-                        && t.lastAnswerAt().isAfter(t.servedAt()) ? t.lastAnswerAt() : t.servedAt());
-                int timeMs = timeMs(from, now, item.elapsedMs(), t.seconds(), t.servedAt());
+                int timeMs = times.get(t.questionId());
                 boolean correct = item.option() != null && item.option().equals(t.correct()) && timeMs >= MIN_CREDIT_MS;
                 stored |= runs.insertAnswer(run.id(), me.id(), t.questionId(), t.lap(), item.option(), timeMs, correct,
                         now);
-                lapClock.put(t.lap(), now);
             }
             acknowledged.add(String.valueOf(t.questionId()));
         }
@@ -167,18 +182,32 @@ public class PlayService {
         return new AnswerAck(acknowledged, ranking.forStudent(run, me.id()));
     }
 
+    /** How much of the server's window a request may leave unaccounted for (network and rendering delays). */
+    static final long TOLERANCE_MS = 1_500;
+
     /**
-     * Server time since {@code from}; a client time may only lower it, and never below what the server allows
-     * since the lap was served (a batch of answers sent together keeps the client's per-question times).
+     * Splits the server's measured window (since the lap was served, or since the student's previous stored
+     * answer in it) over the new answers of one lap, in order. A client time may only lower an answer's time, and
+     * together the answers must account for the whole window except {@link #TOLERANCE_MS}: claiming short times
+     * can't shrink a total by more than that. An answer without a client time gets an even share of what is
+     * left. Each time is capped at the question's seconds.
      */
-    static int timeMs(Instant from, Instant now, Integer elapsedMs, int seconds, Instant servedAt) {
-        long server = Math.max(0, Duration.between(from, now).toMillis());
-        long sinceServed = Math.max(0, Duration.between(servedAt, now).toMillis());
-        long time = server;
-        if (elapsedMs != null) {
-            time = Math.min(elapsedMs, sinceServed);
+    static List<Integer> allot(long windowMs, List<Integer> claimedMs, List<Integer> seconds) {
+        List<Integer> out = new ArrayList<>(claimedMs.size());
+        long used = 0;
+        for (int i = 0; i < claimedMs.size(); i++) {
+            long remaining = Math.max(0, windowMs - used);
+            boolean last = i == claimedMs.size() - 1;
+            Integer claimed = claimedMs.get(i);
+            long time = claimed == null ? remaining / (claimedMs.size() - i) : Math.min(claimed, remaining);
+            if (last) {
+                time = Math.max(time, remaining - TOLERANCE_MS);
+            }
+            time = Math.min(Math.max(0, time), seconds.get(i) * 1000L);
+            out.add((int) time);
+            used += time;
         }
-        return (int) Math.min(time, seconds * 1000L);
+        return out;
     }
 
     public RankingSnapshot ranking(Me me, String runId) {

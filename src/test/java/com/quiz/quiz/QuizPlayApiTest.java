@@ -178,6 +178,14 @@ class QuizPlayApiTest extends MariaDbTestBase {
                 + "AND lap = ?", seconds, Long.parseLong(runId), studentId, lap);
     }
 
+    /** Moves the run's stored answers into the past (the previous answer starts the next answer's time). */
+    private void answeredSecondsAgo(String runId, int seconds) {
+        jdbc.update("UPDATE run_answers SET received_at = NOW(3) - INTERVAL ? SECOND WHERE run_id = ?", seconds,
+                Long.parseLong(runId));
+        jdbc.update("UPDATE served_laps SET served_at = LEAST(served_at, NOW(3) - INTERVAL ? SECOND) WHERE run_id = ?",
+                seconds + 1, Long.parseLong(runId));
+    }
+
     // ── quizzes ──
 
     @Test
@@ -393,7 +401,7 @@ class QuizPlayApiTest extends MariaDbTestBase {
 
     @Test
     void timeIsTheServersAndQuickAnswersGetNoCredit() throws Exception {
-        JsonNode session = openWithQuiz(createQuiz(quizBody(false, null, 3, 0, "ready")).get("id").asString());
+        JsonNode session = openWithQuiz(createQuiz(quizBody(false, null, 4, 0, "ready")).get("id").asString());
         String runId = session.get("runId").asString();
         String s = checkedIn(session, prefix + "41", "Efua Mensah");
         List<String> ids = lapIds(s, runId, 1);
@@ -405,15 +413,37 @@ class QuizPlayApiTest extends MariaDbTestBase {
         assertThat((Integer) fast.get("time_ms")).isLessThan(300);
         assertThat(fast.get("correct")).isEqualTo(false);
 
-        servedSecondsAgo(runId, s, 1, 20);
-        answer(s, runId, List.of(ans(ids.get(1), "A", 4000)));
-        assertThat(jdbc.queryForObject("SELECT time_ms FROM run_answers WHERE question_id = ?", Integer.class,
-                Long.parseLong(ids.get(1)))).isEqualTo(4000);
+        // an honest client time inside the server's window (and its tolerance) is kept
+        answeredSecondsAgo(runId, 6);
+        answer(s, runId, List.of(ans(ids.get(1), "A", 5000)));
+        assertThat(time(ids.get(1))).isEqualTo(5000);
+
+        // claiming 300 ms after 20 s on the server can't take more than the 1.5 s tolerance off
+        answeredSecondsAgo(runId, 20);
+        answer(s, runId, List.of(ans(ids.get(2), "A", 300)));
+        assertThat(time(ids.get(2))).isBetween(18_500, 19_600);
+
         // a client time longer than the server's is cut to the server's (and never beyond the question's 30 s)
-        answer(s, runId, List.of(ans(ids.get(2), "A", 60_000)));
-        int third = jdbc.queryForObject("SELECT time_ms FROM run_answers WHERE question_id = ?", Integer.class,
-                Long.parseLong(ids.get(2)));
-        assertThat(third).isBetween(20_000, 21_000);
+        answeredSecondsAgo(runId, 45);
+        answer(s, runId, List.of(ans(ids.get(3), "A", 60_000)));
+        assertThat(time(ids.get(3))).isEqualTo(30_000);
+    }
+
+    private int time(String questionId) {
+        return jdbc.queryForObject("SELECT time_ms FROM run_answers WHERE question_id = ?", Integer.class,
+                Long.parseLong(questionId));
+    }
+
+    @Test
+    void aRetriedBatchKeepsItsPerQuestionTimes() throws Exception {
+        JsonNode session = openWithQuiz(createQuiz(quizBody(false, null, 2, 0, "ready")).get("id").asString());
+        String runId = session.get("runId").asString();
+        String s = checkedIn(session, prefix + "42", "Kojo Badu");
+        List<String> ids = lapIds(s, runId, 1);
+        servedSecondsAgo(runId, s, 1, 12);
+        answer(s, runId, List.of(ans(ids.get(0), "A", 5000), ans(ids.get(1), "A", 6500)));
+        assertThat(time(ids.get(0))).isEqualTo(5000);
+        assertThat(time(ids.get(1))).isEqualTo(6500);
     }
 
     @Test
@@ -422,7 +452,7 @@ class QuizPlayApiTest extends MariaDbTestBase {
         String runId = session.get("runId").asString();
         String s = checkedIn(session, prefix + "51", "Kwame Asante");
         List<String> ids = lapIds(s, runId, 1);
-        servedSecondsAgo(runId, s, 1, 10);
+        servedSecondsAgo(runId, s, 1, 2);
 
         // B1 bug: after a restart nothing had loaded the ranking, and the first answer was counted twice
         ranking.changed(Long.parseLong(runId));
@@ -447,8 +477,8 @@ class QuizPlayApiTest extends MariaDbTestBase {
         String b = checkedIn(session, prefix + "62", "Kwesi Appiah");
         String q = lapIds(a, runId, 1).getFirst();
         lapIds(b, runId, 1);
-        servedSecondsAgo(runId, a, 1, 10);
-        servedSecondsAgo(runId, b, 1, 10);
+        servedSecondsAgo(runId, a, 1, 2);
+        servedSecondsAgo(runId, b, 1, 2);
         answer(a, runId, List.of(ans(q, "A", 1000)));
         JsonNode r = answer(b, runId, List.of(ans(q, "D", 900)));
         assertThat(r.get("ranking").get("studentCount").asInt()).isEqualTo(2);
@@ -465,6 +495,14 @@ class QuizPlayApiTest extends MariaDbTestBase {
         assertThat(live.get("quiz").get("playing").asInt()).isEqualTo(2);
         assertThat(live.get("quiz").get("finishedCurrentLap").asInt()).isEqualTo(2);
         assertThat(live.get("quiz").get("topTen").get(0).get("displayName").asString()).isEqualTo("Abena Serwaa Owusu");
+
+        // a register row removed after the check-in: classmates never see the index number
+        jdbc.update("DELETE FROM register_rows WHERE course_id = ? AND index_number = ?", courseId, prefix + "61");
+        ranking.changed(Long.parseLong(runId));
+        JsonNode after = json(call(get("/quiz-runs/" + runId + "/ranking"), b).andExpect(status().isOk()));
+        assertThat(after.get("topTen").get(0).get("displayName").asString()).isEqualTo("Student");
+        JsonNode own = json(call(get("/quiz-runs/" + runId + "/ranking"), a).andExpect(status().isOk()));
+        assertThat(own.get("topTen").get(0).get("displayName").asString()).isEqualTo(prefix + "61");
     }
 
     @Test
@@ -486,6 +524,7 @@ class QuizPlayApiTest extends MariaDbTestBase {
         send(post("/quiz-runs/" + runId + "/unlock"), lecturer, Map.of("lap", 2)).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("run_ended"));
         // within the 15 s grace an answer still counts
+        answeredSecondsAgo(runId, 2);
         answer(s, runId, List.of(ans(ids.get(1), "A", 1000)));
         jdbc.update("UPDATE quiz_runs SET ended_at = NOW(3) - INTERVAL 20 SECOND WHERE id = ?", Long.parseLong(runId));
         send(post("/quiz-runs/" + runId + "/answers"), s, Map.of("answers", List.of(ans(ids.get(0), "A", 1000))))
