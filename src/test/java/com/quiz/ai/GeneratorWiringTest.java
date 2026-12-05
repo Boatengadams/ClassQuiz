@@ -127,7 +127,7 @@ class GeneratorWiringTest {
         answer.set(geminiReply(REPLY));
         GeminiQuestionGenerator gemini = new GeminiQuestionGenerator(props(), base());
         assertThat(gemini.generate(PROMPT)).isEqualTo(REPLY);
-        assertThat(path.get()).endsWith("/models/gemini-test-model:generateContent");
+        assertThat(path.get()).isEqualTo("/v1beta/models/gemini-test-model:generateContent");
         assertThat(keyHeader.get()).isEqualTo("fake-gemini-key");
         assertThat(body.get()).contains("systemInstruction").contains("SYSTEM RULES").contains("USER PART")
                 .contains("\"responseMimeType\":\"application/json\"");

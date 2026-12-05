@@ -22,6 +22,7 @@ import org.springframework.stereotype.Component;
 class GeminiQuestionGenerator implements QuestionGenerator {
 
     static final int TIMEOUT_MS = 120_000;
+    static final String API_VERSION = "v1beta";
     /** Room for the model's thinking as well as up to 20 questions. */
     static final int MAX_OUTPUT_TOKENS = 32_768;
 
@@ -36,7 +37,8 @@ class GeminiQuestionGenerator implements QuestionGenerator {
     /** {@code baseUrl} only for tests (a local fake server); null for Google's endpoint. */
     GeminiQuestionGenerator(AiProperties props, String baseUrl) {
         this.model = props.geminiModelOrDefault();
-        HttpOptions.Builder http = HttpOptions.builder().timeout(TIMEOUT_MS);
+        // v1beta: the SDK's default (v1) doesn't serve the -latest aliases (found in a real call, 5 Dec 2026)
+        HttpOptions.Builder http = HttpOptions.builder().apiVersion(API_VERSION).timeout(TIMEOUT_MS);
         if (baseUrl != null) {
             http.baseUrl(baseUrl);
         }
@@ -68,7 +70,7 @@ class GeminiQuestionGenerator implements QuestionGenerator {
         try {
             response = client.models.generateContent(model, prompt.user(), config);
         } catch (ApiException e) {
-            throw new Unavailable("Gemini answered " + e.code() + " " + e.status(), e);
+            throw new Unavailable("Gemini answered " + e.code() + " " + e.status() + ": " + e.message(), e);
         } catch (GenAiIOException e) {
             throw new Unavailable("Gemini could not be reached", e);
         }
