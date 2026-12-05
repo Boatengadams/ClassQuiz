@@ -20,7 +20,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.time.Duration;
@@ -28,10 +30,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.random.RandomGenerator;
 
 /**
  * Drafts quiz questions with the configured provider. Order: the caller manages the quiz, exactly one source,
- * the per-lecturer rate limit, the PDF (if any) is read, then one generation is taken from the monthly cap. An
+ * the per-lecturer rate limit, one attempt from the daily limit (never given back), the PDF (if any) is read, then
+ * one generation is taken from the monthly cap. An
  * invalid reply is retried once; a failure gives the generation back. Drafts are saved with status {@code draft}
  * and {@code aiGenerated}, and can't be played until the lecturer approves them.
  */
@@ -49,6 +53,8 @@ public class AiService {
     private final TransactionTemplate tx;
     private final Clock clock;
     private final int cap;
+    private final int dailyLimit;
+    private final RandomGenerator random = new SecureRandom();
 
     public AiService(QuestionGenerator generator, AiRepository repo, QuizRepository quizzes, RateLimiter limiter,
                      TransactionTemplate tx, Clock clock, AiProperties props) {
@@ -59,6 +65,7 @@ public class AiService {
         this.tx = tx;
         this.clock = clock;
         this.cap = props.cap();
+        this.dailyLimit = props.dailyLimit();
     }
 
     /** The caller: a lecturer or admin id from the access token. */
@@ -75,6 +82,14 @@ public class AiService {
         String kind = sourceKind(in);
         // before any file is read or parsed, so a flood of uploads can't make the server parse PDFs
         limiter.check(GENERATE, String.valueOf(me.id()));
+        // every attempt from here on counts for the day, whether it succeeds or not
+        LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
+        if (!repo.takeAttempt(me.id(), today, dailyLimit)) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "ai_daily_limit",
+                    "You have made today's " + dailyLimit + " AI generation attempts. Try again tomorrow.",
+                    Map.of("attempts", repo.attempts(me.id(), today), "limit", dailyLimit,
+                            "resetsAt", today.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC).toString()));
+        }
         String source = switch (kind) {
             case "topic" -> in.topic();
             case "notes" -> in.notes();
@@ -99,7 +114,7 @@ public class AiService {
         String logSource = "file".equals(kind) ? "pdf" : kind;
         List<Draft> drafts;
         try {
-            drafts = draftsWithOneRetry(prompt, count, laps);
+            drafts = OptionShuffle.shuffleAll(draftsWithOneRetry(prompt, count, laps), random);
         } catch (Unavailable e) {
             repo.release(me.id(), m);
             repo.log(me.id(), quiz.quizId(), generator.provider(), generator.model(), logSource, count, 0,

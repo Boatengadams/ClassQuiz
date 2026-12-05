@@ -70,7 +70,7 @@ class GeneratorWiringTest {
     }
 
     private static AiProperties props() {
-        return new AiProperties("gemini", "gemini-test-model", "fake-gemini-key", "fake-anthropic-key", 30);
+        return new AiProperties("gemini", "gemini-test-model", "fake-gemini-key", "fake-anthropic-key", 30, 20);
     }
 
     // ── Claude ──
@@ -148,9 +148,10 @@ class GeneratorWiringTest {
 
     @Test
     void theDefaultGeminiModelIsUsedWhenNoneIsSet() {
-        assertThat(new AiProperties(null, " ", null, null, null).geminiModelOrDefault())
+        assertThat(new AiProperties(null, " ", null, null, null, null).geminiModelOrDefault())
                 .isEqualTo(AiProperties.DEFAULT_GEMINI_MODEL);
-        assertThat(new AiProperties(null, null, null, null, null).cap()).isEqualTo(30);
+        assertThat(new AiProperties(null, null, null, null, null, null).cap()).isEqualTo(30);
+        assertThat(new AiProperties(null, null, null, null, null, null).dailyLimit()).isEqualTo(20);
     }
 
     private static String quote(String s) {

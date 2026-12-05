@@ -4,12 +4,13 @@ import com.quiz.ai.DraftParser.Draft;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/** SQL for AI generation: the monthly counter, the generation log and saving drafts into a quiz. */
+/** SQL for AI generation: the daily attempt and monthly counters, the generation log and saving drafts into a quiz. */
 @Repository
 class AiRepository {
 
@@ -29,6 +30,21 @@ class AiRepository {
                 FROM quizzes q JOIN courses c ON c.id = q.course_id WHERE q.id = ?""",
                 (rs, n) -> new QuizCourse(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4),
                         rs.getString(5)), quizId).stream().findFirst();
+    }
+
+    // ── daily attempts ──
+
+    int attempts(long lecturerId, LocalDate day) {
+        return jdbc.query("SELECT attempts FROM ai_daily_attempts WHERE lecturer_id = ? AND day = ?",
+                (rs, n) -> rs.getInt(1), lecturerId, day).stream().findFirst().orElse(0);
+    }
+
+    /** Counts one attempt if under the limit, atomically; false when the day's limit is reached. Never given back. */
+    boolean takeAttempt(long lecturerId, LocalDate day, int limit) {
+        jdbc.update("INSERT IGNORE INTO ai_daily_attempts (lecturer_id, day, attempts) VALUES (?, ?, 0)", lecturerId,
+                day);
+        return jdbc.update("UPDATE ai_daily_attempts SET attempts = attempts + 1 WHERE lecturer_id = ? AND day = ? "
+                + "AND attempts < ?", lecturerId, day, limit) == 1;
     }
 
     // ── monthly cap ──

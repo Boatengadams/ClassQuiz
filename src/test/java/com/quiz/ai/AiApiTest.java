@@ -134,7 +134,9 @@ class AiApiTest extends MariaDbTestBase {
         assertThat(first.get("text").asString()).isEqualTo("Kofi's shop faces rising costs. What should he do?");
         assertThat(first.get("status").asString()).isEqualTo("draft");
         assertThat(first.get("aiGenerated").asBoolean()).isTrue();
-        assertThat(first.get("correct").asString()).isEqualTo("B");
+        // the options are shuffled on save; the correct letter still points at "Cut costs"
+        assertThat(first.get("options").get("ABCD".indexOf(first.get("correct").asString())).asString())
+                .isEqualTo("Cut costs");
         assertThat(first.get("seconds").asInt()).isEqualTo(40);
         // after the existing lap-1 question; lap 2 starts at 1
         assertThat(questions).extracting(q -> q.get("lap").asInt() + "/" + q.get("position").asInt())
@@ -163,6 +165,57 @@ class AiApiTest extends MariaDbTestBase {
 
         mvc.perform(get("/ai/usage").header("Authorization", lecturer)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.used").value(1)).andExpect(jsonPath("$.remaining").value(29));
+    }
+
+    @Test
+    void twentyDraftsAreSavedWithShuffledOptionsAndTheRightAnswer() throws Exception {
+        StringBuilder reply = new StringBuilder("{\"questions\":[");
+        for (int i = 0; i < 20; i++) {
+            reply.append(i == 0 ? "" : ",").append("{\"text\":\"Question ").append(i)
+                    .append("\",\"options\":[\"right ").append(i)
+                    .append("\",\"wrong a\",\"wrong b\",\"wrong c\"],\"correct\":\"A\",\"lap\":1}");
+        }
+        when(generator.generate(any())).thenReturn(reply.append("]}").toString());
+
+        send(form(Map.of("topic", "Costs", "count", "20", "laps", "1")), lecturer).andExpect(status().isCreated());
+
+        var rows = jdbc.queryForList("SELECT text, correct_option, JSON_UNQUOTE(JSON_EXTRACT(options, "
+                + "CONCAT('$.', correct_option))) AS answer, JSON_UNQUOTE(JSON_EXTRACT(options, '$.A')) AS first "
+                + "FROM questions WHERE quiz_id = ? AND ai_generated", quizId);
+        assertThat(rows).hasSize(20);
+        for (var row : rows) {
+            String n = ((String) row.get("text")).substring("Question ".length());
+            assertThat(row.get("answer")).isEqualTo("right " + n);
+        }
+        // the model put every answer first; after the shuffle they don't all stay there
+        assertThat(rows.stream().filter(r -> "A".equals(r.get("correct_option")))).hasSizeLessThan(20);
+        assertThat(rows.stream().filter(r -> ((String) r.get("first")).startsWith("right"))).hasSizeLessThan(20);
+    }
+
+    private int attemptsToday() {
+        return jdbc.query("SELECT attempts FROM ai_daily_attempts WHERE lecturer_id = ? AND day = UTC_DATE()",
+                (rs, n) -> rs.getInt(1), lecturerId).stream().findFirst().orElse(0);
+    }
+
+    @Test
+    void failedAttemptsCountForTheDayAndTheTwentyFirstIsRefusedBeforeTheProvider() throws Exception {
+        when(generator.generate(any())).thenReturn("not questions");
+        send(form(Map.of("topic", "Branding")), lecturer).andExpect(status().isBadGateway());
+        // the failure gave the monthly generation back but still used a daily attempt
+        assertThat(used()).isZero();
+        assertThat(attemptsToday()).isEqualTo(1);
+
+        jdbc.update("UPDATE ai_daily_attempts SET attempts = 20 WHERE lecturer_id = ? AND day = UTC_DATE()",
+                lecturerId);
+        reset(generator);
+        JsonNode error = json(send(form(Map.of("topic", "Branding")), lecturer)
+                .andExpect(status().isTooManyRequests()));
+        assertThat(error.get("code").asString()).isEqualTo("ai_daily_limit");
+        assertThat(error.at("/details/attempts").asInt()).isEqualTo(20);
+        assertThat(error.at("/details/limit").asInt()).isEqualTo(20);
+        assertThat(error.at("/details/resetsAt").asString()).endsWith("T00:00:00Z");
+        verify(generator, never()).generate(any());
+        assertThat(attemptsToday()).isEqualTo(20);
     }
 
     @Test

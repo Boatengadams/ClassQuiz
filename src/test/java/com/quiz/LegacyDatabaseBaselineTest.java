@@ -69,7 +69,7 @@ class LegacyDatabaseBaselineTest {
     void recordsExistingSchemaAsBaselineWithoutRunningV1() {
         List<Map<String, Object>> history = jdbc.queryForList(
                 "SELECT version, type FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank");
-        assertThat(history).extracting(r -> r.get("version")).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
+        assertThat(history).extracting(r -> r.get("version")).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
         assertThat(history.getFirst().get("type")).isEqualTo("BASELINE");
         assertThat(history.get(1).get("type")).isEqualTo("SQL");
     }
