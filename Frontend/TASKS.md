@@ -239,8 +239,27 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     number for each lap (x of n).
   - The AI dialog requires a course offering and has a real-world business framing option.
   - Generated questions stay drafts until the lecturer approves them.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - Approved by the user at F7 (beyond "quiz editor and AI dialog only"): the quiz library, the "New quiz"
+    flow (now a course picker) and the quiz routing in `LecturerPrototype` moved to the contract too, since no
+    task owned them and the editor couldn't be reached without them.
+  - The editor saves the whole quiz with its `version` about 0.6 s after a change, one save at a time.
+    Approve and "Draft with AI" wait until the quiz is saved. A stale version shows "Changed elsewhere" with a
+    Reload; edits made after that conflict stay local until the reload (they are not merged).
+  - "Questions per student" is clamped to the lap's questions as the lap changes, and a ready quiz that stops
+    meeting the lecture rules (an approved question per lap, x ≤ approved) goes back to draft.
+  - Drafts can't be duplicated: a copied question would be saved as hand-entered and so approved. Duplicating a
+    quiz copies approved questions only and says how many drafts it left out.
+  - The AI dialog sends one source (topic, notes or PDF), the quiz id (its course scopes the prompt) and
+    `realWorld` (on by default), shows this month's remaining use, and stops at the cap.
+  - Found, not changed:
+    - `SessionsScreen` (locked, F8) still declares a legacy `quizzes` prop it doesn't read; it now gets `[]`.
+    - The legacy `Quiz`/`QuizQuestion` types in `api/types.ts` remain for `LecturerOperations.tsx`
+      (`ReportsScreen`, F10).
+    - `LecturerApp.tsx` outside F7's parts (login, shell) is still dense one-liners; the new code is formatted
+      by hand and the file was not run through `oxfmt`, so the reformat can be its own commit.
+    - Checked live against the dev backend; no AI generation was run (no real calls left without approval).
 
 ## F8 – Live lecture control
 - **Depends on:** B7, B8, F2

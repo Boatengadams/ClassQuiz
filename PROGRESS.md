@@ -578,3 +578,24 @@ Tika time limit, AGENTS.md still mentions storing the IP). The frontend `FLAG_TE
 `pnpm gen:api`. Dev DB: V8 and V9 applied (the IP column is dropped); quiz 3 "B9 AI check" in DEV101 holds the 4 AI drafts.
 
 **Next:** P18 – F7.
+
+## P18 – F7 Quiz settings and AI scope – done 5 Dec 2026
+
+- The quiz editor works on the contract: a **Randomise questions** switch, **questions per student** for each
+  lap (All n, or 1…n−1, with a short explanation), up to 10 laps, an optional topic and explanation per question,
+  and whole-quiz saves with optimistic locking (conflict → Reload).
+- AI drafts are marked "Draft · not played", with **Approve** per question and **Approve all**; an edited draft
+  stays a draft. "Mark as ready" needs an approved question in every lap and x ≤ approved.
+- The AI dialog is scoped to the quiz's course, sends one source (topic, notes or PDF ≤ 20 MB), has **Frame around
+  real-world business problems** on by default, shows the month's remaining use and explains every AI error code.
+- Approved extra: the library and "New quiz" (course picker) moved to the contract as well.
+
+**Tests:** 179 Vitest tests pass (24 new: save body and merge, lap clamping, ready rules, approval, duplicate,
+AI form, usage and error texts, paths); `pnpm build` passes. Live on the dev backend: approve one and all, an
+edited draft stays a draft, a hand question saved as approved, randomise and "2 of 3" saved; then two students
+in a DEV101 lecture each got 2 of lap 1's 3 questions in their own order, the same after a reload, with no
+correct option sent. Create and delete a quiz; deleting a quiz with a run is refused with a clear message.
+
+**Open points:** see TASKS F7 notes. No AI generation was run from the UI (the real-call allowance is used).
+
+**Next:** P19 – B10.
