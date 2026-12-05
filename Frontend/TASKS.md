@@ -250,8 +250,18 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - The lecturer opens a lecture session (course, venue, window) and sees the code.
   - Live headcount and the flag list arrive over SSE.
   - The lecturer can unlock laps and end the session.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - `SessionsScreen` now renders `src/lecturer/LiveLecture.tsx`; the one import line for it sits at the top of
+    `LecturerOperations.tsx`. Outside `SessionsScreen` (locked), the old `SessionQrCode`, the `SessionView` type
+    and the PIN-era imports (`api/sessions`, `getLiveResults`, `lean-qr`) are now unused: remove them, and the
+    `lean-qr` dependency if nothing else needs it, in a task that may change them.
+  - `LecturerApp.tsx` (locked) still loads the old quiz list and passes it as `quizzes`; the live screen ignores
+    it and loads the course's ready quizzes from `/quizzes?courseId=`.
+  - Manual marks and overrides (`/check-ins/manual`, `PUT /check-ins/{studentId}`) and the top ten in
+    `RunLive.topTen` are not shown yet: not in F8's "Done when".
+  - A select wrapped in its `<label>` gets the selected option's text in its accessible name in Chromium; the
+    label still names it correctly for screen readers.
 
 ## F9 – Venue map editor (admin)
 - **Depends on:** B6, F2

@@ -534,3 +534,24 @@ The contract's `/result` text doesn't mention the 15 s grace. Dev DB: quiz 1 now
 sessions 3–6 (6 still open, 30 min) with runs 2–5 ended or live.
 
 **Next:** P16 – F8.
+
+## P16 – F8 Live lecture control (5 Dec 2026)
+
+**Status:** done. **Commit (frontend):** `56a822b`.
+
+- Sessions is now live lecture control: open a lecture (course, room, optional ready quiz, 2–60 minute
+  window), project the code (one character per column, sized to the screen) with where to enter it and a local
+  countdown, close check-in early (confirmed).
+- Headcount vs register, flag count and the flag list (name, index, reasons in words, time, accuracy) arrive on
+  the lecture SSE stream (ticket per connection, reconnect with backoff, ends after the last snapshot).
+- Quiz controls: unlock the next lap, end the quiz (confirmed), release answers; playing / finished-lap counts.
+- The old PIN/QR flow and its 4-second polling are gone from Sessions.
+
+**Tests:** 155 Vitest (new `lecture.test.ts`), build passes (lecturer chunk 22.4 kB gzipped). Manual mini lecture
+(1 lecturer + 2 students): 0 → 1 → 2 of 2 within ~2 s, a ±40 m check-in flagged, unlock → lap 2 on both students
+in 239 ms, end → release → close → "Lecture finished"; the lecturer page used one stream and no polling.
+
+**Open points:** dead PIN-era code outside `SessionsScreen` (QR, imports, `lean-qr`); manual marks and the
+top ten not shown yet. Dev DB: DEV101 sessions 7–8 (closed), runs ended.
+
+**Next:** P17 – B9 (G3 decided).
