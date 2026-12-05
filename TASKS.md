@@ -414,6 +414,11 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - Tests: `QuizPlayApiTest` (13). Suite 171 passed. Manual: two students, randomise on and 3 of 5: orders
     3,4,5 and 3,1,5, stable on reload; `lap_locked`, `not_checked_in`; restart between answers counted once.
     The dev DB's `sessions` and `question_stats` were dumped to the scratchpad before V7 ran.
+  - Follow-up (approved after the security review): answer times are allotted inside the server's window per
+    request (since the lap was served or the previous stored answer): a client time may only lower an answer's
+    time, and the answers must together account for the window except 1.5 s, so claiming short times gains at
+    most 1.5 s per request; retried batches keep their per-question times. A student whose register row was
+    removed shows to classmates as "Student" (staff see the index). `AnswerTimeTest` + API tests; suite 177.
 
 ## B9 – AI question generation
 - **Depends on:** B8
