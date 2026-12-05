@@ -174,3 +174,37 @@ export async function request<T>(
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
+
+/** A downloaded file: its bytes and the name the server gave it (Content-Disposition), if any. */
+export type DownloadedFile = { blob: Blob; fileName: string | null };
+
+/** The filename in a Content-Disposition header (`filename*=UTF-8''…` preferred), or null. */
+export function fileNameFrom(header: string | null): string | null {
+  if (!header) return null;
+  const extended = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(header);
+  if (extended) {
+    try {
+      return decodeURIComponent(extended[1].trim());
+    } catch {
+      // malformed encoding: fall back to the plain filename
+    }
+  }
+  const plain = /filename\s*=\s*"([^"]*)"|filename\s*=\s*([^;]+)/i.exec(header);
+  const name = (plain?.[1] ?? plain?.[2])?.trim();
+  return name ? name : null;
+}
+
+/**
+ * A lecturer GET that returns a file instead of JSON (exports). Same sign-in handling as `request`:
+ * an expired access token gets one refresh and one retry; errors are ApiErrors from the JSON error body.
+ */
+export async function requestFile(path: string): Promise<DownloadedFile> {
+  let response = await send(path, {}, tokenStore.getCreator());
+  if (response.status === 401) {
+    const refreshed = await refreshSession();
+    if (!refreshed) throw await toApiError(response);
+    response = await send(path, {}, refreshed.token);
+  }
+  if (!response.ok) throw await toApiError(response);
+  return { blob: await response.blob(), fileName: fileNameFrom(response.headers.get("Content-Disposition")) };
+}

@@ -38,4 +38,5 @@ export const endpoints = {
   lectureClose: (id: string) => `/lecture-sessions/${encodeURIComponent(id)}/close`,
   lectureLive: (id: string) => `/lecture-sessions/${encodeURIComponent(id)}/live`,
   aiQuestions: "/ai/questions", aiUsage: "/ai/usage", aiReport: (id: string) => `/ai/reports/${encodeURIComponent(id)}`,
+  attendanceExport: "/reports/attendance", quizReport: (runId: string) => `/quiz-runs/${encodeURIComponent(runId)}/report`,
 } as const;
