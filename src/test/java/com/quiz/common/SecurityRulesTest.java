@@ -3,6 +3,8 @@ package com.quiz.common;
 import com.quiz.MariaDbTestBase;
 import com.quiz.TestAuth;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -73,10 +75,17 @@ class SecurityRulesTest extends MariaDbTestBase {
     }
 
     @Test
-    void theOldPinRoutesAreGone() throws Exception {
-        mvc.perform(post("/sessions/123456/join").contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isNotFound());
-        mvc.perform(get("/sessions/123456/laps/1")).andExpect(status().isNotFound());
+    void theOldPinRoutesAreGoneAndNotOpen() throws Exception {
+        // no longer permitted without a token: signed out is 401, signed in finds nothing (404)
+        String staff = TestAuth.adminBearer(jwt, jdbc);
+        for (String path : List.of("/sessions/123456/join", "/sessions/123456/unlock", "/sessions/123456/answers")) {
+            mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(post(path).header("Authorization", staff).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isNotFound());
+        }
+        mvc.perform(get("/sessions/123456/laps/1")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/sessions/123456/laps/1").header("Authorization", staff)).andExpect(status().isNotFound());
     }
 
     @Test

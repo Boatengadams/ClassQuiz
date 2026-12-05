@@ -49,10 +49,6 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/signup", "/auth/login", "/auth/refresh", "/auth/logout")
                         .permitAll()
-                        // B1 student routes: the participant token is checked in SessionController (replaced in B8).
-                        .requestMatchers(HttpMethod.POST, "/sessions/*/join", "/sessions/*/unlock", "/sessions/*/answers")
-                        .permitAll()
-                        .requestMatchers(HttpMethod.GET, "/sessions/*/laps/*").permitAll()
                         // B5 student sign-in: Google (when configured), linking by cq_link cookie, passkey login.
                         .requestMatchers(HttpMethod.GET, "/oauth2/authorization/google", "/login/oauth2/code/google")
                         .permitAll()
