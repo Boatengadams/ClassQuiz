@@ -1,0 +1,78 @@
+# ClassQuiz on one VPS: MariaDB, the API and Caddy (HTTPS, the web app, /api proxy).
+# Values come from deploy/.env (copy .env.example and fill it in). See README.md, "Deploying".
+name: classquiz
+
+services:
+  db:
+    image: mariadb:11.4
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?set MARIADB_ROOT_PASSWORD in deploy/.env}
+      MARIADB_DATABASE: ${DB_NAME:?set DB_NAME in deploy/.env}
+      MARIADB_USER: ${DB_USER:?set DB_USER in deploy/.env}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in deploy/.env}
+    volumes:
+      - db-data:/var/lib/mysql
+      - ./backups:/backups
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    # not published: only the app reaches the database
+
+  app:
+    build:
+      context: ..
+    image: classquiz-api:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    # An empty value would override the app's default, so the numeric settings fall back to the app's defaults here.
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      # the dev profile's db/seed.sql is not in the image; the load test brings its own data (load/seed.sql)
+      SPRING_SQL_INIT_MODE: never
+      DB_URL: jdbc:mariadb://db:3306/${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in deploy/.env}
+      APP_FRONTEND_ORIGIN: https://${DOMAIN:?set DOMAIN in deploy/.env}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      APP_AI_PROVIDER: ${APP_AI_PROVIDER:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      APP_AI_MONTHLY_CAP: ${APP_AI_MONTHLY_CAP:-30}
+      APP_AI_DAILY_ATTEMPTS: ${APP_AI_DAILY_ATTEMPTS:-20}
+      APP_RETENTION_DAYS: ${APP_RETENTION_DAYS:-400}
+      TZ: UTC
+    expose:
+      - "8080"
+    # not published: Caddy is the only way in
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./frontend-dist:/srv/frontend:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  db-data:
+  caddy-data:
+  caddy-config:

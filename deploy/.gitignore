@@ -1,0 +1,4 @@
+# local only: never commit
+.env
+frontend-dist/
+backups/

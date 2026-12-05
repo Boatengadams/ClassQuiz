@@ -1,0 +1,40 @@
+# ClassQuiz: HTTPS for {$DOMAIN}, the web app from ./frontend-dist, /api to the app.
+# Body limits match the app's RequestSizeFilter: 21 MiB for POST /api/ai/questions, 2 MiB for the rest of /api.
+{$DOMAIN} {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	@aiUpload {
+		method POST
+		path /api/ai/questions
+	}
+	handle @aiUpload {
+		request_body {
+			max_size 21MiB
+		}
+		reverse_proxy app:8080
+	}
+
+	handle /api/* {
+		request_body {
+			max_size 2MiB
+		}
+		# flush at once: event streams (SSE) must not be buffered
+		reverse_proxy app:8080 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		root * /srv/frontend
+		encode zstd gzip
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} /index.html
+		file_server
+	}
+}
