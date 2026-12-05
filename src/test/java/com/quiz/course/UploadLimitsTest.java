@@ -3,6 +3,7 @@ package com.quiz.course;
 import com.quiz.MariaDbTestBase;
 import com.quiz.TestAuth;
 import com.quiz.ai.QuestionGenerator;
+import com.quiz.common.RequestSizeFilter;
 import com.quiz.common.JwtService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,8 +29,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 /**
- * The upload limits over real HTTP (MockMvc doesn't apply the multipart limits): each route's 413 names its own
- * limit, 20 MB for an AI PDF and 2 MB for a register CSV.
+ * The request and upload limits over real HTTP (MockMvc applies neither): the request-size filter refuses a body
+ * over 21 MB on {@code POST /ai/questions} and over 2 MB anywhere else before it is parsed; the multipart file limit
+ * still names 20 MB for an AI PDF between 20 and 21 MB.
  */
 class UploadLimitsTest extends MariaDbTestBase {
 
@@ -79,19 +81,83 @@ class UploadLimitsTest extends MariaDbTestBase {
         return http.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
-    @Test
-    void a21MbPdfForAiIsRefusedNaming20Mb() throws Exception {
-        byte[] pdf = new byte[21 * 1024 * 1024];
+    private byte[] pdfOf(int bytes) {
+        byte[] pdf = new byte[bytes];
         Arrays.fill(pdf, (byte) ' ');
         System.arraycopy("%PDF-1.7\n".getBytes(StandardCharsets.US_ASCII), 0, pdf, 0, 9);
-        HttpResponse<String> response = upload("/ai/questions", new String[][]{{"quizId", String.valueOf(quizId)},
-                {"count", "3"}, {"difficulty", "easy"}, {"laps", "1"}, {"seconds", "30"}}, "big.pdf",
-                "application/pdf", pdf);
+        return pdf;
+    }
+
+    private String[][] aiFields() {
+        return new String[][]{{"quizId", String.valueOf(quizId)}, {"count", "3"}, {"difficulty", "easy"},
+                {"laps", "1"}, {"seconds", "30"}};
+    }
+
+    @Test
+    void a20AndAHalfMbPdfFitsTheRequestButNotTheFileLimit() throws Exception {
+        HttpResponse<String> response = upload("/ai/questions", aiFields(), "big.pdf", "application/pdf",
+                pdfOf(20 * 1024 * 1024 + 512 * 1024));
+        assertThat(response.statusCode()).isEqualTo(413);
+        JsonNode error = mapper.readTree(response.body());
+        assertThat(error.get("code").asString()).isEqualTo("file_too_large");
+        assertThat(error.at("/details/maxBytes").asLong()).isEqualTo(20L * 1024 * 1024);
+        verify(generator, never()).generate(any());
+    }
+
+    private HttpResponse<String> putJson(HttpRequest.BodyPublisher body) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/quizzes/" + quizId))
+                .header("Authorization", lecturer).header("Content-Type", "application/json")
+                .PUT(body).build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static byte[] jsonOf(int bytes) {
+        StringBuilder json = new StringBuilder("{\"title\":\"");
+        while (json.length() < bytes) {
+            json.append('x');
+        }
+        return json.append("\"}").toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void aJsonBodyOver2MbIsRefusedBeforeItIsReadWithOrWithoutALength() throws Exception {
+        byte[] big = jsonOf(3 * 1024 * 1024);
+        HttpResponse<String> declared = putJson(HttpRequest.BodyPublishers.ofByteArray(big));
+        assertThat(declared.statusCode()).isEqualTo(413);
+        JsonNode error = mapper.readTree(declared.body());
+        assertThat(error.get("code").asString()).isEqualTo("request_too_large");
+        assertThat(error.at("/details/maxBytes").asLong()).isEqualTo(2L * 1024 * 1024);
+
+        // no Content-Length: the body is streamed (chunked) and cut off at the limit
+        HttpResponse<String> chunked = putJson(HttpRequest.BodyPublishers.ofInputStream(
+                () -> new java.io.ByteArrayInputStream(big)));
+        assertThat(chunked.statusCode()).isEqualTo(413);
+        assertThat(mapper.readTree(chunked.body()).get("code").asString()).isEqualTo("request_too_large");
+
+        // a small chunked body still reaches the controller (here: refused for a missing field, not for size)
+        HttpResponse<String> small = putJson(HttpRequest.BodyPublishers.ofInputStream(
+                () -> new java.io.ByteArrayInputStream("{\"title\":\"Q\"}".getBytes(StandardCharsets.UTF_8))));
+        assertThat(small.statusCode()).isEqualTo(400);
+        assertThat(mapper.readTree(small.body()).get("code").asString()).isEqualTo("validation_failed");
+    }
+
+    @Test
+    void theLimitIs21MbOnlyForPostingAiQuestions() {
+        assertThat(RequestSizeFilter.limitFor("POST", "/ai/questions")).isEqualTo(21L * 1024 * 1024);
+        assertThat(RequestSizeFilter.limitFor("GET", "/ai/questions")).isEqualTo(2L * 1024 * 1024);
+        assertThat(RequestSizeFilter.limitFor("POST", "/courses/1/students/import")).isEqualTo(2L * 1024 * 1024);
+        assertThat(RequestSizeFilter.limitFor("PUT", "/quizzes/1")).isEqualTo(2L * 1024 * 1024);
+    }
+
+    @Test
+    void a21MbPdfForAiIsRefusedByTheRequestLimitNaming20MbForThePdf() throws Exception {
+        HttpResponse<String> response = upload("/ai/questions", aiFields(), "big.pdf", "application/pdf",
+                pdfOf(21 * 1024 * 1024));
         assertThat(response.statusCode()).isEqualTo(413);
         JsonNode error = mapper.readTree(response.body());
         assertThat(error.get("code").asString()).isEqualTo("file_too_large");
         assertThat(error.get("message").asString()).contains("20 MB");
-        assertThat(error.at("/details/maxBytes").asLong()).isEqualTo(20L * 1024 * 1024);
+        assertThat(error.at("/details/maxBytes").asLong()).isEqualTo(21L * 1024 * 1024);
         verify(generator, never()).generate(any());
     }
 
