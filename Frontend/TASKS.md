@@ -344,8 +344,30 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
 - **Done when:**
   - Playwright covers sign-in → check-in → lap 1 → answers → results, and the lecturer's live view, against
     the real backend.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - `pnpm e2e`: `@playwright/test` 1.65.2, headless Google Chrome (`channel: "chrome"`, so no browser download).
+    One serial test, about 50 s. It passed three times in a row. With the outside-the-room message broken on
+    purpose it failed; the change was then reverted.
+  - What it covers:
+    - The lecturer opens check-in with a two-lap quiz (randomise on) that the test creates through the API.
+    - The inside student (40 m fix) checks in and is flagged `low_accuracy`. The outside student is refused.
+    - The live headcount shows 1 / n, with "1 flagged" and the flagged index.
+    - Lap 1 is played in the order served and survives a reload. The lecturer unlocks lap 2 and the student plays
+      it. The lecturer ends the quiz and the student sees "Final results".
+  - The spec is named `*.e2e.ts` because Vitest's default pattern would pick up `*.spec.ts` and `vite.config.ts`
+    is locked. Run output goes to `e2e/.results/`, ignored by `e2e/.gitignore` (the root `.gitignore` is locked).
+  - There is no e2e seed. Its data is the hand-made dev data (DEV101, two linked test students), set through env
+    vars (see `e2e/README.md`). Linked students can't be created through the API, because linking needs Google.
+    A backend dev seed for e2e (linked students, a course and a venue) would make this repeatable on a fresh DB.
+    That would be a backend task.
+  - Side effects on the dev DB: it closes the dev lecturer's open lectures first (the live screen always shows
+    one), and leaves one closed lecture and one "E2E …" quiz per run.
+  - Found, not changed:
+    - After check-in the app moves on to lap 1 by itself within a moment, so "Start lap 1" is only briefly
+      visible.
+    - "Own order" is checked as the lap's set of questions shown once each. The students' orders aren't compared,
+      because only one student plays.
 
 ## F12 – Frontend CI
 - **Depends on:** F11

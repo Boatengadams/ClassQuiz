@@ -642,3 +642,19 @@ the XLSX opened in LibreOffice; the F7 run's report showed both served questions
 with a timeout showed the right figures; 360 px has no horizontal scroll.
 
 **Next:** P21 – F11.
+
+## P21 – F11 End-to-end tests – done 5 Dec 2026
+
+- `pnpm e2e` (Playwright, headless Chrome) runs a whole lecture against the real backend in about a minute:
+  - open check-in with a two-lap quiz;
+  - one student refused outside the room, one checked in and flagged;
+  - headcount and flag on the lecturer's screen;
+  - lap 1 played and survives a reload;
+  - lap 2 unlocked and played, the quiz ended, final results shown.
+- It uses the hand-made dev data (DEV101, two linked test students), configurable by env vars. A backend e2e seed
+  would make it work on a fresh database.
+
+**Tests:** e2e passed three runs in a row and failed when a message was broken on purpose (reverted). 189 unit
+tests still pass.
+
+**Next:** P22 – B11.
