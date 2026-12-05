@@ -1,12 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import {
-  AIBadge,
-  Button,
-  Card,
-  Icon,
-  LoadingSkeleton,
-  TextInput,
-} from "./components/Foundation";
+import { AIBadge, Button, Card, Icon, LoadingSkeleton, TextInput } from "./components/Foundation";
 import Modal from "./components/Modal";
 import type { AiUsage, Course, QuizDetail, QuizStatus, QuizSummary } from "./api/types";
 import { ReportsScreen, SessionsScreen } from "./LecturerOperations";
@@ -88,7 +81,13 @@ function navigate(path: string) {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
-function LecturerNavigation({ page, onNavigate }: { page: LecturerPage; onNavigate: (page: LecturerPage) => void }) {
+function LecturerNavigation({
+  page,
+  onNavigate,
+}: {
+  page: LecturerPage;
+  onNavigate: (page: LecturerPage) => void;
+}) {
   const items = [
     { page: "quizzes" as const, label: "Quizzes", icon: "quiz" as const },
     { page: "sessions" as const, label: "Sessions", icon: "play" as const },
@@ -96,22 +95,71 @@ function LecturerNavigation({ page, onNavigate }: { page: LecturerPage; onNaviga
     { page: "courses" as const, label: "Courses", icon: "user" as const },
   ];
   const isActive = (item: LecturerPage) =>
-    item === page || (page === "editor" && item === "quizzes") || (page === "course" && item === "courses");
+    item === page ||
+    (page === "editor" && item === "quizzes") ||
+    (page === "course" && item === "courses");
   return (
     <>
       <nav className="lecturer-mobile-nav" aria-label="Creator navigation">
-        <a className="mobile-home-tab" href="/" aria-label="Go to Home"><Icon name="home" size={24} /></a>
-        {items.filter((item) => item.page !== "sessions").map((item) => <button className={`mobile-nav-item is-${item.page} ${isActive(item.page) ? "is-active" : ""}`} onClick={() => onNavigate(item.page)} key={item.page}><Icon name={item.icon} /><span>{item.label}</span></button>)}
-        <button className={`mobile-session-tab ${isActive("sessions") ? "is-active" : ""}`} onClick={() => onNavigate("sessions")} aria-label="Sessions"><Icon name="play" size={32} /></button>
+        <a className="mobile-home-tab" href="/" aria-label="Go to Home">
+          <Icon name="home" size={24} />
+        </a>
+        {items
+          .filter((item) => item.page !== "sessions")
+          .map((item) => (
+            <button
+              className={`mobile-nav-item is-${item.page} ${isActive(item.page) ? "is-active" : ""}`}
+              onClick={() => onNavigate(item.page)}
+              key={item.page}
+            >
+              <Icon name={item.icon} />
+              <span>{item.label}</span>
+            </button>
+          ))}
+        <button
+          className={`mobile-session-tab ${isActive("sessions") ? "is-active" : ""}`}
+          onClick={() => onNavigate("sessions")}
+          aria-label="Sessions"
+        >
+          <Icon name="play" size={32} />
+        </button>
       </nav>
       <nav className="lecturer-tablet-rail" aria-label="Creator navigation">
-        <span className="lecturer-brand-mark"><ClassQuizLogo /></span>
-        {items.map((item) => <button className={isActive(item.page) ? "is-active" : ""} onClick={() => onNavigate(item.page)} key={item.page} aria-label={item.label}><Icon name={item.icon} /></button>)}
+        <span className="lecturer-brand-mark">
+          <ClassQuizLogo />
+        </span>
+        {items.map((item) => (
+          <button
+            className={isActive(item.page) ? "is-active" : ""}
+            onClick={() => onNavigate(item.page)}
+            key={item.page}
+            aria-label={item.label}
+          >
+            <Icon name={item.icon} />
+          </button>
+        ))}
       </nav>
       <nav className="lecturer-desktop-sidebar" aria-label="Creator navigation">
-        <div className="lecturer-brand"><span className="lecturer-brand-mark"><ClassQuizLogo /></span><span><strong>Class Quiz</strong><small>Creator</small></span></div>
+        <div className="lecturer-brand">
+          <span className="lecturer-brand-mark">
+            <ClassQuizLogo />
+          </span>
+          <span>
+            <strong>Class Quiz</strong>
+            <small>Creator</small>
+          </span>
+        </div>
         <div className="lecturer-nav-items">
-          {items.map((item) => <button className={isActive(item.page) ? "is-active" : ""} onClick={() => onNavigate(item.page)} key={item.page}><Icon name={item.icon} /><span>{item.label}</span></button>)}
+          {items.map((item) => (
+            <button
+              className={isActive(item.page) ? "is-active" : ""}
+              onClick={() => onNavigate(item.page)}
+              key={item.page}
+            >
+              <Icon name={item.icon} />
+              <span>{item.label}</span>
+            </button>
+          ))}
         </div>
       </nav>
     </>
@@ -139,12 +187,34 @@ export function LecturerAppShell({
       <LecturerNavigation page={page} onNavigate={onNavigate} />
       <div className="lecturer-main">
         <header className="lecturer-topbar">
-          <a href="/" className="creator-home-button" aria-label="Go to Home"><Icon name="home" size={20} /></a>
-          <div className="lecturer-profile"><button className="lecturer-profile-button" onClick={() => setProfileOpen(true)} aria-label={`Open ${user.name}'s settings`}><span className="lecturer-avatar">{getUserInitials(user.name)}</span></button></div>
+          <a href="/" className="creator-home-button" aria-label="Go to Home">
+            <Icon name="home" size={20} />
+          </a>
+          <div className="lecturer-profile">
+            <button
+              className="lecturer-profile-button"
+              onClick={() => setProfileOpen(true)}
+              aria-label={`Open ${user.name}'s settings`}
+            >
+              <span className="lecturer-avatar">{getUserInitials(user.name)}</span>
+            </button>
+          </div>
         </header>
         <main className="lecturer-content">{children}</main>
       </div>
-      {profileOpen && <UserProfileDialog user={user} onUpdate={(updated) => { void updateProfile({ name: updated.name }).then((saved) => { onUserUpdate(saved); setProfileOpen(false); }); }} onClose={() => setProfileOpen(false)} onSignOut={onSignOut} />}
+      {profileOpen && (
+        <UserProfileDialog
+          user={user}
+          onUpdate={(updated) => {
+            void updateProfile({ name: updated.name }).then((saved) => {
+              onUserUpdate(saved);
+              setProfileOpen(false);
+            });
+          }}
+          onClose={() => setProfileOpen(false)}
+          onSignOut={onSignOut}
+        />
+      )}
     </div>
   );
 }
@@ -169,20 +239,52 @@ export function LoginScreen({ onSuccess }: { onSuccess: (user: AppUser) => void 
   return (
     <main className="lecturer-login">
       <div className="login-panel">
-        <a href="/" className="prototype-return">Back to join</a>
-        <span className="lecturer-brand-mark login-mark"><ClassQuizLogo /></span>
+        <a href="/" className="prototype-return">
+          Back to join
+        </a>
+        <span className="lecturer-brand-mark login-mark">
+          <ClassQuizLogo />
+        </span>
         <span className="screen-kicker">Your Class Quiz account</span>
         <h1>Sign in to Class Quiz</h1>
         <p>Join classes, revisit results and create quizzes with one account.</p>
-        <div className="auth-divider"><span>Sign in with email</span></div>
-        {error && <div className="login-error" role="alert"><Icon name="warning" /><span><strong>Couldn’t sign in</strong><small>{error}</small></span></div>}
+        <div className="auth-divider">
+          <span>Sign in with email</span>
+        </div>
+        {error && (
+          <div className="login-error" role="alert">
+            <Icon name="warning" />
+            <span>
+              <strong>Couldn’t sign in</strong>
+              <small>{error}</small>
+            </span>
+          </div>
+        )}
         <form onSubmit={submit}>
-          <TextInput label="Email" type="email" value={email} onChange={(event) => setEmail(event.currentTarget.value)} autoComplete="email" />
+          <TextInput
+            label="Email"
+            type="email"
+            value={email}
+            onChange={(event) => setEmail(event.currentTarget.value)}
+            autoComplete="email"
+          />
           <label className="password-field">
             <span>Password</span>
-            <span><input type={(showPassword ? "text" : "password") as unknown as "password"} value={password} onChange={(event) => setPassword(event.currentTarget.value)} autoComplete="current-password" /><button type="button" onClick={() => setShowPassword((current) => !current)}>{showPassword ? "Hide" : "Show"}</button></span>
+            <span>
+              <input
+                type={(showPassword ? "text" : "password") as unknown as "password"}
+                value={password}
+                onChange={(event) => setPassword(event.currentTarget.value)}
+                autoComplete="current-password"
+              />
+              <button type="button" onClick={() => setShowPassword((current) => !current)}>
+                {showPassword ? "Hide" : "Show"}
+              </button>
+            </span>
           </label>
-          <Button type="submit" visualState={loading ? "loading" : "default"} disabled={loading}>{loading ? "Signing in" : "Sign in"}</Button>
+          <Button type="submit" visualState={loading ? "loading" : "default"} disabled={loading}>
+            {loading ? "Signing in" : "Sign in"}
+          </Button>
         </form>
         <p className="account-link">Have an invite link? Check your email from the admin.</p>
       </div>
@@ -209,7 +311,9 @@ function LibraryEmpty({ noResults, onNew }: { noResults: boolean; onNew: () => v
         <Icon name={noResults ? "quiz" : "inbox"} />
       </span>
       <h2>{noResults ? "No quizzes found" : "Create your first quiz"}</h2>
-      <p>{noResults ? "Try a different search or filter." : "Build a quiz for one of your courses."}</p>
+      <p>
+        {noResults ? "Try a different search or filter." : "Build a quiz for one of your courses."}
+      </p>
       {!noResults && <Button onClick={onNew}>New quiz</Button>}
     </div>
   );
@@ -541,7 +645,17 @@ function NewQuizDialog({
 
 type SaveState = "saved" | "saving" | "unsaved" | "failed" | "blocked" | "conflict";
 
-function SaveIndicator({ state, message, onRetry, onReload }: { state: SaveState; message: string; onRetry: () => void; onReload: () => void }) {
+function SaveIndicator({
+  state,
+  message,
+  onRetry,
+  onReload,
+}: {
+  state: SaveState;
+  message: string;
+  onRetry: () => void;
+  onReload: () => void;
+}) {
   const content = {
     saved: { icon: "check" as const, text: "Saved" },
     saving: { icon: "refresh" as const, text: "Saving" },
@@ -552,7 +666,10 @@ function SaveIndicator({ state, message, onRetry, onReload }: { state: SaveState
   }[state];
   const alert = state === "failed" || state === "blocked" || state === "conflict";
   return (
-    <div className={`save-indicator is-${state === "blocked" || state === "conflict" ? "failed" : state}`} role={alert ? "alert" : "status"}>
+    <div
+      className={`save-indicator is-${state === "blocked" || state === "conflict" ? "failed" : state}`}
+      role={alert ? "alert" : "status"}
+    >
       <Icon name={content.icon} size={16} />
       <span>{content.text}</span>
       {alert && message && <span className="save-message">{message}</span>}
@@ -631,7 +748,9 @@ function AIQuestionGeneratorDialog({
       .catch((e: unknown) => {
         setError(aiErrorMessage(e));
         if (e instanceof ApiError && e.code === "ai_cap_reached") {
-          void getAiUsage().then(setUsage).catch(() => undefined);
+          void getAiUsage()
+            .then(setUsage)
+            .catch(() => undefined);
         }
       })
       .finally(() => setLoading(false));
@@ -650,7 +769,11 @@ function AIQuestionGeneratorDialog({
       <div className="ai-generator-body">
         <p className={`ai-usage ${capReached ? "is-capped" : ""}`} role="status">
           <Icon name="info" size={16} />
-          {usage ? usageText(usage) : usageError ? "Couldn't load this month's AI use." : "Checking this month's AI use…"}
+          {usage
+            ? usageText(usage)
+            : usageError
+              ? "Couldn't load this month's AI use."
+              : "Checking this month's AI use…"}
         </p>
         <fieldset className="ai-source">
           <legend>Source</legend>
@@ -663,7 +786,13 @@ function AIQuestionGeneratorDialog({
               ] as const
             ).map(([value, label]) => (
               <label key={value} className={form.source === value ? "is-active" : ""}>
-                <input type="radio" name="ai-source" value={value} checked={form.source === value} onChange={() => update({ source: value })} />
+                <input
+                  type="radio"
+                  name="ai-source"
+                  value={value}
+                  checked={form.source === value}
+                  onChange={() => update({ source: value })}
+                />
                 {label}
               </label>
             ))}
@@ -721,7 +850,11 @@ function AIQuestionGeneratorDialog({
                 </span>
                 <span>
                   <strong>{form.file ? form.file.name : "Choose a PDF"}</strong>
-                  <small>{form.file ? `${(form.file.size / 1024 / 1024).toFixed(1)} MB` : "Slides or notes with text, up to 20 MB"}</small>
+                  <small>
+                    {form.file
+                      ? `${(form.file.size / 1024 / 1024).toFixed(1)} MB`
+                      : "Slides or notes with text, up to 20 MB"}
+                  </small>
                 </span>
               </label>
               {errors.file && (
@@ -736,7 +869,10 @@ function AIQuestionGeneratorDialog({
         <div className="ai-generator-grid">
           <label className={errors.count ? "has-error" : ""}>
             <span>Questions</span>
-            <select value={form.count} onChange={(event) => update({ count: Number(event.currentTarget.value) })}>
+            <select
+              value={form.count}
+              onChange={(event) => update({ count: Number(event.currentTarget.value) })}
+            >
               {Array.from({ length: room }, (_, i) => i + 1).map((value) => (
                 <option value={value} key={value}>
                   {value}
@@ -752,7 +888,12 @@ function AIQuestionGeneratorDialog({
           </label>
           <label>
             <span>Difficulty</span>
-            <select value={form.difficulty} onChange={(event) => update({ difficulty: event.currentTarget.value as AiDifficulty })}>
+            <select
+              value={form.difficulty}
+              onChange={(event) =>
+                update({ difficulty: event.currentTarget.value as AiDifficulty })
+              }
+            >
               {DIFFICULTIES.map((d) => (
                 <option key={d.value} value={d.value}>
                   {d.label}
@@ -762,7 +903,12 @@ function AIQuestionGeneratorDialog({
           </label>
         </div>
         <label className="quiz-switch">
-          <input type="checkbox" role="switch" checked={form.realWorld} onChange={(event) => update({ realWorld: event.currentTarget.checked })} />
+          <input
+            type="checkbox"
+            role="switch"
+            checked={form.realWorld}
+            onChange={(event) => update({ realWorld: event.currentTarget.checked })}
+          />
           <span>
             <strong>Frame around real-world business problems</strong>
             <small>Questions are set in situations a business might face, not just recall.</small>
@@ -774,7 +920,11 @@ function AIQuestionGeneratorDialog({
             Spread over {form.laps} lap{form.laps === 1 ? "" : "s"}, {form.seconds} seconds each.
           </span>
         </p>
-        {room === 0 && <p className="quiz-action-error" role="alert">This quiz has the most questions it can hold.</p>}
+        {room === 0 && (
+          <p className="quiz-action-error" role="alert">
+            This quiz has the most questions it can hold.
+          </p>
+        )}
         {error && (
           <p className="quiz-action-error" role="alert">
             <Icon name="warning" size={16} />
@@ -790,7 +940,9 @@ function AIQuestionGeneratorDialog({
             {loading ? "Drafting questions" : "Draft questions"}
           </Button>
         </div>
-        <small className="ai-generator-note">Check every draft for accuracy before you approve it.</small>
+        <small className="ai-generator-note">
+          Check every draft for accuracy before you approve it.
+        </small>
       </div>
     </Modal>
   );
@@ -842,10 +994,18 @@ function QuestionListItem({
             Approve
           </button>
         )}
-        <button disabled={!canUp} onClick={() => onMove(-1)} aria-label={`Move question ${number} up`}>
+        <button
+          disabled={!canUp}
+          onClick={() => onMove(-1)}
+          aria-label={`Move question ${number} up`}
+        >
           Move up
         </button>
-        <button disabled={!canDown} onClick={() => onMove(1)} aria-label={`Move question ${number} down`}>
+        <button
+          disabled={!canDown}
+          onClick={() => onMove(1)}
+          aria-label={`Move question ${number} down`}
+        >
           Move down
         </button>
         {!draft && <button onClick={onDuplicate}>Duplicate</button>}
@@ -877,7 +1037,9 @@ function QuestionForm({
     options[index] = value;
     onChange({ ...question, options });
   };
-  const seconds = SECONDS_CHOICES.includes(question.seconds) ? SECONDS_CHOICES : [...SECONDS_CHOICES, question.seconds].sort((a, b) => a - b);
+  const seconds = SECONDS_CHOICES.includes(question.seconds)
+    ? SECONDS_CHOICES
+    : [...SECONDS_CHOICES, question.seconds].sort((a, b) => a - b);
   const fieldError = (key: keyof QuestionErrors) =>
     errors[key] && (
       <small role="alert">
@@ -901,7 +1063,12 @@ function QuestionForm({
       )}
       <label className={errors.text ? "has-error" : ""}>
         <span>Question</span>
-        <textarea value={question.text} maxLength={2000} onInput={(event) => onChange({ ...question, text: event.currentTarget.value })} rows={4} />
+        <textarea
+          value={question.text}
+          maxLength={2000}
+          onInput={(event) => onChange({ ...question, text: event.currentTarget.value })}
+          rows={4}
+        />
         {fieldError("text")}
       </label>
       <fieldset>
@@ -911,7 +1078,12 @@ function QuestionForm({
           return (
             <label className={errors[key] ? "has-error option-field" : "option-field"} key={index}>
               <span>{LETTERS[index]}</span>
-              <input value={option} maxLength={500} onInput={(event) => updateOption(index, event.currentTarget.value)} aria-label={`Option ${LETTERS[index]}`} />
+              <input
+                value={option}
+                maxLength={500}
+                onInput={(event) => updateOption(index, event.currentTarget.value)}
+                aria-label={`Option ${LETTERS[index]}`}
+              />
               {fieldError(key)}
             </label>
           );
@@ -920,7 +1092,15 @@ function QuestionForm({
       <div className="question-form-grid">
         <label className={errors.correct ? "has-error" : ""}>
           <span>Correct answer</span>
-          <select value={question.correct} onChange={(event) => onChange({ ...question, correct: event.currentTarget.value as EditableQuestion["correct"] })}>
+          <select
+            value={question.correct}
+            onChange={(event) =>
+              onChange({
+                ...question,
+                correct: event.currentTarget.value as EditableQuestion["correct"],
+              })
+            }
+          >
             <option value="">Choose</option>
             {LETTERS.map((letter) => (
               <option key={letter}>{letter}</option>
@@ -930,12 +1110,22 @@ function QuestionForm({
         </label>
         <label className={errors.topic ? "has-error" : ""}>
           <span>Topic (optional)</span>
-          <input value={question.topic} maxLength={100} onInput={(event) => onChange({ ...question, topic: event.currentTarget.value })} placeholder="For example, Pricing" />
+          <input
+            value={question.topic}
+            maxLength={100}
+            onInput={(event) => onChange({ ...question, topic: event.currentTarget.value })}
+            placeholder="For example, Pricing"
+          />
           {fieldError("topic")}
         </label>
         <label>
           <span>Seconds</span>
-          <select value={question.seconds} onChange={(event) => onChange({ ...question, seconds: Number(event.currentTarget.value) })}>
+          <select
+            value={question.seconds}
+            onChange={(event) =>
+              onChange({ ...question, seconds: Number(event.currentTarget.value) })
+            }
+          >
             {seconds.map((value) => (
               <option key={value} value={value}>
                 {value} seconds
@@ -945,7 +1135,10 @@ function QuestionForm({
         </label>
         <label>
           <span>Lap</span>
-          <select value={question.lap} onChange={(event) => onChange({ ...question, lap: Number(event.currentTarget.value) })}>
+          <select
+            value={question.lap}
+            onChange={(event) => onChange({ ...question, lap: Number(event.currentTarget.value) })}
+          >
             {Array.from({ length: laps }, (_, index) => (
               <option key={index + 1} value={index + 1}>
                 Lap {index + 1}
@@ -956,7 +1149,12 @@ function QuestionForm({
       </div>
       <label className={errors.explanation ? "has-error" : ""}>
         <span>Explanation (optional, shown when answers are released)</span>
-        <textarea value={question.explanation} maxLength={2000} rows={2} onInput={(event) => onChange({ ...question, explanation: event.currentTarget.value })} />
+        <textarea
+          value={question.explanation}
+          maxLength={2000}
+          rows={2}
+          onInput={(event) => onChange({ ...question, explanation: event.currentTarget.value })}
+        />
         {fieldError("explanation")}
       </label>
       <div className="question-form-actions">
@@ -970,13 +1168,22 @@ function QuestionForm({
 }
 
 /** Each lap's optional "questions per student" (x of n). */
-function LapSettings({ quiz, onChange }: { quiz: EditableQuiz; onChange: (laps: EditableQuiz["laps"]) => void }) {
+function LapSettings({
+  quiz,
+  onChange,
+}: {
+  quiz: EditableQuiz;
+  onChange: (laps: EditableQuiz["laps"]) => void;
+}) {
   const counts = lapCounts(quiz);
   return (
     <div className="lap-settings">
       <div className="lap-settings-heading">
         <h3>Questions per student</h3>
-        <p>Optional. Each student gets this many of a lap's questions, picked for them and the same if they reload. Scores count only the questions each student was given.</p>
+        <p>
+          Optional. Each student gets this many of a lap's questions, picked for them and the same
+          if they reload. Scores count only the questions each student was given.
+        </p>
       </div>
       <ul>
         {quiz.laps.map((lap) => {
@@ -991,15 +1198,23 @@ function LapSettings({ quiz, onChange }: { quiz: EditableQuiz; onChange: (laps: 
                   disabled={count.total === 0}
                   onChange={(event) => {
                     const value = event.currentTarget.value;
-                    onChange(quiz.laps.map((l) => (l.lap === lap.lap ? { lap: l.lap, questionsPerStudent: value ? Number(value) : null } : l)));
+                    onChange(
+                      quiz.laps.map((l) =>
+                        l.lap === lap.lap
+                          ? { lap: l.lap, questionsPerStudent: value ? Number(value) : null }
+                          : l,
+                      ),
+                    );
                   }}
                 >
                   <option value="">All {count.total}</option>
-                  {Array.from({ length: Math.max(0, count.total - 1) }, (_, i) => i + 1).map((value) => (
-                    <option key={value} value={value}>
-                      {value} of {count.total}
-                    </option>
-                  ))}
+                  {Array.from({ length: Math.max(0, count.total - 1) }, (_, i) => i + 1).map(
+                    (value) => (
+                      <option key={value} value={value}>
+                        {value} of {count.total}
+                      </option>
+                    ),
+                  )}
                 </select>
               </label>
               <small>
@@ -1092,7 +1307,9 @@ export function QuizEditorScreen({
     } catch (error) {
       dirty.current = true;
       setSaveMessage(quizErrorMessage(error));
-      setSaveState(error instanceof ApiError && error.code === "quiz_edit_conflict" ? "conflict" : "failed");
+      setSaveState(
+        error instanceof ApiError && error.code === "quiz_edit_conflict" ? "conflict" : "failed",
+      );
       busy.current = false;
       setWorking(false);
       return;
@@ -1146,7 +1363,15 @@ export function QuizEditorScreen({
     if (Object.keys(found).length > 0) return;
     const exists = quiz.questions.some((q) => q.key === draft.key);
     if (!exists && quiz.questions.length >= MAX_QUESTIONS) return;
-    change({ ...quiz, questions: exists ? quiz.questions.map((q) => (q.key === draft.key ? draft : q)) : [...quiz.questions, draft] }, 0);
+    change(
+      {
+        ...quiz,
+        questions: exists
+          ? quiz.questions.map((q) => (q.key === draft.key ? draft : q))
+          : [...quiz.questions, draft],
+      },
+      0,
+    );
     setSelectedKey(draft.key);
     setFormOpen(false);
   }
@@ -1176,7 +1401,15 @@ export function QuizEditorScreen({
     if (quiz.questions.length >= MAX_QUESTIONS) return;
     const source = quiz.questions.find((q) => q.key === key);
     if (!source || source.status === "draft") return;
-    const copy: EditableQuestion = { ...source, key: newKey(), id: null, aiGenerated: false, status: "approved", text: `${source.text} (copy)`.slice(0, 2000), options: [...source.options] as Options };
+    const copy: EditableQuestion = {
+      ...source,
+      key: newKey(),
+      id: null,
+      aiGenerated: false,
+      status: "approved",
+      text: `${source.text} (copy)`.slice(0, 2000),
+      options: [...source.options] as Options,
+    };
     const questions = [...quiz.questions];
     questions.splice(questions.indexOf(source) + 1, 0, copy);
     change({ ...quiz, questions }, 0);
@@ -1211,15 +1444,22 @@ export function QuizEditorScreen({
         setSelectedKey(firstDraft.key);
         setDraft(firstDraft);
       }
-      setNotice(`${count} draft question${count === 1 ? "" : "s"} added. Check each one, then approve it.`);
+      setNotice(
+        `${count} draft question${count === 1 ? "" : "s"} added. Check each one, then approve it.`,
+      );
     } catch (error) {
-      setActionError(`The drafts were saved, but the quiz couldn't be reloaded: ${quizErrorMessage(error)} Reload the page to see them.`);
+      setActionError(
+        `The drafts were saved, but the quiz couldn't be reloaded: ${quizErrorMessage(error)} Reload the page to see them.`,
+      );
     }
   }
 
   const drafts = draftIds(quiz);
   const problems = readyProblems(quiz);
-  const grouped = quiz.laps.map(({ lap }) => ({ lap, questions: quiz.questions.filter((q) => q.lap === lap) }));
+  const grouped = quiz.laps.map(({ lap }) => ({
+    lap,
+    questions: quiz.questions.filter((q) => q.lap === lap),
+  }));
   const deleting = quiz.questions.find((q) => q.key === deleteKey);
   const full = quiz.questions.length >= MAX_QUESTIONS;
   let number = 0;
@@ -1235,19 +1475,36 @@ export function QuizEditorScreen({
           <span className="screen-kicker">{quiz.courseCode} quiz</span>
           <h1>{quiz.title || "Untitled quiz"}</h1>
         </div>
-        <SaveIndicator state={saveState} message={saveMessage} onRetry={() => void flush()} onReload={onReload} />
+        <SaveIndicator
+          state={saveState}
+          message={saveMessage}
+          onRetry={() => void flush()}
+          onReload={onReload}
+        />
       </header>
       <Card className="quiz-settings">
         <h2>Quiz settings</h2>
         <div>
           <label>
             <span>Title</span>
-            <input value={quiz.title} maxLength={200} onInput={(event) => change({ ...quiz, title: event.currentTarget.value })} />
+            <input
+              value={quiz.title}
+              maxLength={200}
+              onInput={(event) => change({ ...quiz, title: event.currentTarget.value })}
+            />
           </label>
           <label>
             <span>Default seconds</span>
-            <select value={quiz.defaultSeconds} onChange={(event) => change({ ...quiz, defaultSeconds: Number(event.currentTarget.value) }, 0)}>
-              {(SECONDS_CHOICES.includes(quiz.defaultSeconds) ? SECONDS_CHOICES : [...SECONDS_CHOICES, quiz.defaultSeconds].sort((a, b) => a - b)).map((value) => (
+            <select
+              value={quiz.defaultSeconds}
+              onChange={(event) =>
+                change({ ...quiz, defaultSeconds: Number(event.currentTarget.value) }, 0)
+              }
+            >
+              {(SECONDS_CHOICES.includes(quiz.defaultSeconds)
+                ? SECONDS_CHOICES
+                : [...SECONDS_CHOICES, quiz.defaultSeconds].sort((a, b) => a - b)
+              ).map((value) => (
                 <option key={value} value={value}>
                   {value}
                 </option>
@@ -1256,7 +1513,10 @@ export function QuizEditorScreen({
           </label>
           <label>
             <span>Number of laps</span>
-            <select value={quiz.laps.length} onChange={(event) => setLaps(Number(event.currentTarget.value))}>
+            <select
+              value={quiz.laps.length}
+              onChange={(event) => setLaps(Number(event.currentTarget.value))}
+            >
               {Array.from({ length: MAX_LAPS }, (_, i) => i + 1).map((value) => (
                 <option key={value} value={value}>
                   {value}
@@ -1272,17 +1532,25 @@ export function QuizEditorScreen({
           </p>
         )}
         <label className="quiz-switch">
-          <input type="checkbox" role="switch" checked={quiz.randomise} onChange={(event) => change({ ...quiz, randomise: event.currentTarget.checked }, 0)} />
+          <input
+            type="checkbox"
+            role="switch"
+            checked={quiz.randomise}
+            onChange={(event) => change({ ...quiz, randomise: event.currentTarget.checked }, 0)}
+          />
           <span>
             <strong>Randomise questions</strong>
-            <small>Each student gets their own order within each lap. It stays the same if they reload.</small>
+            <small>
+              Each student gets their own order within each lap. It stays the same if they reload.
+            </small>
           </span>
         </label>
         <LapSettings quiz={quiz} onChange={(laps) => change({ ...quiz, laps }, 0)} />
       </Card>
       <div className="editor-summary">
         <span>
-          {quiz.questions.length} question{quiz.questions.length === 1 ? "" : "s"} · {quiz.laps.length} lap{quiz.laps.length === 1 ? "" : "s"}
+          {quiz.questions.length} question{quiz.questions.length === 1 ? "" : "s"} ·{" "}
+          {quiz.laps.length} lap{quiz.laps.length === 1 ? "" : "s"}
           {drafts.length > 0 && ` · ${drafts.length} to approve`}
         </span>
         <QuizStatusBadge status={quiz.status} />
@@ -1291,7 +1559,11 @@ export function QuizEditorScreen({
             Back to draft
           </Button>
         ) : (
-          <Button variant="secondary" disabled={problems.length > 0} onClick={() => change({ ...quiz, status: "ready" }, 0)}>
+          <Button
+            variant="secondary"
+            disabled={problems.length > 0}
+            onClick={() => change({ ...quiz, status: "ready" }, 0)}
+          >
             Mark as ready
           </Button>
         )}
@@ -1328,7 +1600,12 @@ export function QuizEditorScreen({
               <h2>Questions</h2>
             </div>
             <div className="panel-heading-actions">
-              <button className="ai-generate-button" disabled={!ready || full} title={ready ? undefined : "Wait until your changes are saved"} onClick={() => setAiOpen(true)}>
+              <button
+                className="ai-generate-button"
+                disabled={!ready || full}
+                title={ready ? undefined : "Wait until your changes are saved"}
+                onClick={() => setAiOpen(true)}
+              >
                 <Icon name="sparkles" size={18} />
                 Draft with AI
               </button>
@@ -1349,9 +1626,15 @@ export function QuizEditorScreen({
           {drafts.length > 0 && (
             <div className="approve-bar">
               <span>
-                {drafts.length} AI draft{drafts.length === 1 ? "" : "s"} waiting. Drafts are never played until approved.
+                {drafts.length} AI draft{drafts.length === 1 ? "" : "s"} waiting. Drafts are never
+                played until approved.
               </span>
-              <Button variant="secondary" size="sm" disabled={!ready} onClick={() => void approve(drafts)}>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={!ready}
+                onClick={() => void approve(drafts)}
+              >
                 <Icon name="check" size={16} />
                 Approve all {drafts.length}
               </Button>
@@ -1391,7 +1674,14 @@ export function QuizEditorScreen({
         </section>
         <section className="question-form-panel">
           {draft ? (
-            <QuestionForm question={draft} laps={quiz.laps.length} onChange={setDraft} onSave={saveQuestion} onCancel={() => setFormOpen(false)} errors={errors} />
+            <QuestionForm
+              question={draft}
+              laps={quiz.laps.length}
+              onChange={setDraft}
+              onSave={saveQuestion}
+              onCancel={() => setFormOpen(false)}
+              errors={errors}
+            />
           ) : (
             <div className="select-question-state">
               <Icon name="quiz" />
@@ -1401,7 +1691,13 @@ export function QuizEditorScreen({
           )}
         </section>
       </div>
-      {aiOpen && <AIQuestionGeneratorDialog quiz={quiz} onClose={() => setAiOpen(false)} onGenerated={(count) => void afterGeneration(count)} />}
+      {aiOpen && (
+        <AIQuestionGeneratorDialog
+          quiz={quiz}
+          onClose={() => setAiOpen(false)}
+          onGenerated={(count) => void afterGeneration(count)}
+        />
+      )}
       <Modal
         open={Boolean(deleting)}
         onClose={() => setDeleteKey(null)}
@@ -1431,7 +1727,11 @@ export function QuizEditorScreen({
 
 /** Loads a quiz for the editor; "Reload" after a conflict loads it again. */
 function QuizEditorRoute({ id, onBack }: { id: string; onBack: () => void }) {
-  const [state, setState] = useState<{ kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; quiz: EditableQuiz; loadedAt: number }>({ kind: "loading" });
+  const [state, setState] = useState<
+    | { kind: "loading" }
+    | { kind: "error"; message: string }
+    | { kind: "ready"; quiz: EditableQuiz; loadedAt: number }
+  >({ kind: "loading" });
   const load = () => {
     setState({ kind: "loading" });
     void getQuiz(id)
@@ -1469,7 +1769,9 @@ function QuizEditorRoute({ id, onBack }: { id: string; onBack: () => void }) {
       </div>
     );
   }
-  return <QuizEditorScreen key={state.loadedAt} initial={state.quiz} onBack={onBack} onReload={load} />;
+  return (
+    <QuizEditorScreen key={state.loadedAt} initial={state.quiz} onBack={onBack} onReload={load} />
+  );
 }
 
 export default function LecturerPrototype() {
@@ -1520,7 +1822,16 @@ export default function LecturerPrototype() {
 
   function go(page: LecturerPage, id?: string) {
     setActionError("");
-    const path = page === "login" ? "/login" : page === "quizzes" ? "/lecturer/quizzes" : page === "editor" ? `/lecturer/quizzes/${encodeURIComponent(id ?? "")}` : page === "course" ? `/lecturer/courses/${encodeURIComponent(id ?? "")}` : `/lecturer/${page}`;
+    const path =
+      page === "login"
+        ? "/login"
+        : page === "quizzes"
+          ? "/lecturer/quizzes"
+          : page === "editor"
+            ? `/lecturer/quizzes/${encodeURIComponent(id ?? "")}`
+            : page === "course"
+              ? `/lecturer/courses/${encodeURIComponent(id ?? "")}`
+              : `/lecturer/${page}`;
     navigate(path);
   }
 
@@ -1531,7 +1842,10 @@ export default function LecturerPrototype() {
         const { input, skippedDrafts } = duplicateInput(source);
         return createQuizRequest(input).then((copy) => {
           refreshQuizzes();
-          if (skippedDrafts > 0) setActionError(`Copied without its ${skippedDrafts} unapproved draft${skippedDrafts === 1 ? "" : "s"}.`);
+          if (skippedDrafts > 0)
+            setActionError(
+              `Copied without its ${skippedDrafts} unapproved draft${skippedDrafts === 1 ? "" : "s"}.`,
+            );
           return copy;
         });
       })
@@ -1552,18 +1866,38 @@ export default function LecturerPrototype() {
       </main>
     );
   }
-  if (!user || route.page === "login") return <LoginScreen onSuccess={(signedInUser) => { setUser(signedInUser); go("quizzes"); }} />;
+  if (!user || route.page === "login")
+    return (
+      <LoginScreen
+        onSuccess={(signedInUser) => {
+          setUser(signedInUser);
+          go("quizzes");
+        }}
+      />
+    );
   let content: ReactNode;
   // SessionsScreen (F8) no longer reads its legacy `quizzes` prop: it lists each course's quizzes itself.
   if (route.page === "sessions") content = <SessionsScreen quizzes={[]} />;
   else if (route.page === "reports") content = <ReportsScreen />;
-  else if (route.page === "courses") content = <CourseListScreen onOpen={(id) => go("course", id)} />;
-  else if (route.page === "course" && route.id) content = <CourseScreen key={route.id} courseId={route.id} onBack={() => go("courses")} />;
-  else if (route.page === "editor" && route.id) content = <QuizEditorRoute key={route.id} id={route.id} onBack={() => go("quizzes")} />;
+  else if (route.page === "courses")
+    content = <CourseListScreen onOpen={(id) => go("course", id)} />;
+  else if (route.page === "course" && route.id)
+    content = <CourseScreen key={route.id} courseId={route.id} onBack={() => go("courses")} />;
+  else if (route.page === "editor" && route.id)
+    content = <QuizEditorRoute key={route.id} id={route.id} onBack={() => go("quizzes")} />;
   else
     content = (
       <>
-        <QuizLibraryScreen quizzes={quizzes} flags={flags} actionError={actionError} onOpen={(id) => go("editor", id)} onNew={() => setNewQuizOpen(true)} onDuplicate={duplicate} onDelete={remove} onRetry={refreshQuizzes} />
+        <QuizLibraryScreen
+          quizzes={quizzes}
+          flags={flags}
+          actionError={actionError}
+          onOpen={(id) => go("editor", id)}
+          onNew={() => setNewQuizOpen(true)}
+          onDuplicate={duplicate}
+          onDelete={remove}
+          onRetry={refreshQuizzes}
+        />
         <NewQuizDialog
           open={newQuizOpen}
           onClose={() => setNewQuizOpen(false)}
@@ -1579,5 +1913,19 @@ export default function LecturerPrototype() {
       </>
     );
 
-  return <LecturerAppShell page={route.page} user={user} onUserUpdate={setUser} onNavigate={(page) => go(page)} onSignOut={() => { clearStoredUser(); setUser(null); go("login"); }}>{content}</LecturerAppShell>;
+  return (
+    <LecturerAppShell
+      page={route.page}
+      user={user}
+      onUserUpdate={setUser}
+      onNavigate={(page) => go(page)}
+      onSignOut={() => {
+        clearStoredUser();
+        setUser(null);
+        go("login");
+      }}
+    >
+      {content}
+    </LecturerAppShell>
+  );
 }
