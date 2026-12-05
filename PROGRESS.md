@@ -694,3 +694,15 @@ database and the whole lecture passed. GitHub runs happen once the branches are 
   an HTML report. The NVD key comes from `NVD_API_KEY`, and the NVD data is cached by month in CI.
 - **Tests:** actionlint passes. `./mvnw verify` still passes and doesn't run the scan. A local run of the goal
   without NVD data resolved the plugin and stopped only at "database does not exist", as expected.
+
+## B11 follow-up – scanned CVEs fixed by upgrades – done 5 Dec 2026
+
+- Kotlin 2.4.21 for everything through `kotlin-bom` (CVE-2026-53914). The stray `kotlin-stdlib-common` 1.9.10
+  from google-genai → okhttp → okio is excluded.
+- Tika 3.3.3 (CVE-2026-66755), which brings PDFBox and xmpbox 3.0.8 (CVE-2026-33929).
+- opentelemetry-api (CVE-2026-54285) is a false positive: the CVE is in opentelemetry-js, and no Java release can
+  clear NVD's match. It is the only suppression, with a reason and expiry 2027-03-05.
+- Both workflows use GitHub's current action majors (Node 24). The pinned gitleaks-action v2 still runs on
+  Node 20.
+- **Tests:** `./mvnw verify` passes (241, including the PDF/Tika and 20 MB tests). actionlint passes. The scan
+  runs in CI (no local NVD data).
