@@ -570,10 +570,11 @@ top ten not shown yet. Dev DB: DEV101 sessions 7–8 (closed), runs ended.
 
 **Tests:** 208 backend tests pass (both generators against a local fake server, the API with a mocked generator,
 upload limits over real HTTP, both new flags). Real Gemini calls: 2 of 2 used, both 404, caused by the SDK
-calling the `v1` API; fixed by pinning `v1beta` with `gemini-flash-latest`. Not yet confirmed live.
+calling the `v1` API; fixed by pinning `v1beta` with `gemini-flash-latest`. A third, approved call passed: 4 drafts
+over 2 laps in ~30 s, stored as `draft`. The correct letters came back A–D in order (possible follow-up: shuffle).
 
 **Open points:** see TASKS B9 notes (failed generations don't use the cap, the global 21 MB multipart limit, no
 Tika time limit, AGENTS.md still mentions storing the IP). The frontend `FLAG_TEXT` needs the two new flags after
-`pnpm gen:api`. Dev DB: V8 and V9 applied (the IP column is dropped); quiz 3 "B9 AI check" in DEV101 is empty.
+`pnpm gen:api`. Dev DB: V8 and V9 applied (the IP column is dropped); quiz 3 "B9 AI check" in DEV101 holds the 4 AI drafts.
 
 **Next:** P18 – F7.
