@@ -4,6 +4,7 @@ import { restoreStudent } from "./api/student";
 import { currentPlay } from "./api/checkin";
 import CheckIn, { CheckedInScreen, type CheckedIn } from "./student/CheckIn";
 import { SignInLayout, SignInMessage } from "./student/SignInParts";
+import QuizPlayFlow from "./QuizPlay";
 import "./student-flow.css";
 
 export function StudentLayout({
@@ -41,7 +42,11 @@ type Screen =
       courseTitle?: string;
       checkedInAt: string | null;
       runId: string | null;
-    };
+    }
+  | { name: "quiz"; runId: string };
+
+/** How long "Checked in" shows before lap 1 opens on its own. */
+const CHECKED_IN_PAUSE_MS = 2_000;
 
 /**
  * The student entry: a signed-in student (Google + passkey, set up at /student) checks in to a lecture with the
@@ -74,14 +79,10 @@ export default function StudentEntryFlow() {
         // already checked in to a lecture whose quiz is running (a reload, or a second tab)
         const play = await currentPlay();
         if (!alive) return;
+        // a live run carries on where it left off; after a run ends, a reload starts at check-in
         setScreen(
           play && play.status !== "ended"
-            ? {
-                name: "checked-in",
-                courseCode: play.courseCode,
-                checkedInAt: null,
-                runId: play.runId,
-              }
+            ? { name: "quiz", runId: play.runId }
             : { name: "check-in" },
         );
       } catch {
@@ -113,6 +114,17 @@ export default function StudentEntryFlow() {
       runId: play && play.status !== "ended" ? play.runId : null,
     });
   }, []);
+
+  // after "Checked in", lap 1 opens on its own
+  const autoRun = screen.name === "checked-in" ? screen.runId : null;
+  useEffect(() => {
+    if (!autoRun) return;
+    const timer = window.setTimeout(
+      () => setScreen({ name: "quiz", runId: autoRun }),
+      CHECKED_IN_PAUSE_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [autoRun]);
 
   switch (screen.name) {
     case "loading":
@@ -158,7 +170,17 @@ export default function StudentEntryFlow() {
           courseCode={screen.courseCode}
           courseTitle={screen.courseTitle}
           checkedInAt={screen.checkedInAt}
-          hasQuiz={screen.runId !== null}
+          hasQuiz={autoRun !== null}
+          onStartQuiz={autoRun ? () => setScreen({ name: "quiz", runId: autoRun }) : undefined}
+        />
+      );
+    case "quiz":
+      return (
+        <QuizPlayFlow
+          runId={screen.runId}
+          offline={offline}
+          onDone={() => setScreen({ name: "check-in" })}
+          onCheckIn={() => setScreen({ name: "check-in" })}
         />
       );
     default:

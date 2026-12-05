@@ -762,3 +762,20 @@
   border-radius: 20px;
   box-shadow: var(--shadow-card);
 }
+
+/* ── F5: contract results ── */
+.results-note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.topic-results-card {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.topic-results-card h2 {
+  margin: 0;
+  font: var(--type-label);
+}

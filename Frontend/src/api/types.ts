@@ -20,6 +20,19 @@ export type ImportRow = Schemas["ImportRow"];
 export type CheckInRequest = Schemas["CheckInRequest"];
 export type CheckInResult = Schemas["CheckInResult"];
 export type PlayState = Schemas["PlayState"];
+export type PlayEvent = Schemas["PlayEvent"];
+export type OptionLetter = Schemas["OptionLetter"];
+export type ServedLap = Schemas["ServedLap"];
+export type ServedQuestion = Schemas["ServedQuestion"];
+export type AnswerItem = Schemas["AnswerItem"];
+export type AnswerAck = Schemas["AnswerAck"];
+export type StreamTicket = Schemas["StreamTicket"];
+/** The quiz run's ranking as the contract sends it (the hand-written `RankingSnapshot` is the old PIN shape). */
+export type RunRanking = Schemas["RankingSnapshot"];
+export type RunRankRow = Schemas["RankRow"];
+export type OwnRank = Schemas["OwnRank"];
+export type StudentResult = Schemas["StudentResult"];
+export type PlayReviewQuestion = Schemas["ReviewQuestion"];
 
 /*
  * Legacy B1 PIN-quiz types below. They describe the routes the current screens still call and are replaced by
