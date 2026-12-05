@@ -595,8 +595,13 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - Small differences from the Done-when list:
     - The image is `mariadb:11.4` (the agreed LTS) rather than `mariadb:11`.
     - `deploy/.gitignore` ignores `.env`, `frontend-dist/` and `backups/`; the root `.gitignore` is locked.
-  - CI isn't run yet (nothing is pushed). Dependency-Check needs a repository secret `NVD_API_KEY`. The workflow
-    uses `Dependency-Check_Action@main`; pin it to a commit once it has run.
+  - CI isn't run yet (nothing is pushed). Dependency-Check needs a repository secret `NVD_API_KEY`.
+  - Follow-up (5 Dec 2026, approved): the Docker `Dependency-Check_Action` failed with "JAVA_HOME is not defined
+    correctly" (setup-java's JAVA_HOME leaked into its container). It was replaced by `dependency-check-maven`
+    13.0.0 in a `security-scan` profile of `pom.xml`, so normal `test` and `verify` don't run it. CI runs
+    `./mvnw -Psecurity-scan dependency-check:check` with `NVD_API_KEY` from secrets. NVD data lives in
+    `~/.dependency-check/data` and is cached by month with `actions/cache` restore and save. It is saved even when
+    the scan fails, so the next run skips the download. The HTML report is uploaded on failure.
   - `backup.sh` prunes inside the db container, because the archives are owned by the container's root.
   - The forwarded-header test checks both cases (trusted proxy: per client; untrusted: the header is ignored). It
     fails with the strategy set to `none`.

@@ -134,4 +134,30 @@
       </plugin>
     </plugins>
   </build>
+  <profiles>
+    <!-- OWASP Dependency-Check, only with -Psecurity-scan (CI: ./mvnw -Psecurity-scan dependency-check:check).
+         Fails on CVSS 7 or higher. The NVD API key is read from the NVD_API_KEY environment variable. -->
+    <profile>
+      <id>security-scan</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.owasp</groupId>
+            <artifactId>dependency-check-maven</artifactId>
+            <version>13.0.0</version>
+            <configuration>
+              <failBuildOnCVSS>7</failBuildOnCVSS>
+              <formats>
+                <format>HTML</format>
+              </formats>
+              <nvdApiKeyEnvironmentVariable>NVD_API_KEY</nvdApiKeyEnvironmentVariable>
+              <!-- outside the Maven repository so CI can cache it on its own -->
+              <dataDirectory>${user.home}/.dependency-check/data</dataDirectory>
+              <skipTestScope>true</skipTestScope>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

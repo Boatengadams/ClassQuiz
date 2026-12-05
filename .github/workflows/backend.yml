@@ -60,24 +60,34 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
-      # resolve the runtime jars so the scan sees exactly what ships
-      - run: ./mvnw -B -ntp -q dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/deps
-      - uses: dependency-check/Dependency-Check_Action@1e54355a8b4c8abaa8cc7d0b70aa655a3bb15a6c # main on 5 Dec 2026
-        # needs the repository secret NVD_API_KEY (free from nvd.nist.gov); without it the NVD download stalls
-        # Third-party actions are pinned to a commit. The key has to go on the CLI's command line (the action runs the
-        # dependency-check CLI, which takes no env var for it); GitHub masks secrets in the log.
+      - name: Month for the NVD cache key
+        id: month
+        run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      # The NVD database (dataDirectory in the pom's security-scan profile). A new cache each month; within a month
+      # the plugin brings it up to date itself, and older months seed the download through restore-keys.
+      - name: Restore the NVD data
+        id: nvd-cache
+        uses: actions/cache/restore@v4
         with:
-          project: classquiz-backend
-          path: target/deps
-          format: HTML
-          out: reports
-          args: >-
-            --failOnCVSS 7
-            --nvdApiKey ${{ secrets.NVD_API_KEY }}
+          path: ~/.dependency-check/data
+          key: nvd-dc13-${{ steps.month.outputs.month }}
+          restore-keys: nvd-dc13-
+      # Fails on CVSS 7 or higher. Needs the repository secret NVD_API_KEY (free from nvd.nist.gov).
+      - name: Scan the dependencies
+        run: ./mvnw -B -ntp -Psecurity-scan dependency-check:check
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+      # saved even when the scan fails on a CVE, so the next run doesn't download the NVD again
+      - name: Save the NVD data
+        if: always() && steps.nvd-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.dependency-check/data
+          key: nvd-dc13-${{ steps.month.outputs.month }}
       - name: Keep the report
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: dependency-check-report
-          path: reports/
+          path: target/dependency-check-report.html
           retention-days: 14
