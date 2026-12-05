@@ -658,3 +658,18 @@ with a timeout showed the right figures; 360 px has no horizontal scroll.
 tests still pass.
 
 **Next:** P22 – B11.
+
+## P22 – B11 Deployment, CI and load test – done 5 Dec 2026
+
+- Deployment for one VPS: Docker Compose runs MariaDB 11.4, the API (non-root, Java 21 JRE, `prod` profile) and
+  Caddy (HTTPS, the web app, `/api` with SSE unbuffered, 21 MiB / 2 MiB body limits). Nightly backups keep 14.
+- The prod profile trusts `X-Forwarded-For` only from the proxy, with a test (2 new files, approved).
+- Backend CI: `./mvnw verify`, Gitleaks and OWASP Dependency-Check (CVSS 7 or higher fails; needs the secret
+  `NVD_API_KEY`).
+- k6 load test with 500 fake students (local and test stacks only).
+
+**Tests:** 241 backend tests pass. The whole stack ran locally over HTTPS. Load test: all 500 recorded once with
+0 errors. **p95 was 865 ms at 50 at a time (fails the 500 ms target) and 72 ms at 10 at a time**, all on one
+laptop running everything. Rerun on the real VPS.
+
+**Next:** P23 – F12.
