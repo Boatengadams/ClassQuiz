@@ -22,8 +22,16 @@ class DevSeedTest extends MariaDbTestBase {
 
     @Test
     void loadsSampleDataUnderDevProfile() {
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM questions WHERE quiz_id = 1", Integer.class)).isEqualTo(6);
-        assertThat(jdbc.queryForObject("SELECT pin FROM sessions WHERE id = 1", String.class)).isEqualTo("123456");
+        Long quiz = jdbc.queryForObject("SELECT MIN(q.id) FROM quizzes q JOIN courses c ON c.id = q.course_id "
+                + "WHERE c.code = 'DEV101' AND q.title = 'Intro to Operating Systems'", Long.class);
+        assertThat(quiz).isNotNull();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM questions WHERE quiz_id = ?", Integer.class, quiz))
+                .isEqualTo(6);
+        assertThat(jdbc.queryForObject("SELECT status FROM quizzes WHERE id = ?", String.class, quiz)).isEqualTo("ready");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM quiz_laps WHERE quiz_id = ?", Integer.class, quiz))
+                .isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT c.lecturer_id = l.id FROM courses c JOIN lecturers l "
+                + "ON l.email = 'lecturer@classquiz.local' WHERE c.code = 'DEV101'", Boolean.class)).isTrue();
     }
 
     @Test

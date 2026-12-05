@@ -1,0 +1,249 @@
+package com.quiz.quiz;
+
+import com.quiz.common.ApiException;
+import com.quiz.common.RateLimiter;
+import com.quiz.common.RateLimiter.Limit;
+import com.quiz.quiz.QuizDtos.AnswerAck;
+import com.quiz.quiz.QuizDtos.AnswerItem;
+import com.quiz.quiz.QuizDtos.LapAccuracy;
+import com.quiz.quiz.QuizDtos.PlayState;
+import com.quiz.quiz.QuizDtos.RankingSnapshot;
+import com.quiz.quiz.QuizDtos.ReviewQuestion;
+import com.quiz.quiz.QuizDtos.ServedLap;
+import com.quiz.quiz.QuizDtos.ServedQuestion;
+import com.quiz.quiz.QuizDtos.StudentResult;
+import com.quiz.quiz.QuizDtos.SubmitAnswersRequest;
+import com.quiz.quiz.QuizDtos.TopicAccuracy;
+import com.quiz.quiz.RunRepository.Run;
+import com.quiz.quiz.RunRepository.Scored;
+import com.quiz.quiz.RunRepository.Target;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+/** The student side of a quiz run. Only students checked in to the run's lecture session may play. */
+@Service
+public class PlayService {
+
+    static final Duration CURRENT_WINDOW = Duration.ofHours(12);
+    static final int MIN_CREDIT_MS = 300;
+    static final Limit ANSWERS = new Limit("answers", 120, Duration.ofMinutes(1));
+
+    private final RunRepository runs;
+    private final RankingService ranking;
+    private final RateLimiter limiter;
+    private final Clock clock;
+
+    public PlayService(RunRepository runs, RankingService ranking, RateLimiter limiter, Clock clock) {
+        this.runs = runs;
+        this.ranking = ranking;
+        this.limiter = limiter;
+        this.clock = clock;
+    }
+
+    /** The run if it exists (404) and the student is checked in to its lecture session (403). */
+    Run playable(Me me, String runId) {
+        long id = Me.parse(runId, "run_not_found", "No such quiz run.");
+        Run run = runs.find(id).orElseThrow(PlayService::runNotFound);
+        if (!me.student() || !runs.checkedIn(run.id(), me.id())) {
+            throw ApiException.forbidden("not_checked_in", "Check in to this lecture to play its quiz.");
+        }
+        return run;
+    }
+
+    public PlayState current(Me me) {
+        if (!me.student()) {
+            throw ApiException.forbidden("forbidden", "Only students play quizzes.");
+        }
+        long runId = runs.currentRun(me.id(), clock.instant().minus(CURRENT_WINDOW))
+                .orElseThrow(() -> ApiException.notFound("no_active_quiz", "There is no quiz for you right now."));
+        return state(runs.find(runId).orElseThrow(PlayService::runNotFound), me.id());
+    }
+
+    public PlayState state(Me me, String runId) {
+        return state(playable(me, runId), me.id());
+    }
+
+    PlayState state(Run run, long studentId) {
+        return new PlayState(String.valueOf(run.id()), String.valueOf(run.lectureSessionId()), run.title(),
+                run.courseCode(), run.ended() ? "ended" : "live", run.laps(), run.unlockedLap(),
+                run.lapReleasedAt().toString(), runs.answeredLaps(run.id(), studentId), run.answersReleased());
+    }
+
+    /** The first fetch fixes the student's questions for the lap; later fetches return the same list. */
+    @Transactional
+    public ServedLap lap(Me me, String runId, int lap) {
+        Run run = playable(me, runId);
+        if (lap < 1 || lap > run.laps()) {
+            throw ApiException.notFound("no_such_lap", "This quiz has no lap " + lap + ".");
+        }
+        if (afterGrace(run)) {
+            throw ApiException.conflict("run_ended", "This quiz has ended.");
+        }
+        if (lap > run.unlockedLap()) {
+            throw ApiException.conflict("lap_locked", "Lap " + lap + " isn't open yet.");
+        }
+        Instant now = clock.instant();
+        if (runs.claimLap(run.id(), me.id(), lap, now)) {
+            List<Long> ids = QuestionOrder.serve(runs.approvedIds(run.quizId(), lap), run.randomise(),
+                    runs.questionsPerStudent(run.quizId(), lap), run.id(), me.id(), lap);
+            runs.insertServed(run.id(), me.id(), lap, ids);
+        }
+        Instant servedAt = runs.servedAt(run.id(), me.id(), lap).orElse(now);
+        List<ServedQuestion> questions = runs.served(run.id(), me.id(), lap).stream()
+                .map(q -> new ServedQuestion(String.valueOf(q.questionId()), q.number(), q.topic(), q.text(),
+                        q.options(), q.seconds())).toList();
+        return new ServedLap(lap, servedAt.toString(), questions, runs.answeredIds(run.id(), me.id(), lap));
+    }
+
+    /**
+     * Stores answers once each. Time is the server's: from when the student was served the lap (or their previous
+     * answer in it), capped at the question's seconds; a client {@code elapsedMs} may only lower it. Under
+     * 300 ms gets no credit.
+     */
+    @Transactional
+    public AnswerAck answer(Me me, String runId, SubmitAnswersRequest req) {
+        Run run = playable(me, runId);
+        limiter.check(ANSWERS, String.valueOf(me.id()));
+        if (afterGrace(run)) {
+            throw ApiException.conflict("run_ended", "This quiz has ended.");
+        }
+        Map<Long, Target> served = new HashMap<>();
+        for (Target t : runs.targets(run.id(), me.id())) {
+            served.put(t.questionId(), t);
+        }
+        Map<Long, AnswerItem> items = new LinkedHashMap<>();
+        Set<String> notServed = new LinkedHashSet<>();
+        for (AnswerItem item : req.answers()) {
+            Long id = parse(item.questionId());
+            if (id == null || !served.containsKey(id)) {
+                notServed.add(item.questionId());
+            } else {
+                items.putIfAbsent(id, item);
+            }
+        }
+        if (!notServed.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "not_served", "Some answers are for questions you weren't given.",
+                    Map.of("questionIds", List.copyOf(notServed)));
+        }
+        for (Long id : items.keySet()) {
+            if (served.get(id).lap() > run.unlockedLap()) {
+                throw ApiException.conflict("lap_locked", "That lap isn't open.");
+            }
+        }
+        Instant now = clock.instant();
+        Map<Integer, Instant> lapClock = new HashMap<>();
+        boolean stored = false;
+        List<String> acknowledged = new ArrayList<>();
+        for (Map.Entry<Long, AnswerItem> entry : items.entrySet()) {
+            Target t = served.get(entry.getKey());
+            AnswerItem item = entry.getValue();
+            if (!t.answered()) {
+                Instant from = lapClock.computeIfAbsent(t.lap(), l -> t.lastAnswerAt() != null
+                        && t.lastAnswerAt().isAfter(t.servedAt()) ? t.lastAnswerAt() : t.servedAt());
+                int timeMs = timeMs(from, now, item.elapsedMs(), t.seconds(), t.servedAt());
+                boolean correct = item.option() != null && item.option().equals(t.correct()) && timeMs >= MIN_CREDIT_MS;
+                stored |= runs.insertAnswer(run.id(), me.id(), t.questionId(), t.lap(), item.option(), timeMs, correct,
+                        now);
+                lapClock.put(t.lap(), now);
+            }
+            acknowledged.add(String.valueOf(t.questionId()));
+        }
+        if (stored) {
+            ranking.changed(run.id());
+        }
+        return new AnswerAck(acknowledged, ranking.forStudent(run, me.id()));
+    }
+
+    /**
+     * Server time since {@code from}; a client time may only lower it, and never below what the server allows
+     * since the lap was served (a batch of answers sent together keeps the client's per-question times).
+     */
+    static int timeMs(Instant from, Instant now, Integer elapsedMs, int seconds, Instant servedAt) {
+        long server = Math.max(0, Duration.between(from, now).toMillis());
+        long sinceServed = Math.max(0, Duration.between(servedAt, now).toMillis());
+        long time = server;
+        if (elapsedMs != null) {
+            time = Math.min(elapsedMs, sinceServed);
+        }
+        return (int) Math.min(time, seconds * 1000L);
+    }
+
+    public RankingSnapshot ranking(Me me, String runId) {
+        Run run = playable(me, runId);
+        return ranking.forStudent(run, me.id());
+    }
+
+    public StudentResult result(Me me, String runId) {
+        Run run = playable(me, runId);
+        RankingSnapshot r = ranking.forStudent(run, me.id());
+        List<Scored> scored = runs.scored(run.id(), me.id());
+        Map<String, int[]> topics = new LinkedHashMap<>();
+        Map<Integer, int[]> laps = new LinkedHashMap<>();
+        Instant last = null;
+        boolean complete = !scored.isEmpty();
+        for (Scored s : scored) {
+            int hit = Boolean.TRUE.equals(s.answeredCorrectly()) ? 1 : 0;
+            if (s.topic() != null) {
+                int[] t = topics.computeIfAbsent(s.topic(), k -> new int[2]);
+                t[0] += hit;
+                t[1]++;
+            }
+            int[] l = laps.computeIfAbsent(s.lap(), k -> new int[2]);
+            l[0] += hit;
+            l[1]++;
+            if (s.receivedAt() == null) {
+                complete = false;
+            } else if (last == null || s.receivedAt().isAfter(last)) {
+                last = s.receivedAt();
+            }
+        }
+        complete = complete && laps.size() == run.laps();
+        return new StudentResult(r.status(), r.studentCount(), r.own(), r.topTen(), r.answersReleased(),
+                String.valueOf(run.id()), run.title(), run.courseCode(), complete ? Objects.toString(last) : null,
+                topics.entrySet().stream().map(e -> new TopicAccuracy(e.getKey(), share(e.getValue()))).toList(),
+                laps.entrySet().stream().map(e -> new LapAccuracy(e.getKey(), share(e.getValue()))).toList());
+    }
+
+    public List<ReviewQuestion> review(Me me, String runId) {
+        Run run = playable(me, runId);
+        if (!run.answersReleased()) {
+            throw ApiException.forbidden("answers_not_released", "Your lecturer hasn't released the answers yet.");
+        }
+        return runs.scored(run.id(), me.id()).stream().map(s -> new ReviewQuestion(String.valueOf(s.questionId()),
+                s.lap(), s.number(), s.topic(), s.text(), s.options(), s.chosen(), s.correct(), s.explanation(),
+                s.receivedAt() == null ? null : s.answeredCorrectly())).toList();
+    }
+
+    private boolean afterGrace(Run run) {
+        return run.ended() && clock.instant().isAfter(run.endedAt().plus(RankingService.GRACE));
+    }
+
+    private static double share(int[] hitsOfTotal) {
+        return hitsOfTotal[1] == 0 ? 0 : (double) hitsOfTotal[0] / hitsOfTotal[1];
+    }
+
+    private static Long parse(String value) {
+        try {
+            return Long.parseLong(value);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    static ApiException runNotFound() {
+        return ApiException.notFound("run_not_found", "No such quiz run.");
+    }
+}

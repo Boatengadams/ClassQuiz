@@ -31,6 +31,15 @@ public class StreamTickets {
 
     /** Who the ticket is for and which stream it opens. */
     public record Ticket(Who owner, String stream, long id, Instant expiresAt) {
+
+        /** The caller the ticket was issued to (a student, lecturer or admin id). */
+        public long ownerId() {
+            return owner.id();
+        }
+
+        public boolean ownerIsStudent() {
+            return owner.student();
+        }
     }
 
     private final Cache<String, Ticket> tickets = Caffeine.newBuilder()

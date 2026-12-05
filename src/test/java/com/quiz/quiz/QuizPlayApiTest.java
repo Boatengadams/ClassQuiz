@@ -1,0 +1,582 @@
+package com.quiz.quiz;
+
+import com.quiz.MariaDbTestBase;
+import com.quiz.TestAuth;
+import com.quiz.common.JwtService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** B8 against MariaDB: quizzes, runs linked to lecture sessions, the play rules, timing, ranking and events. */
+class QuizPlayApiTest extends MariaDbTestBase {
+
+    static final List<List<Double>> HALL = List.of(
+            List.of(-1.5730, 6.6740), List.of(-1.5720, 6.6740), List.of(-1.5720, 6.6748),
+            List.of(-1.5730, 6.6748), List.of(-1.5730, 6.6740));
+
+    @Autowired MockMvc mvc;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired JwtService jwt;
+    @Autowired ObjectMapper mapper;
+    @Autowired RankingService ranking;
+    @LocalServerPort int port;
+
+    String admin;
+    String lecturer;
+    String otherLecturer;
+    long courseId;
+    long venueId;
+    String prefix;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        admin = TestAuth.adminBearer(jwt, jdbc);
+        long lecturerId = TestAuth.createLecturer(jdbc, TestAuth.uniqueEmail("b8"), "pw-123456789");
+        lecturer = TestAuth.bearer(jwt, lecturerId, "LECTURER");
+        otherLecturer = TestAuth.bearer(jwt, TestAuth.createLecturer(jdbc, TestAuth.uniqueEmail("b8o"),
+                "pw-123456789"), "LECTURER");
+        prefix = UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+        jdbc.update("INSERT INTO courses (code, title, term, lecturer_id) VALUES (?, 'Marketing', '2026/27', ?)",
+                "MK" + prefix, lecturerId);
+        courseId = jdbc.queryForObject("SELECT id FROM courses WHERE code = ?", Long.class, "MK" + prefix);
+        venueId = json(send(post("/venues"), admin, Map.of("name", "Hall " + prefix,
+                "area", Map.of("type", "Polygon", "coordinates", List.of(HALL)))).andExpect(status().isCreated()))
+                .get("id").asLong();
+    }
+
+    // ── helpers ──
+
+    private ResultActions send(MockHttpServletRequestBuilder req, String bearer, Object body) throws Exception {
+        return mvc.perform(req.header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsString(body)));
+    }
+
+    private ResultActions call(MockHttpServletRequestBuilder req, String bearer) throws Exception {
+        return mvc.perform(req.header("Authorization", bearer));
+    }
+
+    private JsonNode json(ResultActions result) throws Exception {
+        return mapper.readTree(result.andReturn().getResponse().getContentAsString());
+    }
+
+    private static Map<String, Object> question(int lap, String text, String correct) {
+        Map<String, Object> q = new HashMap<>();
+        q.put("lap", lap);
+        q.put("topic", "Pricing");
+        q.put("text", text);
+        q.put("options", List.of("Raise prices", "Cut costs", "Hold", "Exit"));
+        q.put("correct", correct);
+        q.put("explanation", "Because of demand.");
+        q.put("seconds", 30);
+        return q;
+    }
+
+    /** n questions in lap 1 (all answer "A") and m in lap 2. */
+    private Map<String, Object> quizBody(boolean randomise, Integer x, int n, int m, String status) {
+        List<Map<String, Object>> questions = new ArrayList<>();
+        for (int i = 1; i <= n; i++) {
+            questions.add(question(1, "Lap 1 case " + i, "A"));
+        }
+        for (int i = 1; i <= m; i++) {
+            questions.add(question(2, "Lap 2 case " + i, "B"));
+        }
+        Map<String, Object> lap1 = new HashMap<>();
+        lap1.put("lap", 1);
+        lap1.put("questionsPerStudent", x);
+        return new HashMap<>(Map.of("courseId", String.valueOf(courseId), "title", "Pricing cases " + prefix,
+                "status", status, "randomise", randomise, "defaultSeconds", 30,
+                "laps", m > 0 ? List.of(lap1, Map.of("lap", 2)) : List.of(lap1), "questions", questions));
+    }
+
+    private JsonNode createQuiz(Map<String, Object> body) throws Exception {
+        return json(send(post("/quizzes"), lecturer, body).andExpect(status().isCreated()));
+    }
+
+    private JsonNode openWithQuiz(String quizId) throws Exception {
+        return json(send(post("/lecture-sessions"), lecturer, Map.of("courseId", String.valueOf(courseId),
+                "venueId", String.valueOf(venueId), "quizId", quizId)).andExpect(status().isCreated()));
+    }
+
+    private long student(String index, String name) {
+        jdbc.update("INSERT INTO register_rows (course_id, name, ref_id, index_number) VALUES (?, ?, ?, ?)",
+                courseId, name, "R" + index, index);
+        jdbc.update("INSERT IGNORE INTO students (index_number) VALUES (?)", index);
+        jdbc.update("UPDATE students SET google_sub = ? WHERE index_number = ?", "sub-" + index, index);
+        return jdbc.queryForObject("SELECT id FROM students WHERE index_number = ?", Long.class, index);
+    }
+
+    private String token(long studentId) {
+        return "Bearer " + jwt.issue(String.valueOf(studentId), "STUDENT", "STUDENT", true).value();
+    }
+
+    /** Registers, links and checks in a student; returns their bearer. */
+    private String checkedIn(JsonNode session, String index, String name) throws Exception {
+        String t = token(student(index, name));
+        JsonNode r = json(send(post("/checkin"), t, Map.of("code", session.get("code").asString(), "indexNumber", index,
+                "lat", 6.6744, "lng", -1.5725, "accuracy", 10)).andExpect(status().isCreated()));
+        assertThat(r.get("runId").asString()).isEqualTo(session.get("runId").asString());
+        return t;
+    }
+
+    private List<String> lapIds(String bearer, String runId, int lap) throws Exception {
+        JsonNode served = json(call(get("/quiz-runs/" + runId + "/laps/" + lap), bearer).andExpect(status().isOk()));
+        List<String> ids = new ArrayList<>();
+        served.get("questions").forEach(q -> ids.add(q.get("id").asString()));
+        return ids;
+    }
+
+    private JsonNode answer(String bearer, String runId, List<Map<String, Object>> answers) throws Exception {
+        return json(send(post("/quiz-runs/" + runId + "/answers"), bearer, Map.of("answers", answers))
+                .andExpect(status().isOk()));
+    }
+
+    private static Map<String, Object> ans(String questionId, String option, Integer elapsedMs) {
+        Map<String, Object> a = new HashMap<>();
+        a.put("questionId", questionId);
+        a.put("option", option);
+        if (elapsedMs != null) {
+            a.put("elapsedMs", elapsedMs);
+        }
+        return a;
+    }
+
+    /** Moves the student's first serving of the lap into the past, so answers take measurable time. */
+    private void servedSecondsAgo(String runId, String bearer, int lap, int seconds) {
+        long studentId = Long.parseLong(jwt.decoder().decode(bearer.substring(7)).getSubject());
+        jdbc.update("UPDATE served_laps SET served_at = NOW(3) - INTERVAL ? SECOND WHERE run_id = ? AND student_id = ? "
+                + "AND lap = ?", seconds, Long.parseLong(runId), studentId, lap);
+    }
+
+    // ── quizzes ──
+
+    @Test
+    void lecturersCreateReadUpdateApproveAndDeleteQuizzes() throws Exception {
+        JsonNode quiz = createQuiz(quizBody(false, null, 2, 1, "draft"));
+        String id = quiz.get("id").asString();
+        assertThat(quiz.get("questionCount").asInt()).isEqualTo(3);
+        assertThat(quiz.get("draftCount").asInt()).isZero();
+        assertThat(quiz.get("laps").get(0).get("approvedCount").asInt()).isEqualTo(2);
+        assertThat(quiz.get("questions").get(0).get("correct").asString()).isEqualTo("A");
+        assertThat(quiz.get("questions").get(0).get("options").size()).isEqualTo(4);
+        assertThat(quiz.get("questions").get(1).get("position").asInt()).isEqualTo(2);
+
+        call(get("/quizzes/" + id), otherLecturer).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("quiz_not_found"));
+        call(get("/quizzes/" + id), admin).andExpect(status().isOk());
+        JsonNode list = json(mvc.perform(get("/quizzes").param("courseId", String.valueOf(courseId))
+                .header("Authorization", lecturer)).andExpect(status().isOk()));
+        assertThat(list.size()).isEqualTo(1);
+        assertThat(list.get(0).has("questions")).isFalse();
+
+        // replace: keep the first question (edited), drop the second, add one; version must match
+        Map<String, Object> update = quizBody(true, null, 0, 0, "ready");
+        Map<String, Object> kept = question(1, "Edited case", "C");
+        kept.put("id", quiz.get("questions").get(0).get("id").asString());
+        update.put("questions", List.of(kept, question(1, "New case", "D")));
+        update.put("laps", List.of(Map.of("lap", 1)));
+        update.put("version", quiz.get("version").asInt());
+        JsonNode updated = json(send(put("/quizzes/" + id), lecturer, update).andExpect(status().isOk()));
+        assertThat(updated.get("questionCount").asInt()).isEqualTo(2);
+        assertThat(updated.get("randomise").asBoolean()).isTrue();
+        assertThat(updated.get("questions").get(0).get("text").asString()).isEqualTo("Edited case");
+        assertThat(updated.get("questions").get(0).get("id").asString()).isEqualTo(kept.get("id"));
+        send(put("/quizzes/" + id), lecturer, update).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("quiz_edit_conflict"));
+
+        Map<String, Object> stranger = new HashMap<>(update);
+        Map<String, Object> foreign = question(1, "Not mine", "A");
+        foreign.put("id", "999999");
+        stranger.put("questions", List.of(foreign));
+        stranger.put("version", updated.get("version").asInt());
+        send(put("/quizzes/" + id), lecturer, stranger).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("question_not_in_quiz"));
+
+        // an AI draft stays a draft when edited, and is approved through the approve route
+        jdbc.update("UPDATE questions SET status = 'draft', ai_generated = TRUE WHERE id = ?",
+                Long.parseLong((String) kept.get("id")));
+        Map<String, Object> again = new HashMap<>(update);
+        again.put("version", updated.get("version").asInt());
+        JsonNode afterEdit = json(send(put("/quizzes/" + id), lecturer, again).andExpect(status().isOk()));
+        assertThat(afterEdit.get("draftCount").asInt()).isEqualTo(1);
+        send(post("/quizzes/" + id + "/questions/approve"), lecturer, Map.of("questionIds", List.of("999999")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("question_not_in_quiz"));
+        JsonNode approved = json(send(post("/quizzes/" + id + "/questions/approve"), lecturer,
+                Map.of("questionIds", List.of(kept.get("id")))).andExpect(status().isOk()));
+        assertThat(approved.get("draftCount").asInt()).isZero();
+
+        call(delete("/quizzes/" + id), otherLecturer).andExpect(status().isNotFound());
+        call(delete("/quizzes/" + id), lecturer).andExpect(status().isNoContent());
+        call(get("/quizzes/" + id), lecturer).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void lapSettingsAreChecked() throws Exception {
+        Map<String, Object> gap = quizBody(false, null, 2, 0, "draft");
+        gap.put("laps", List.of(Map.of("lap", 1), Map.of("lap", 3)));
+        send(post("/quizzes"), lecturer, gap).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("invalid_lap_settings"));
+        Map<String, Object> outside = quizBody(false, null, 2, 1, "draft");
+        outside.put("laps", List.of(Map.of("lap", 1)));
+        send(post("/quizzes"), lecturer, outside).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("invalid_lap_settings"));
+        send(post("/quizzes"), lecturer, quizBody(false, 3, 2, 0, "draft")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("invalid_lap_settings"));
+        Map<String, Object> threeOptions = quizBody(false, null, 1, 0, "draft");
+        Map<String, Object> q = question(1, "Short", "A");
+        q.put("options", List.of("a", "b", "c"));
+        threeOptions.put("questions", List.of(q));
+        send(post("/quizzes"), lecturer, threeOptions).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("validation_failed"));
+        Map<String, Object> notMine = quizBody(false, null, 1, 0, "draft");
+        send(post("/quizzes"), otherLecturer, notMine).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("course_not_found"));
+    }
+
+    @Test
+    void aLectureOpensOnlyWithAReadyQuizOfItsCourse() throws Exception {
+        String draft = createQuiz(quizBody(false, null, 2, 0, "draft")).get("id").asString();
+        send(post("/lecture-sessions"), lecturer, Map.of("courseId", String.valueOf(courseId),
+                "venueId", String.valueOf(venueId), "quizId", draft)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("quiz_not_ready"));
+
+        // a quiz of the same lecturer's other course
+        jdbc.update("INSERT INTO courses (code, title, term, lecturer_id) SELECT ?, 'Other', '2026/27', lecturer_id "
+                + "FROM courses WHERE id = ?", "OT" + prefix, courseId);
+        long other = jdbc.queryForObject("SELECT id FROM courses WHERE code = ?", Long.class, "OT" + prefix);
+        Map<String, Object> body = quizBody(false, null, 1, 0, "ready");
+        body.put("courseId", String.valueOf(other));
+        String elsewhere = createQuiz(body).get("id").asString();
+        send(post("/lecture-sessions"), lecturer, Map.of("courseId", String.valueOf(courseId),
+                "venueId", String.valueOf(venueId), "quizId", elsewhere)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("quiz_course_mismatch"));
+
+        JsonNode quiz = createQuiz(quizBody(false, null, 2, 1, "ready"));
+        JsonNode session = openWithQuiz(quiz.get("id").asString());
+        assertThat(session.get("runId").isNull()).isFalse();
+        assertThat(session.get("quizTitle").asString()).isEqualTo("Pricing cases " + prefix);
+
+        // while the run is live, the quiz can't be edited; it can never be deleted once run
+        Map<String, Object> update = quizBody(false, null, 2, 1, "ready");
+        update.put("version", quiz.get("version").asInt());
+        send(put("/quizzes/" + quiz.get("id").asString()), lecturer, update).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("quiz_in_use"));
+        call(delete("/quizzes/" + quiz.get("id").asString()), lecturer).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("quiz_in_use"));
+    }
+
+    // ── play ──
+
+    @Test
+    void onlyCheckedInStudentsPlayAndLapsUnlockInOrder() throws Exception {
+        JsonNode session = openWithQuiz(createQuiz(quizBody(false, null, 3, 2, "ready")).get("id").asString());
+        String runId = session.get("runId").asString();
+        String outsider = token(student(prefix + "X1", "Not Here"));
+        call(get("/quiz-runs/" + runId + "/state"), outsider).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("not_checked_in"));
+        call(get("/quiz-runs/" + runId + "/laps/1"), outsider).andExpect(status().isForbidden());
+        call(get("/play/current"), outsider).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("no_active_quiz"));
+
+        String kofi = checkedIn(session, prefix + "01", "Kofi Mensah");
+        JsonNode state = json(call(get("/play/current"), kofi).andExpect(status().isOk()));
+        assertThat(state.get("runId").asString()).isEqualTo(runId);
+        assertThat(state.get("unlockedLap").asInt()).isEqualTo(1);
+        assertThat(state.get("laps").asInt()).isEqualTo(2);
+
+        String lap1 = call(get("/quiz-runs/" + runId + "/laps/1"), kofi).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(lap1).doesNotContain("correct").doesNotContain("explanation").doesNotContain("Because of demand");
+        assertThat(mapper.readTree(lap1).get("questions").get(0).get("number").asInt()).isEqualTo(1);
+        call(get("/quiz-runs/" + runId + "/laps/2"), kofi).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("lap_locked"));
+        call(get("/quiz-runs/" + runId + "/laps/3"), kofi).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("no_such_lap"));
+
+        send(post("/quiz-runs/" + runId + "/unlock"), lecturer, Map.of("lap", 3)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("invalid_lap"));
+        send(post("/quiz-runs/" + runId + "/unlock"), otherLecturer, Map.of("lap", 2)).andExpect(status().isNotFound());
+        send(post("/quiz-runs/" + runId + "/unlock"), kofi, Map.of("lap", 2)).andExpect(status().isForbidden());
+        send(post("/quiz-runs/" + runId + "/unlock"), lecturer, Map.of("lap", 2)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.unlockedLap").value(2));
+        assertThat(lapIds(kofi, runId, 2)).hasSize(2);
+    }
+
+    @Test
+    void randomiseGivesEachStudentTheirOwnStableOrder() throws Exception {
+        JsonNode session = openWithQuiz(createQuiz(quizBody(true, null, 8, 0, "ready")).get("id").asString());
+        String runId = session.get("runId").asString();
+        String a = checkedIn(session, prefix + "11", "Ama Owusu");
+        String b = checkedIn(session, prefix + "12", "Yaw Boateng");
+        List<String> first = lapIds(a, runId, 1);
+        List<String> second = lapIds(b, runId, 1);
+        assertThat(first).hasSize(8).containsExactlyInAnyOrderElementsOf(second);
+        assertThat(first).isNotEqualTo(second);
+        assertThat(lapIds(a, runId, 1)).isEqualTo(first);   // a reload gives the same order
+        // the order is the documented seed's
+        long runNumber = Long.parseLong(runId);
+        long studentA = Long.parseLong(jwt.decoder().decode(a.substring(7)).getSubject());
+        List<Long> inPosition = jdbc.queryForList("SELECT id FROM questions WHERE quiz_id = ? ORDER BY position",
+                Long.class, Long.parseLong(session.get("quizId").asString()));
+        assertThat(QuestionOrder.serve(inPosition, true, null, runNumber, studentA, 1).stream().map(String::valueOf)
+                .toList()).isEqualTo(first);
+    }
+
+    @Test
+    void withoutRandomiseEveryoneGetsThePositionOrder() throws Exception {
+        JsonNode session = openWithQuiz(createQuiz(quizBody(false, null, 4, 0, "ready")).get("id").asString());
+        String runId = session.get("runId").asString();
+        List<String> a = lapIds(checkedIn(session, prefix + "21", "Esi Ofori"), runId, 1);
+        List<String> b = lapIds(checkedIn(session, prefix + "22", "Kojo Asare"), runId, 1);
+        assertThat(a).isEqualTo(b);
+        assertThat(a.stream().map(Long::parseLong).toList()).isSorted();
+    }
+
+    @Test
+    void eachStudentGetsXOfTheLapsNQuestionsAndIsScoredOnThoseOnly() throws Exception {
+        JsonNode session = openWithQuiz(createQuiz(quizBody(true, 3, 5, 0, "ready")).get("id").asString());
+        String runId = session.get("runId").asString();
+        String a = checkedIn(session, prefix + "31", "Akua Darko");
+        String b = checkedIn(session, prefix + "32", "Nana Adjei");
+        List<String> servedA = lapIds(a, runId, 1);
+        List<String> servedB = lapIds(b, runId, 1);
+        assertThat(servedA).hasSize(3).doesNotHaveDuplicates();
+        assertThat(servedB).hasSize(3);
+        assertThat(lapIds(a, runId, 1)).isEqualTo(servedA);
+
+        List<String> notServed = jdbc.queryForList("SELECT id FROM questions WHERE quiz_id = ?", Long.class,
+                Long.parseLong(session.get("quizId").asString())).stream().map(String::valueOf)
+                .filter(id -> !servedA.contains(id)).toList();
+        send(post("/quiz-runs/" + runId + "/answers"), a, Map.of("answers", List.of(ans(notServed.getFirst(), "A", 2000))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("not_served"))
+                .andExpect(jsonPath("$.details.questionIds[0]").value(notServed.getFirst()));
+
+        servedSecondsAgo(runId, a, 1, 30);
+        JsonNode ack = answer(a, runId, servedA.stream().map(id -> ans(id, "A", 2000)).toList());
+        assertThat(ack.get("acknowledged").size()).isEqualTo(3);
+        assertThat(ack.get("ranking").get("own").get("correct").asInt()).isEqualTo(3);
+        assertThat(ack.get("ranking").get("own").get("total").asInt()).isEqualTo(3);
+        JsonNode result = json(call(get("/quiz-runs/" + runId + "/result"), a).andExpect(status().isOk()));
+        assertThat(result.get("laps").get(0).get("accuracy").asDouble()).isEqualTo(1.0);
+        assertThat(result.get("completedAt").isNull()).isFalse();
+    }
+
+    @Test
+    void timeIsTheServersAndQuickAnswersGetNoCredit() throws Exception {
+        JsonNode session = openWithQuiz(createQuiz(quizBody(false, null, 3, 0, "ready")).get("id").asString());
+        String runId = session.get("runId").asString();
+        String s = checkedIn(session, prefix + "41", "Efua Mensah");
+        List<String> ids = lapIds(s, runId, 1);
+
+        // just served: the server has seen only a few ms, whatever the client says
+        answer(s, runId, List.of(ans(ids.get(0), "A", 9000)));
+        Map<String, Object> fast = jdbc.queryForMap("SELECT time_ms, correct FROM run_answers WHERE question_id = ?",
+                Long.parseLong(ids.get(0)));
+        assertThat((Integer) fast.get("time_ms")).isLessThan(300);
+        assertThat(fast.get("correct")).isEqualTo(false);
+
+        servedSecondsAgo(runId, s, 1, 20);
+        answer(s, runId, List.of(ans(ids.get(1), "A", 4000)));
+        assertThat(jdbc.queryForObject("SELECT time_ms FROM run_answers WHERE question_id = ?", Integer.class,
+                Long.parseLong(ids.get(1)))).isEqualTo(4000);
+        // a client time longer than the server's is cut to the server's (and never beyond the question's 30 s)
+        answer(s, runId, List.of(ans(ids.get(2), "A", 60_000)));
+        int third = jdbc.queryForObject("SELECT time_ms FROM run_answers WHERE question_id = ?", Integer.class,
+                Long.parseLong(ids.get(2)));
+        assertThat(third).isBetween(20_000, 21_000);
+    }
+
+    @Test
+    void retriesAndRestartsNeverCountAnAnswerTwice() throws Exception {
+        JsonNode session = openWithQuiz(createQuiz(quizBody(false, null, 2, 0, "ready")).get("id").asString());
+        String runId = session.get("runId").asString();
+        String s = checkedIn(session, prefix + "51", "Kwame Asante");
+        List<String> ids = lapIds(s, runId, 1);
+        servedSecondsAgo(runId, s, 1, 10);
+
+        // B1 bug: after a restart nothing had loaded the ranking, and the first answer was counted twice
+        ranking.changed(Long.parseLong(runId));
+        JsonNode first = answer(s, runId, List.of(ans(ids.get(0), "A", 1500)));
+        assertThat(first.get("ranking").get("own").get("correct").asInt()).isEqualTo(1);
+        JsonNode retry = answer(s, runId, List.of(ans(ids.get(0), "A", 1500), ans(ids.get(0), "A", 1500)));
+        assertThat(retry.get("acknowledged").size()).isEqualTo(1);
+        assertThat(retry.get("ranking").get("own").get("correct").asInt()).isEqualTo(1);
+        ranking.changed(Long.parseLong(runId));
+        JsonNode afterRestart = json(call(get("/quiz-runs/" + runId + "/ranking"), s).andExpect(status().isOk()));
+        assertThat(afterRestart.get("own").get("correct").asInt()).isEqualTo(1);
+        assertThat(afterRestart.get("own").get("totalTimeMs").asLong()).isEqualTo(1500);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM run_answers WHERE run_id = ?", Integer.class,
+                Long.parseLong(runId))).isEqualTo(1);
+    }
+
+    @Test
+    void rankingShowsClassmatesShortAndLecturersFull() throws Exception {
+        JsonNode session = openWithQuiz(createQuiz(quizBody(false, null, 1, 0, "ready")).get("id").asString());
+        String runId = session.get("runId").asString();
+        String a = checkedIn(session, prefix + "61", "Abena Serwaa Owusu");
+        String b = checkedIn(session, prefix + "62", "Kwesi Appiah");
+        String q = lapIds(a, runId, 1).getFirst();
+        lapIds(b, runId, 1);
+        servedSecondsAgo(runId, a, 1, 10);
+        servedSecondsAgo(runId, b, 1, 10);
+        answer(a, runId, List.of(ans(q, "A", 1000)));
+        JsonNode r = answer(b, runId, List.of(ans(q, "D", 900)));
+        assertThat(r.get("ranking").get("studentCount").asInt()).isEqualTo(2);
+        assertThat(r.get("ranking").get("own").get("rank").asInt()).isEqualTo(2);
+        assertThat(r.get("ranking").get("topTen").get(0).get("displayName").asString()).isEqualTo("Abena O.");
+        assertThat(r.get("ranking").get("topTen").get(1).get("displayName").asString()).isEqualTo("Kwesi Appiah");
+        assertThat(r.get("ranking").get("topTen").get(1).get("own").asBoolean()).isTrue();
+        assertThat(r.get("ranking").get("status").asString()).isEqualTo("provisional");
+
+        String ticket = json(send(post("/stream-tickets"), lecturer, Map.of("stream", "lecture",
+                "id", session.get("id").asString())).andExpect(status().isCreated())).get("ticket").asString();
+        JsonNode live = firstData("/lecture-sessions/" + session.get("id").asString() + "/live?ticket=" + ticket);
+        assertThat(live.get("quiz").get("title").asString()).isEqualTo("Pricing cases " + prefix);
+        assertThat(live.get("quiz").get("playing").asInt()).isEqualTo(2);
+        assertThat(live.get("quiz").get("finishedCurrentLap").asInt()).isEqualTo(2);
+        assertThat(live.get("quiz").get("topTen").get(0).get("displayName").asString()).isEqualTo("Abena Serwaa Owusu");
+    }
+
+    @Test
+    void endingReleasingAndReviewing() throws Exception {
+        JsonNode session = openWithQuiz(createQuiz(quizBody(false, null, 2, 0, "ready")).get("id").asString());
+        String runId = session.get("runId").asString();
+        String s = checkedIn(session, prefix + "71", "Adwoa Boakye");
+        List<String> ids = lapIds(s, runId, 1);
+        servedSecondsAgo(runId, s, 1, 10);
+        answer(s, runId, List.of(ans(ids.get(0), "B", 1000)));
+
+        call(post("/quiz-runs/" + runId + "/release-answers"), lecturer).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("run_not_ended"));
+        call(get("/quiz-runs/" + runId + "/review"), s).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("answers_not_released"));
+        call(post("/quiz-runs/" + runId + "/end"), lecturer).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ended")).andExpect(jsonPath("$.endedAt").isString());
+        call(post("/quiz-runs/" + runId + "/end"), lecturer).andExpect(status().isOk());
+        send(post("/quiz-runs/" + runId + "/unlock"), lecturer, Map.of("lap", 2)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("run_ended"));
+        // within the 15 s grace an answer still counts
+        answer(s, runId, List.of(ans(ids.get(1), "A", 1000)));
+        jdbc.update("UPDATE quiz_runs SET ended_at = NOW(3) - INTERVAL 20 SECOND WHERE id = ?", Long.parseLong(runId));
+        send(post("/quiz-runs/" + runId + "/answers"), s, Map.of("answers", List.of(ans(ids.get(0), "A", 1000))))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("run_ended"));
+        assertThat(json(call(get("/quiz-runs/" + runId + "/ranking"), s)).get("status").asString()).isEqualTo("final");
+
+        call(post("/quiz-runs/" + runId + "/release-answers"), lecturer).andExpect(status().isOk())
+                .andExpect(jsonPath("$.answersReleased").value(true));
+        JsonNode review = json(call(get("/quiz-runs/" + runId + "/review"), s).andExpect(status().isOk()));
+        assertThat(review.size()).isEqualTo(2);
+        assertThat(review.get(0).get("answer").asString()).isEqualTo("B");
+        assertThat(review.get(0).get("correctAnswer").asString()).isEqualTo("A");
+        assertThat(review.get(0).get("correct").asBoolean()).isFalse();
+        assertThat(review.get(0).get("explanation").asString()).isEqualTo("Because of demand.");
+        assertThat(review.get(1).get("correct").asBoolean()).isTrue();
+    }
+
+    // ── events ──
+
+    @Test
+    void studentsGetTheirEventsOverSse() throws Exception {
+        JsonNode session = openWithQuiz(createQuiz(quizBody(false, null, 1, 1, "ready")).get("id").asString());
+        String runId = session.get("runId").asString();
+        String s = checkedIn(session, prefix + "81", "Yaa Asantewaa");
+        String outsider = token(student(prefix + "82", "Not Checked In"));
+        send(post("/stream-tickets"), outsider, Map.of("stream", "play", "id", runId)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("not_checked_in"));
+        send(post("/stream-tickets"), s, Map.of("stream", "play", "id", "999999")).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("run_not_found"));
+        String ticket = json(send(post("/stream-tickets"), s, Map.of("stream", "play", "id", runId))
+                .andExpect(status().isCreated())).get("ticket").asString();
+
+        HttpResponse<java.io.InputStream> stream = HttpClient.newHttpClient().send(HttpRequest.newBuilder(
+                        URI.create("http://localhost:" + port + "/api/quiz-runs/" + runId + "/events?ticket=" + ticket))
+                .GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+        assertThat(stream.statusCode()).isEqualTo(200);
+        CompletableFuture<List<String>> read = CompletableFuture.supplyAsync(() -> {
+            List<String> types = new ArrayList<>();
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream.body(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (line.startsWith("data:")) {
+                        JsonNode event = mapper.readTree(line.substring(5));
+                        types.add(event.get("type").asString() + ":" + event.get("state").get("unlockedLap").asInt());
+                    }
+                }
+            } catch (Exception e) {
+                types.add("error");
+            }
+            return types;
+        });
+        Thread.sleep(300);
+        send(post("/quiz-runs/" + runId + "/unlock"), lecturer, Map.of("lap", 2)).andExpect(status().isOk());
+        call(post("/quiz-runs/" + runId + "/end"), lecturer).andExpect(status().isOk());
+        call(post("/quiz-runs/" + runId + "/release-answers"), lecturer).andExpect(status().isOk());
+        assertThat(read.get(10, TimeUnit.SECONDS))
+                .containsExactly("snapshot:1", "lap_unlocked:2", "run_ended:2", "answers_released:2");
+
+        // reused ticket, and a lecturer's lecture ticket on the play stream
+        HttpResponse<String> reused = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create(
+                "http://localhost:" + port + "/api/quiz-runs/" + runId + "/events?ticket=" + ticket)).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(reused.statusCode()).isEqualTo(401);
+        String lectureTicket = json(send(post("/stream-tickets"), lecturer, Map.of("stream", "lecture",
+                "id", session.get("id").asString()))).get("ticket").asString();
+        HttpResponse<String> wrongKind = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create(
+                "http://localhost:" + port + "/api/quiz-runs/" + runId + "/events?ticket=" + lectureTicket)).GET()
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(wrongKind.statusCode()).isEqualTo(401);
+    }
+
+    /** The first data line of an SSE stream. */
+    private JsonNode firstData(String path) throws Exception {
+        HttpResponse<java.io.InputStream> res = HttpClient.newHttpClient().send(HttpRequest.newBuilder(
+                URI.create("http://localhost:" + port + "/api" + path)).GET().build(),
+                HttpResponse.BodyHandlers.ofInputStream());
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(res.body(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.startsWith("data:")) {
+                    return mapper.readTree(line.substring(5));
+                }
+            }
+        }
+        throw new AssertionError("no data");
+    }
+
+    @Test
+    void offlineModeIsGone() {
+        List<String> columns = jdbc.queryForList("SELECT column_name FROM information_schema.columns "
+                + "WHERE table_schema = DATABASE() AND table_name = 'sessions'", String.class);
+        assertThat(columns).doesNotContain("unlock_code", "fallback_code");
+    }
+}

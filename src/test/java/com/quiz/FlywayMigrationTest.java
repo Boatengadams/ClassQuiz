@@ -21,7 +21,7 @@ class FlywayMigrationTest extends MariaDbTestBase {
     void appliesEveryMigrationToEmptyDatabase() {
         List<Map<String, Object>> history = jdbc.queryForList(
                 "SELECT version, type, success FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank");
-        assertThat(history).extracting(r -> r.get("version")).containsExactly("1", "2", "3", "4", "5", "6");
+        assertThat(history).extracting(r -> r.get("version")).containsExactly("1", "2", "3", "4", "5", "6", "7");
         assertThat(history).allSatisfy(r -> {
             assertThat(r.get("type")).isEqualTo("SQL");
             assertThat(r.get("success")).isIn(true, 1);
@@ -40,7 +40,8 @@ class FlywayMigrationTest extends MariaDbTestBase {
         List<String> tables = jdbc.queryForList(
                 "SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()", String.class);
         assertThat(tables).contains("quizzes", "questions", "sessions", "participants", "answers",
-                "scores", "question_stats", "ai_report", "lecturers", "invites", "refresh_tokens", "audit_log");
+                "scores", "ai_report", "lecturers", "invites", "refresh_tokens", "audit_log", "quiz_laps", "quiz_runs",
+                "served_laps", "served_questions", "run_answers").doesNotContain("question_stats");
     }
 
     @Test

@@ -1,0 +1,108 @@
+package com.quiz.quiz;
+
+import com.quiz.common.ApiException;
+import com.quiz.common.AuditService;
+import com.quiz.common.AuditService.Actor;
+import com.quiz.quiz.QuizDtos.RunLive;
+import com.quiz.quiz.QuizDtos.RunState;
+import com.quiz.quiz.RunRepository.Run;
+import org.springframework.stereotype.Service;
+
+import java.time.Clock;
+import java.util.Map;
+
+/** The lecturer side of a run: unlock the next lap, end, release answers; and the live summary. */
+@Service
+public class RunControlService {
+
+    private final RunRepository runs;
+    private final RankingService ranking;
+    private final PlayEvents events;
+    private final AuditService audit;
+    private final Clock clock;
+
+    public RunControlService(RunRepository runs, RankingService ranking, PlayEvents events, AuditService audit,
+                             Clock clock) {
+        this.runs = runs;
+        this.ranking = ranking;
+        this.events = events;
+        this.audit = audit;
+        this.clock = clock;
+    }
+
+    /** The run if the caller is its course's lecturer or an admin; else 404. */
+    Run managed(Me me, String runId) {
+        long id = Me.parse(runId, "run_not_found", "No such quiz run.");
+        Run run = runs.find(id).orElseThrow(PlayService::runNotFound);
+        if (!me.manages(run.lecturerId())) {
+            throw PlayService.runNotFound();
+        }
+        return run;
+    }
+
+    public RunState unlock(Me me, String runId, int lap) {
+        Run run = managed(me, runId);
+        if (run.ended()) {
+            throw ApiException.conflict("run_ended", "This quiz has ended.");
+        }
+        if (lap != run.unlockedLap() + 1 || lap > run.laps()) {
+            throw ApiException.badRequest("invalid_lap", "The next lap to unlock is "
+                    + (run.unlockedLap() + 1) + " (of " + run.laps() + ").");
+        }
+        if (!runs.unlock(run.id(), lap, clock.instant())) {
+            throw ApiException.conflict("run_ended", "The quiz changed meanwhile. Reload it.");
+        }
+        ranking.changed(run.id());
+        audit.record(actor(me), "quiz_run.unlock", "quiz_run:" + run.id(), null, Map.of("lap", lap));
+        events.publish(run.id(), "lap_unlocked");
+        return state(run.id());
+    }
+
+    public RunState end(Me me, String runId) {
+        Run run = managed(me, runId);
+        if (!run.ended()) {
+            runs.end(run.id(), clock.instant());
+            audit.record(actor(me), "quiz_run.end", "quiz_run:" + run.id(), null, Map.of());
+            events.publish(run.id(), "run_ended");
+        }
+        return state(run.id());
+    }
+
+    public RunState releaseAnswers(Me me, String runId) {
+        Run run = managed(me, runId);
+        if (!run.ended()) {
+            throw ApiException.conflict("run_not_ended", "End the quiz before releasing the answers.");
+        }
+        if (!run.answersReleased()) {
+            runs.releaseAnswers(run.id());
+            audit.record(actor(me), "quiz_run.release_answers", "quiz_run:" + run.id(), null, Map.of());
+            events.publish(run.id(), "answers_released");
+        }
+        return state(run.id());
+    }
+
+    RunState state(long runId) {
+        return toState(runs.find(runId).orElseThrow(PlayService::runNotFound));
+    }
+
+    static RunState toState(Run run) {
+        return new RunState(String.valueOf(run.id()), run.ended() ? "ended" : "live", run.laps(), run.unlockedLap(),
+                run.lapReleasedAt().toString(), run.endedAt() == null ? null : run.endedAt().toString(),
+                run.answersReleased());
+    }
+
+    RunLive live(long runId) {
+        Run run = runs.find(runId).orElse(null);
+        if (run == null) {
+            return null;
+        }
+        RunState s = toState(run);
+        return new RunLive(s.runId(), s.status(), s.laps(), s.unlockedLap(), s.lapReleasedAt(), s.endedAt(),
+                s.answersReleased(), run.title(), runs.playing(run.id()), runs.finishedLap(run.id(), run.unlockedLap()),
+                ranking.topTenForStaff(run));
+    }
+
+    private static Actor actor(Me me) {
+        return new Actor("LECTURER", String.valueOf(me.id()));
+    }
+}

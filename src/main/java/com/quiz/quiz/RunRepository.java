@@ -1,0 +1,241 @@
+package com.quiz.quiz;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.stereotype.Repository;
+
+import java.sql.PreparedStatement;
+import java.sql.Statement;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+
+/** SQL for quiz runs, served questions and answers. */
+@Repository
+public class RunRepository {
+
+    /** A run with what play and control need about its quiz, lecture session and course. */
+    public record Run(long id, long quizId, long lectureSessionId, long courseId, long lecturerId, String title,
+                      String courseCode, boolean randomise, int laps, int unlockedLap, Instant lapReleasedAt,
+                      Instant endedAt, boolean answersReleased) {
+
+        boolean ended() {
+            return endedAt != null;
+        }
+    }
+
+    private static final String RUN_SELECT = """
+            SELECT r.id, r.quiz_id, r.lecture_session_id, ls.course_id, c.lecturer_id, q.title, c.code AS course_code,
+                   q.randomise, r.laps, r.unlocked_lap, r.lap_released_at, r.ended_at, r.answers_released
+            FROM quiz_runs r
+            JOIN quizzes q ON q.id = r.quiz_id
+            JOIN lecture_sessions ls ON ls.id = r.lecture_session_id
+            JOIN courses c ON c.id = ls.course_id""";
+
+    private static final RowMapper<Run> RUN = (rs, n) -> new Run(rs.getLong("id"), rs.getLong("quiz_id"),
+            rs.getLong("lecture_session_id"), rs.getLong("course_id"), rs.getLong("lecturer_id"), rs.getString("title"),
+            rs.getString("course_code"), rs.getBoolean("randomise"), rs.getInt("laps"), rs.getInt("unlocked_lap"),
+            rs.getTimestamp("lap_released_at").toInstant(),
+            rs.getTimestamp("ended_at") == null ? null : rs.getTimestamp("ended_at").toInstant(),
+            rs.getBoolean("answers_released"));
+
+    /** A question as a student is served it (no correct option). */
+    public record Served(long questionId, int lap, int number, String topic, String text, List<String> options,
+                         int seconds) {
+    }
+
+    /** A served question with the student's answer, for scoring, results and review. */
+    public record Scored(long questionId, int lap, int number, String topic, String text, List<String> options,
+                         String correct, String explanation, String chosen, Boolean answeredCorrectly,
+                         Instant receivedAt) {
+    }
+
+    private final JdbcTemplate jdbc;
+
+    public RunRepository(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    public Optional<Run> find(long runId) {
+        return jdbc.query(RUN_SELECT + " WHERE r.id = ?", RUN, runId).stream().findFirst();
+    }
+
+    public long insert(long quizId, long lectureSessionId, int laps, Instant releasedAt) {
+        GeneratedKeyHolder keys = new GeneratedKeyHolder();
+        jdbc.update(con -> {
+            PreparedStatement ps = con.prepareStatement("""
+                    INSERT INTO quiz_runs (quiz_id, lecture_session_id, laps, unlocked_lap, lap_released_at)
+                    VALUES (?, ?, ?, 1, ?)""", Statement.RETURN_GENERATED_KEYS);
+            ps.setLong(1, quizId);
+            ps.setLong(2, lectureSessionId);
+            ps.setInt(3, laps);
+            ps.setTimestamp(4, Timestamp.from(releasedAt));
+            return ps;
+        }, keys);
+        return keys.getKey().longValue();
+    }
+
+    /** Whether the student has a present record in the run's lecture session. */
+    public boolean checkedIn(long runId, long studentId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM quiz_runs r JOIN attendance a ON a.lecture_session_id = r.lecture_session_id
+                               WHERE r.id = ? AND a.student_id = ? AND a.status = 'present')""",
+                Boolean.class, runId, studentId));
+    }
+
+    /** The newest run, started since {@code since}, of a lecture session the student is checked in to. */
+    public Optional<Long> currentRun(long studentId, Instant since) {
+        return jdbc.queryForList("""
+                SELECT r.id FROM quiz_runs r JOIN attendance a ON a.lecture_session_id = r.lecture_session_id
+                WHERE a.student_id = ? AND a.status = 'present' AND r.created_at >= ?
+                ORDER BY r.id DESC LIMIT 1""", Long.class, studentId, Timestamp.from(since)).stream().findFirst();
+    }
+
+    // ── control ──
+
+    /** Unlocks {@code lap} if it is the next one and the run is live. Returns false otherwise. */
+    public boolean unlock(long runId, int lap, Instant at) {
+        return jdbc.update("""
+                UPDATE quiz_runs SET unlocked_lap = ?, lap_released_at = ?
+                WHERE id = ? AND ended_at IS NULL AND unlocked_lap = ? - 1 AND ? <= laps""",
+                lap, Timestamp.from(at), runId, lap, lap) == 1;
+    }
+
+    public void end(long runId, Instant at) {
+        jdbc.update("UPDATE quiz_runs SET ended_at = ? WHERE id = ? AND ended_at IS NULL", Timestamp.from(at), runId);
+    }
+
+    public void releaseAnswers(long runId) {
+        jdbc.update("UPDATE quiz_runs SET answers_released = TRUE WHERE id = ?", runId);
+    }
+
+    // ── serving ──
+
+    /** The lap's approved, live question ids in position order. */
+    public List<Long> approvedIds(long quizId, int lap) {
+        return jdbc.queryForList("SELECT id FROM questions WHERE quiz_id = ? AND lap = ? AND status = 'approved' "
+                + "AND deleted_at IS NULL ORDER BY position", Long.class, quizId, lap);
+    }
+
+    public Integer questionsPerStudent(long quizId, int lap) {
+        List<Integer> x = jdbc.query("SELECT questions_per_student FROM quiz_laps WHERE quiz_id = ? AND lap = ?",
+                (rs, n) -> rs.getObject(1, Integer.class), quizId, lap);
+        return x.isEmpty() ? null : x.getFirst();
+    }
+
+    /** Claims the first serving of a lap; false when it was served before (or another request won). */
+    public boolean claimLap(long runId, long studentId, int lap, Instant at) {
+        return jdbc.update("INSERT IGNORE INTO served_laps (run_id, student_id, lap, served_at) VALUES (?, ?, ?, ?)",
+                runId, studentId, lap, Timestamp.from(at)) == 1;
+    }
+
+    public void insertServed(long runId, long studentId, int lap, List<Long> questionIds) {
+        int[] number = {0};
+        jdbc.batchUpdate("INSERT INTO served_questions (run_id, student_id, lap, number, question_id) VALUES (?, ?, ?, ?, ?)",
+                questionIds.stream().map(q -> new Object[]{runId, studentId, lap, ++number[0], q}).toList());
+    }
+
+    public Optional<Instant> servedAt(long runId, long studentId, int lap) {
+        return jdbc.queryForList("SELECT served_at FROM served_laps WHERE run_id = ? AND student_id = ? AND lap = ?",
+                Timestamp.class, runId, studentId, lap).stream().findFirst().map(Timestamp::toInstant);
+    }
+
+    public List<Served> served(long runId, long studentId, int lap) {
+        return jdbc.query("SELECT sq.question_id, sq.lap, sq.number, q.topic, q.text, "
+                + QuizRepository.OPTIONS_COLUMNS + ", q.seconds FROM served_questions sq "
+                + "JOIN questions q ON q.id = sq.question_id "
+                + "WHERE sq.run_id = ? AND sq.student_id = ? AND sq.lap = ? ORDER BY sq.number",
+                (rs, n) -> new Served(rs.getLong("question_id"), rs.getInt("lap"), rs.getInt("number"),
+                        rs.getString("topic"), rs.getString("text"), QuizRepository.options(rs), rs.getInt("seconds")),
+                runId, studentId, lap);
+    }
+
+    /** Every question served to the student in this run, with their answer (lap, then number). */
+    public List<Scored> scored(long runId, long studentId) {
+        return jdbc.query("SELECT sq.question_id, sq.lap, sq.number, q.topic, q.text, "
+                + QuizRepository.OPTIONS_COLUMNS + ", q.correct_option, q.explanation, a.chosen, a.correct, "
+                + "a.received_at FROM served_questions sq JOIN questions q ON q.id = sq.question_id "
+                + "LEFT JOIN run_answers a ON a.run_id = sq.run_id AND a.student_id = sq.student_id "
+                + "AND a.question_id = sq.question_id "
+                + "WHERE sq.run_id = ? AND sq.student_id = ? ORDER BY sq.lap, sq.number",
+                (rs, n) -> new Scored(rs.getLong("question_id"), rs.getInt("lap"), rs.getInt("number"),
+                        rs.getString("topic"), rs.getString("text"), QuizRepository.options(rs),
+                        rs.getString("correct_option"), rs.getString("explanation"), rs.getString("chosen"),
+                        rs.getObject("correct", Boolean.class),
+                        rs.getTimestamp("received_at") == null ? null : rs.getTimestamp("received_at").toInstant()),
+                runId, studentId);
+    }
+
+    // ── answering ──
+
+    /** What an answer needs about a served question. */
+    public record Target(long questionId, int lap, String correct, int seconds, Instant servedAt,
+                         Instant lastAnswerAt, boolean answered) {
+    }
+
+    public List<Target> targets(long runId, long studentId) {
+        return jdbc.query("""
+                SELECT sq.question_id, sq.lap, q.correct_option, q.seconds, sl.served_at,
+                       (SELECT MAX(a2.received_at) FROM run_answers a2 WHERE a2.run_id = sq.run_id
+                          AND a2.student_id = sq.student_id AND a2.lap = sq.lap) AS last_answer_at,
+                       EXISTS (SELECT 1 FROM run_answers a WHERE a.run_id = sq.run_id AND a.student_id = sq.student_id
+                               AND a.question_id = sq.question_id) AS answered
+                FROM served_questions sq
+                JOIN served_laps sl ON sl.run_id = sq.run_id AND sl.student_id = sq.student_id AND sl.lap = sq.lap
+                JOIN questions q ON q.id = sq.question_id
+                WHERE sq.run_id = ? AND sq.student_id = ?""",
+                (rs, n) -> new Target(rs.getLong("question_id"), rs.getInt("lap"), rs.getString("correct_option"),
+                        rs.getInt("seconds"), rs.getTimestamp("served_at").toInstant(),
+                        rs.getTimestamp("last_answer_at") == null ? null
+                                : rs.getTimestamp("last_answer_at").toInstant(),
+                        rs.getBoolean("answered")),
+                runId, studentId);
+    }
+
+    /** Stores an answer once; a retry is ignored. Returns true when it was new. */
+    public boolean insertAnswer(long runId, long studentId, long questionId, int lap, String chosen, int timeMs,
+                                boolean correct, Instant at) {
+        return jdbc.update("""
+                INSERT IGNORE INTO run_answers (run_id, student_id, question_id, lap, chosen, time_ms, correct,
+                                                received_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                runId, studentId, questionId, lap, chosen, timeMs, correct, Timestamp.from(at)) == 1;
+    }
+
+    /** Laps where the student answered every served question. */
+    public List<Integer> answeredLaps(long runId, long studentId) {
+        return jdbc.queryForList("""
+                SELECT sq.lap FROM served_questions sq
+                LEFT JOIN run_answers a ON a.run_id = sq.run_id AND a.student_id = sq.student_id
+                     AND a.question_id = sq.question_id
+                WHERE sq.run_id = ? AND sq.student_id = ?
+                GROUP BY sq.lap HAVING COUNT(*) = COUNT(a.question_id) ORDER BY sq.lap""",
+                Integer.class, runId, studentId);
+    }
+
+    public List<String> answeredIds(long runId, long studentId, int lap) {
+        return jdbc.queryForList("SELECT question_id FROM run_answers WHERE run_id = ? AND student_id = ? AND lap = ? "
+                + "ORDER BY received_at, question_id", Long.class, runId, studentId, lap).stream()
+                .map(String::valueOf).toList();
+    }
+
+    // ── lecturer live ──
+
+    public int playing(long runId) {
+        return jdbc.queryForObject("SELECT COUNT(DISTINCT student_id) FROM served_laps WHERE run_id = ?",
+                Integer.class, runId);
+    }
+
+    public int finishedLap(long runId, int lap) {
+        return jdbc.queryForObject("""
+                SELECT COUNT(*) FROM (
+                  SELECT sq.student_id FROM served_questions sq
+                  LEFT JOIN run_answers a ON a.run_id = sq.run_id AND a.student_id = sq.student_id
+                       AND a.question_id = sq.question_id
+                  WHERE sq.run_id = ? AND sq.lap = ?
+                  GROUP BY sq.student_id HAVING COUNT(*) = COUNT(a.question_id)) done""",
+                Integer.class, runId, lap);
+    }
+}

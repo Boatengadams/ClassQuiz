@@ -31,26 +31,31 @@ class SecurityRulesTest extends MariaDbTestBase {
 
     @Test
     void lecturerRoutesNeedAToken() throws Exception {
-        mvc.perform(post("/sessions").contentType(MediaType.APPLICATION_JSON).content("{}"))
+        mvc.perform(post("/quizzes").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.code").value("unauthenticated"))
                 .andExpect(jsonPath("$.message").isString());
-        mvc.perform(post("/sessions/123456/start")).andExpect(status().isUnauthorized());
-        mvc.perform(post("/sessions/123456/end")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/sessions/123456/snapshot")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/sessions/123456/live")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/quizzes")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/lecture-sessions").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/quiz-runs/1/unlock").contentType(MediaType.APPLICATION_JSON).content("{\"lap\":2}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/quiz-runs/1/end")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/quiz-runs/1/state")).andExpect(status().isUnauthorized());
     }
 
     @Test
     void studentsCannotUseLecturerRoutes() throws Exception {
         String student = TestAuth.studentBearer(jwt);
-        mvc.perform(post("/sessions").header("Authorization", student).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"quizId\":1,\"laps\":1}"))
+        String quiz = "{\"courseId\":\"1\",\"title\":\"T\",\"status\":\"draft\",\"randomise\":false,"
+                + "\"defaultSeconds\":20,\"laps\":[{\"lap\":1}],\"questions\":[]}";
+        mvc.perform(post("/quizzes").header("Authorization", student).contentType(MediaType.APPLICATION_JSON)
+                        .content(quiz))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("forbidden"));
-        mvc.perform(get("/sessions/123456/snapshot").header("Authorization", student))
-                .andExpect(status().isForbidden());
+        mvc.perform(get("/quizzes").header("Authorization", student)).andExpect(status().isForbidden());
+        mvc.perform(post("/quiz-runs/1/end").header("Authorization", student)).andExpect(status().isForbidden());
         mvc.perform(post("/admin/invites").header("Authorization", student).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"a@b.cd\"}")).andExpect(status().isForbidden());
     }
@@ -58,11 +63,20 @@ class SecurityRulesTest extends MariaDbTestBase {
     @Test
     void lecturersAndAdminsReachLecturerRoutes() throws Exception {
         long lecturer = TestAuth.createLecturer(jdbc, TestAuth.uniqueEmail("sec"), "correct-horse-1");
-        mvc.perform(get("/sessions/000000/snapshot").header("Authorization", TestAuth.bearer(jwt, lecturer, "LECTURER")))
+        mvc.perform(post("/quiz-runs/999999/end").header("Authorization", TestAuth.bearer(jwt, lecturer, "LECTURER")))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("unknown_pin"));
-        mvc.perform(get("/sessions/000000/snapshot").header("Authorization", TestAuth.adminBearer(jwt, jdbc)))
+                .andExpect(jsonPath("$.code").value("run_not_found"));
+        mvc.perform(post("/quiz-runs/999999/end").header("Authorization", TestAuth.adminBearer(jwt, jdbc)))
                 .andExpect(status().isNotFound());
+        mvc.perform(get("/quiz-runs/1/state").header("Authorization", TestAuth.bearer(jwt, lecturer, "LECTURER")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void theOldPinRoutesAreGone() throws Exception {
+        mvc.perform(post("/sessions/123456/join").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/sessions/123456/laps/1")).andExpect(status().isNotFound());
     }
 
     @Test

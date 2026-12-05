@@ -150,7 +150,7 @@ public class LectureSessionService {
     }
 
     private String quizTitle(long quizId) {
-        return null;   // quiz titles come with B8 (LectureQuizzes); the contract allows null
+        return quizzes.title(quizId);
     }
 
     private static Instant date(String value, int plusDays) {

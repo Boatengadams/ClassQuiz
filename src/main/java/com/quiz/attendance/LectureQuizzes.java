@@ -23,6 +23,11 @@ public interface LectureQuizzes {
     /** Checks a student may read a run's play stream (checked in to its lecture session). */
     void checkPlayStream(long studentId, long runId);
 
+    /** The quiz's title for the lecture session view, or null. */
+    default String title(long quizId) {
+        return null;
+    }
+
     record QuizRef(long id, String title) {
     }
 
