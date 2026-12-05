@@ -474,9 +474,11 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     drops the connection on an oversized upload, and the browser never sees the 413.
   - Real calls (2 of 2 used, synthetic notes): both 404. The first used `gemini-2.5-flash`. The second showed the
     cause: SDK 2.7.0 calls Google's `v1` API, which doesn't serve `gemini-flash-latest`. Fixed by pinning
-    `v1beta` and defaulting to `gemini-flash-latest` (override with `APP_AI_GEMINI_MODEL`). **Not yet confirmed
-    live:** a third call needs the user's approval. Both failures were logged as `unavailable` and given back
-    (`used` stayed 0).
+    `v1beta` and defaulting to `gemini-flash-latest` (override with `APP_AI_GEMINI_MODEL`). Both failures were
+    logged as `unavailable` and given back (`used` stayed 0). A third call (approved by the user) succeeded:
+    201 in ~30 s, 4 business-framed questions over 2 laps, all stored as `draft` with `ai_generated`, lap 2 added,
+    usage 1 of 30. Follow-up: the correct letters came back A, B, C, D in order. Shuffling the options before
+    saving would stop students learning a pattern.
   - Open for the user: (1) the contract says a failed generation is "not counted", so `ai_bad_output` and
     `ai_unavailable` don't use the cap; only the rate limit bounds paid calls (at most 6 provider calls a minute per
     lecturer). (2) The 21 MB multipart limit is global, so public routes can also receive a 21 MB body; it is
