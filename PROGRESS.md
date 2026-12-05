@@ -598,4 +598,21 @@ correct option sent. Create and delete a quiz; deleting a quiz with a run is ref
 
 **Open points:** see TASKS F7 notes. No AI generation was run from the UI (the real-call allowance is used).
 
+**Next:** P18b – B9 follow-up, then P19 – B10.
+
+## P18b – B9 follow-up (user decisions on the B9/F7 notes) – done 5 Dec 2026
+
+- AI drafts' options are shuffled on the server before saving; the correct letter follows its option.
+- A daily limit of 20 AI generation attempts per lecturer (UTC day), failures included: 429 `ai_daily_limit`.
+- `RequestSizeFilter`: every request body limited before parsing, 21 MB on `POST /ai/questions` and 2 MB
+  elsewhere (413 `file_too_large` / `request_too_large` with `maxBytes`). B11 now asks for the same limits in Caddy.
+- PDFs: at most 200 pages (`ai_source_too_large`) and 20 s to read (`ai_source_unreadable`).
+- `backend_DB/AGENTS.md` check-in rules match the new ones (no IP, campus range off, the two new flags).
+  `same_coordinates` working within one instance only is noted, not changed.
+- Contract first; the frontend regenerated its types and explains the four new error codes.
+
+**Tests:** 226 backend tests pass (new: option shuffle, daily limit with a failed attempt counted, 200/201 pages,
+time limit, damaged PDF, request size over real HTTP with and without `Content-Length`); 179 Vitest tests pass.
+
 **Next:** P19 – B10.
+
