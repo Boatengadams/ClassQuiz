@@ -45,7 +45,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -62,8 +62,10 @@ jobs:
           cache: maven
       # resolve the runtime jars so the scan sees exactly what ships
       - run: ./mvnw -B -ntp -q dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/deps
-      - uses: dependency-check/Dependency-Check_Action@main
+      - uses: dependency-check/Dependency-Check_Action@1e54355a8b4c8abaa8cc7d0b70aa655a3bb15a6c # main on 5 Dec 2026
         # needs the repository secret NVD_API_KEY (free from nvd.nist.gov); without it the NVD download stalls
+        # Third-party actions are pinned to a commit. The key has to go on the CLI's command line (the action runs the
+        # dependency-check CLI, which takes no env var for it); GitHub masks secrets in the log.
         with:
           project: classquiz-backend
           path: target/deps
