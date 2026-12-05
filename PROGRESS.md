@@ -409,3 +409,18 @@ no console errors.
 `http://localhost:5173/api/login/oauth2/code/google` added as a redirect URI in Google Cloud.
 
 **Next:** P10 – B6.
+
+## P10 – B6 Venues (5 Dec 2026)
+
+**Status:** done. **Backend commits:** `b8becf8` B6 · `aee605e` TASKS.
+
+- `/venues` CRUD as in the contract: lecturers and admins read, only admins change (audited). `POLYGON` SRID 4326
+  with a `SPATIAL INDEX` (migration V5). GeoJSON in and out; outlines checked (closed, 4–500 points, ranges, no
+  holes, no self-intersection) with `invalid_polygon` + `details.reason`.
+- `VenueService.contains(venueId, lat, lng)` with `ST_Contains`. MariaDB counts the exact edge as inside; pinned by a
+  test.
+
+**Tests:** `./mvnw test` 138 run, 0 failures. Manual: a GeoJSON square POSTed to the dev server, read back unchanged,
+deleted.
+
+**Next:** P11 – F9.
