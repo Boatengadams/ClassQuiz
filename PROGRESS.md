@@ -460,3 +460,27 @@ Manual dev check: 422 `gps_accuracy_too_low`, 422 `outside_venue`, 201, 409 `alr
 and one lecture session.
 
 **Next:** P13 – B8.
+
+## P13 – B8 Quiz on the new rules (5 Dec 2026)
+
+**Status:** done. **Commits (backend):** `e7de43a` check-in race fixes (B7 follow-up, approved), `9287c2e` quiz,
+`765b7a2` TASKS.
+
+- Quizzes belong to a course: CRUD with optimistic version, lap settings (x of n), approve; a lecture session
+  opens with a ready quiz and creates its run with lap 1 unlocked.
+- Only checked-in students play. Served questions: seeded per run + student + lap, stored at the first fetch;
+  randomise on/off; x of n. Laps unlock in order (`lap_locked`), answers are timed on the server (no credit under
+  300 ms) and stored once. Ranking computed from the stored answers: the B1 double count is gone.
+- Offline mode removed (V7 drops the unlock/fallback codes and `question_stats`); Jackson 2 defaults removed.
+- Student events over SSE (`snapshot`, `lap_unlocked`, `run_ended`, `answers_released`).
+
+**Tests:** 171 passed (13 new for B8, 2 for the B7 races). Manual: two students on the dev server, randomise on,
+3 of 5 → different stable orders; restart between answers counted once.
+
+**Approvals used:** B8 changed four attendance files (ticket owner, quiz title, play stream security); the B7 race
+fixes after the security review.
+
+**Open points:** OWASP sanitizer (pom locked), the old `/sessions` matchers in `SecurityConfig`. Before V7 ran,
+the dev DB's `sessions` and `question_stats` tables were dumped to the scratchpad.
+
+**Next:** P14 – F4.
