@@ -631,3 +631,14 @@ access, audit, the purge). Manual: DEV101's December export downloaded as CSV an
 the XLSX opened in LibreOffice; the F7 run's report showed both served questions.
 
 **Next:** P20 – F10.
+
+## P20 – F10 Reports and exports – done 5 Dec 2026
+
+- Reports screen: choose a course, then download its attendance (Excel or CSV, any period up to 366 days) or
+  review a quiz run's report (topics, laps, questions with picks, ranking with full names).
+- Replaces the old PIN-based report. Downloads go through a new signed-in file request.
+
+**Tests:** 189 frontend tests pass (10 new). Manual: real XLSX download opened in LibreOffice; a two-student run
+with a timeout showed the right figures; 360 px has no horizontal scroll.
+
+**Next:** P21 – F11.

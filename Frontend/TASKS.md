@@ -313,8 +313,30 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
 - **Done when:**
   - The lecturer can download the attendance export (CSV/XLSX) per course and period.
   - The quiz report loads from the API.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - `ReportsScreen` now picks a course and has two parts:
+    - **Attendance export:** from/to dates (UTC, default the 1st of this month to today), Excel or CSV.
+      The range is checked before sending (same rule as the server: to ≥ from, at most 366 days).
+      The file downloads under the server's Content-Disposition name.
+    - **Quiz report:** the course's lectures that had a run (newest first). The first one loads automatically and
+      shows checked in, played, average accuracy and time, accuracy per topic and lap, every question (hardest
+      first, with picks and the correct letter) and the ranking with full names and index numbers.
+  - The old PIN-based report and its "Export CSV" of topics were removed. That changed the imports of
+    `LecturerOperations.tsx` as well as `ReportsScreen`.
+  - New `requestFile()` in `src/api/client.ts`: an authenticated download with the same one refresh and one retry
+    as `request()`. Also new: `src/api/reports.ts` plus tests.
+  - The run list reads the most recent 100 lecture sessions of the course and doesn't page. A course with more
+    than 100 lectures shows only the newest 100 in the picker.
+  - Found but not changed (locked):
+    - `getSessionReport` in `src/api/results.ts` and `toCsv` in `src/auth.ts` are no longer used by any screen.
+    - The lecturer sidebar background stops at about 690 px on tall pages.
+  - Checked live:
+    - DEV101 XLSX downloaded and opened in LibreOffice.
+    - An invalid range disables Download and says why.
+    - Run 8 (two students, one timeout) shows 25% accuracy and the right ranking.
+    - A run with no answers shows "No answers yet".
+    - No horizontal scroll at 360 px.
 
 ## F11 – End-to-end tests
 - **Depends on:** F4, F5, F8
