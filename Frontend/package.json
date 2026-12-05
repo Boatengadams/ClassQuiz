@@ -13,6 +13,7 @@
     "build:prototype": "VITE_PROTOTYPE=true vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "e2e": "playwright test",
     "format": "oxfmt",
     "gen:api": "openapi-typescript ../backend_DB/api/openapi.yaml -o src/api/schema.d.ts"
   },
@@ -25,6 +26,7 @@
     "preact": "^11.2.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.2",
     "@preact/preset-vite": "^2.10.6",
     "@tailwindcss/vite": "^4.0.0",
     "@types/leaflet": "1.9.23",
