@@ -3330,3 +3330,370 @@
     transition: none;
   }
 }
+
+/* ── F7: quiz settings, drafts and the AI dialog ── */
+
+.quiz-action-error,
+.quiz-notice,
+.draft-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  font: var(--type-body);
+}
+
+.quiz-action-error {
+  background: var(--color-error-soft);
+  color: var(--color-error);
+}
+
+.quiz-notice {
+  background: var(--color-success-soft);
+  color: var(--color-success);
+}
+
+.draft-note {
+  background: var(--color-warning-soft);
+  color: var(--color-text);
+}
+
+.quiz-title-button small {
+  display: block;
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.save-indicator .save-message {
+  flex-basis: 100%;
+  font: var(--type-caption);
+}
+
+.save-indicator {
+  flex-wrap: wrap;
+}
+
+.library-state-actions,
+.new-quiz-actions,
+.ai-generator-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.new-quiz-form,
+.new-quiz-empty,
+.ai-generator-body {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.new-quiz-form label,
+.ai-generator-body label:not(.quiz-switch):not(.ai-source-tabs label),
+.lap-settings label {
+  display: grid;
+  gap: var(--space-2);
+  font: var(--type-label);
+}
+
+.new-quiz-form input,
+.new-quiz-form select,
+.ai-generator-body input:not([type="radio"]):not([type="checkbox"]):not([type="file"]),
+.ai-generator-body textarea,
+.ai-generator-body select,
+.lap-settings select {
+  width: 100%;
+  min-height: var(--touch-target);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  outline: 0;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 16px;
+}
+
+.ai-generator-body textarea {
+  resize: vertical;
+}
+
+.new-quiz-form :is(input, select):focus,
+.ai-generator-body :is(input, textarea, select):focus,
+.lap-settings select:focus {
+  border-color: var(--color-primary);
+  outline: 3px solid var(--color-primary-light);
+}
+
+.new-quiz-form .has-error :is(input, select),
+.ai-generator-body .has-error :is(input, textarea, select) {
+  border-color: var(--color-error);
+}
+
+.new-quiz-form label small,
+.ai-generator-body label small {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-error);
+  font: var(--type-caption);
+}
+
+.ai-usage {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.ai-usage.is-capped {
+  color: var(--color-warning);
+}
+
+.ai-source {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ai-source legend {
+  margin-bottom: var(--space-2);
+  font: var(--type-label);
+}
+
+.ai-source-tabs {
+  display: inline-flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+}
+
+.ai-source-tabs label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-full);
+  color: var(--color-text-muted);
+  font: var(--type-label);
+  cursor: pointer;
+}
+
+.ai-source-tabs input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ai-source-tabs label.is-active {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.ai-source-tabs label:has(input:focus-visible) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.ai-reference-upload.has-error > label {
+  border-color: var(--color-error);
+}
+
+.ai-generator-note {
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+@media (min-width: 640px) {
+  .ai-generator-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* an on/off switch built on a checkbox with role="switch" */
+.quiz-switch {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: var(--touch-target);
+  margin-top: var(--space-4);
+  cursor: pointer;
+}
+
+.quiz-switch input {
+  appearance: none;
+  flex: 0 0 auto;
+  position: relative;
+  width: 44px;
+  height: 26px;
+  margin: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-raised);
+  cursor: pointer;
+}
+
+.quiz-switch input::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-full);
+  background: var(--color-text-muted);
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.quiz-switch input:checked {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+}
+
+.quiz-switch input:checked::after {
+  background: var(--color-on-primary);
+  transform: translateX(18px);
+}
+
+.quiz-switch input:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.quiz-switch span {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.quiz-switch strong {
+  font: var(--type-label);
+}
+
+.quiz-switch small,
+.lap-settings p,
+.lap-settings small {
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.lap-settings {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.lap-settings-heading h3 {
+  font: var(--type-label);
+}
+
+.lap-settings-heading p {
+  max-width: 64ch;
+  margin: var(--space-1) 0 var(--space-3);
+}
+
+.lap-settings ul {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lap-settings li {
+  display: grid;
+  gap: var(--space-1);
+}
+
+@media (min-width: 640px) {
+  .lap-settings ul {
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  }
+}
+
+.approve-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-warning-soft);
+  font: var(--type-caption);
+}
+
+.question-list-item.is-draft {
+  border-left: 3px solid var(--color-warning);
+}
+
+.draft-badge,
+.ai-tag {
+  display: inline-block;
+  margin-right: var(--space-2);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  font-style: normal;
+  font-weight: 700;
+}
+
+.draft-badge {
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+}
+
+.ai-tag {
+  background: var(--color-ai-light);
+  color: var(--color-ai);
+}
+
+.question-item-actions .approve-action {
+  color: var(--color-success);
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quiz-switch input::after {
+    transition: none;
+  }
+}
+
+.quiz-count small {
+  display: block;
+  color: var(--color-warning);
+  font: var(--type-caption);
+}
+
+/* the settings card's generic field rules must not reach the switch or the lap block */
+.quiz-settings .quiz-switch {
+  display: flex;
+}
+
+.quiz-settings .quiz-switch input,
+.ai-generator-body .quiz-switch input {
+  width: 44px;
+  min-height: 0;
+  height: 26px;
+  padding: 0;
+}
+
+.quiz-settings > .lap-settings {
+  display: block;
+}
+
+.lap-settings li label {
+  display: grid;
+}
+
+.ai-generator-body .quiz-switch small {
+  display: block;
+  color: var(--color-text-muted);
+}

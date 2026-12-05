@@ -1,6 +1,7 @@
 export const endpoints = {
   signup: "/auth/signup", login: "/auth/login", refresh: "/auth/refresh", logout: "/auth/logout", me: "/auth/me", profile: "/auth/profile",
   quizzes: "/quizzes", quiz: (id: string) => `/quizzes/${encodeURIComponent(id)}`,
+  quizApprove: (id: string) => `/quizzes/${encodeURIComponent(id)}/questions/approve`,
   sessions: "/sessions", session: (pin: string) => `/sessions/${encodeURIComponent(pin)}`,
   state: (pin: string) => `/sessions/${encodeURIComponent(pin)}/state`,
   join: (pin: string) => `/sessions/${encodeURIComponent(pin)}/join`,
@@ -36,5 +37,5 @@ export const endpoints = {
   lectureSession: (id: string) => `/lecture-sessions/${encodeURIComponent(id)}`,
   lectureClose: (id: string) => `/lecture-sessions/${encodeURIComponent(id)}/close`,
   lectureLive: (id: string) => `/lecture-sessions/${encodeURIComponent(id)}/live`,
-  aiQuestions: "/ai/questions", aiReport: (id: string) => `/ai/reports/${encodeURIComponent(id)}`,
+  aiQuestions: "/ai/questions", aiUsage: "/ai/usage", aiReport: (id: string) => `/ai/reports/${encodeURIComponent(id)}`,
 } as const;

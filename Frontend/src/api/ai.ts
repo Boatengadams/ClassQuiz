@@ -1,3 +1,124 @@
-import { endpoints } from "./endpoints"; import { request } from "./client"; import type { AiDraft, AiQuestionsRequest, AiReport } from "./types";
-export function generateQuestions(body: AiQuestionsRequest) { const form = new FormData(); if (body.file) form.set("file", body.file); else if (body.notes) form.set("notes", body.notes); else if (body.subject) form.set("subject", body.subject); form.set("count", String(body.count)); form.set("difficulty", body.difficulty); form.set("laps", String(body.laps)); form.set("seconds", String(body.seconds)); return request<AiDraft[]>(endpoints.aiQuestions, { method: "POST", body: form }); }
+import { ApiError, request } from "./client";
+import { endpoints } from "./endpoints";
+import type { AiGenerationResult, AiReport, AiUsage } from "./types";
+
+/**
+ * AI question drafts (api/openapi.yaml, tag "AI"). Drafts are saved straight into a quiz as `draft` questions;
+ * they are never played until the lecturer approves them (quizzes.ts `approveQuestions`).
+ */
+
+export const AI_MAX_PDF_BYTES = 20 * 1024 * 1024;
+export const AI_MAX_COUNT = 20;
+export type AiSourceKind = "topic" | "notes" | "pdf";
+export type AiDifficulty = "easy" | "medium" | "hard";
+
+export type AiForm = {
+  quizId: string;
+  source: AiSourceKind;
+  topic: string;
+  notes: string;
+  file: File | null;
+  count: number;
+  difficulty: AiDifficulty;
+  laps: number;
+  seconds: number;
+  realWorld: boolean;
+};
+
+export type AiFormErrors = Partial<Record<"topic" | "notes" | "file" | "count", string>>;
+
+/** Only the chosen source is checked and sent: the server refuses none or more than one (`invalid_source`). */
+export function validateAiForm(form: AiForm): AiFormErrors {
+  const errors: AiFormErrors = {};
+  if (form.source === "topic") {
+    const topic = form.topic.trim();
+    if (topic.length < 2) errors.topic = "Write a topic of at least 2 characters.";
+    else if (topic.length > 200) errors.topic = "Keep the topic under 200 characters.";
+  } else if (form.source === "notes") {
+    const notes = form.notes.trim();
+    if (notes.length < 20) errors.notes = "Paste at least 20 characters of notes.";
+    else if (notes.length > 50000)
+      errors.notes = "Keep the notes under 50,000 characters, or upload them as a PDF.";
+  } else if (!form.file) {
+    errors.file = "Choose a PDF.";
+  } else if (form.file.size > AI_MAX_PDF_BYTES) {
+    errors.file = "The PDF must be 20 MB or smaller.";
+  } else if (
+    !form.file.name.toLowerCase().endsWith(".pdf") &&
+    form.file.type !== "application/pdf"
+  ) {
+    errors.file = "Use a PDF file.";
+  }
+  if (!Number.isInteger(form.count) || form.count < 1 || form.count > AI_MAX_COUNT) {
+    errors.count = `Ask for 1 to ${AI_MAX_COUNT} questions.`;
+  }
+  return errors;
+}
+
+export function aiFormData(form: AiForm): FormData {
+  const data = new FormData();
+  data.set("quizId", form.quizId);
+  if (form.source === "topic") data.set("topic", form.topic.trim());
+  else if (form.source === "notes") data.set("notes", form.notes.trim());
+  else if (form.file) data.set("file", form.file);
+  data.set("count", String(form.count));
+  data.set("difficulty", form.difficulty);
+  data.set("laps", String(form.laps));
+  data.set("seconds", String(form.seconds));
+  data.set("realWorld", String(form.realWorld));
+  return data;
+}
+
+export const generateQuestions = (form: AiForm) =>
+  request<AiGenerationResult>(endpoints.aiQuestions, { method: "POST", body: aiFormData(form) });
+
+export const getAiUsage = () => request<AiUsage>(endpoints.aiUsage);
+
 export const getAiReport = (sessionId: string) => request<AiReport>(endpoints.aiReport(sessionId));
+
+/** "3 of 30 left this month", or a note that the cap is reached and when it resets. */
+export function usageText(usage: AiUsage, locale?: string): string {
+  if (usage.remaining <= 0) {
+    return `You've used all ${usage.cap} generations this month. More from ${resetDate(usage.resetsAt, locale)}.`;
+  }
+  return `${usage.remaining} of ${usage.cap} generation${usage.cap === 1 ? "" : "s"} left this month.`;
+}
+
+const resetDate = (iso: string, locale?: string) =>
+  new Date(iso).toLocaleDateString(locale, { day: "numeric", month: "long" });
+
+/** A clear message for every error code the AI routes can return. */
+export function aiErrorMessage(error: unknown, locale?: string): string {
+  if (!(error instanceof ApiError)) return "Something went wrong. Try again.";
+  switch (error.code) {
+    case "ai_cap_reached": {
+      const details = (error.body as { details?: { resetsAt?: unknown } } | undefined)?.details;
+      const resetsAt = details?.resetsAt;
+      return typeof resetsAt === "string"
+        ? `You've reached this month's AI limit. It resets on ${resetDate(resetsAt, locale)}.`
+        : "You've reached this month's AI limit.";
+    }
+    case "rate_limited":
+      return "Too many generations in a row. Wait a minute and try again.";
+    case "ai_bad_output":
+      return "The AI's answer wasn't usable, so nothing was saved and it didn't count. Try again or change the source.";
+    case "ai_unavailable":
+      return "The AI service isn't available right now. Try again later, or write the questions by hand.";
+    case "invalid_source":
+      return "Use one source: a topic, notes or a PDF.";
+    case "pdf_no_text":
+      return "That PDF has no text to read (it may be scanned). Paste the notes instead.";
+    case "file_too_large":
+      return "The PDF must be 20 MB or smaller.";
+    case "unsupported_file_type":
+      return "That file isn't a PDF.";
+    case "quiz_not_found":
+      return "This quiz no longer exists.";
+    case "validation_failed":
+      return error.message || "Check the topic, notes and number of questions.";
+    case "NETWORK_ERROR":
+      return "Can't reach ClassQuiz. Check your connection and try again.";
+    default:
+      return error.message || "Something went wrong. Try again.";
+  }
+}
