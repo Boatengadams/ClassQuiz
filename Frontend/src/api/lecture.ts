@@ -106,6 +106,8 @@ export const FLAG_TEXT: Record<FlagReason, string> = {
   off_campus_ip: "Not on the campus network",
   low_accuracy: "Rough location (over 30 m)",
   last_minute: "In the last minute",
+  same_coordinates: "Same exact spot as another student",
+  suspicious_accuracy: "Accuracy looks made up",
 };
 
 /** The next thing the lecturer can do with the quiz. */

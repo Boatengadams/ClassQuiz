@@ -119,7 +119,13 @@ describe("the live screen", () => {
   });
 
   it("names every flag reason", () => {
-    expect(Object.keys(FLAG_TEXT).sort()).toEqual(["last_minute", "low_accuracy", "off_campus_ip"]);
+    expect(Object.keys(FLAG_TEXT).sort()).toEqual([
+      "last_minute",
+      "low_accuracy",
+      "off_campus_ip",
+      "same_coordinates",
+      "suspicious_accuracy",
+    ]);
   });
 
   it("offers the next lap, then the end, then the release", () => {

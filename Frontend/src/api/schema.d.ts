@@ -742,11 +742,14 @@ export interface paths {
          *     6. The point is inside the venue polygon → `outside_venue`
          *
          *     Then one insert, unique per (session, student) → `already_checked_in`. Failures at steps 3, 5 and 6 count
-         *     as attempts. Only the inside/outside result, the accuracy, the location rounded to 3 decimals and the IP
-         *     are stored.
+         *     as attempts. Only the inside/outside result, the accuracy and the location rounded to 3 decimals are
+         *     stored. The client IP is not stored.
          *
-         *     The check-in is **flagged for the lecturer, not rejected** when the IP is outside `app.campus-cidrs`, the
-         *     accuracy is over 30 m, or it is in the last minute of the window. Flags are never shown to the student.
+         *     The check-in is **flagged for the lecturer, not rejected** when the accuracy is over 30 m, it is in the
+         *     last minute of the window, its raw coordinates (before rounding) are identical to another student's in the
+         *     same session, or the accuracy looks made up (under 3 m, or a whole number of 5 m or less). An IP outside
+         *     `app.campus-cidrs` is flagged too, but the setting is empty by default (students use mobile data), so that
+         *     flag is off. Flags are never shown to the student.
          */
         post: operations["checkIn"];
         delete?: never;
@@ -1082,7 +1085,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Draft questions with Claude Haiku into a quiz
+         * Draft questions with the configured AI provider into a quiz
          * @description Exactly one source: `topic`, `notes` or `file` (PDF, at most 20 MB, type checked with Tika, text extracted
          *     and trimmed to keep the prompt under 100,000 tokens). The prompt includes the quiz's course offering (code,
          *     title, description). With `realWorld` (default true) questions are framed around real-world business
@@ -1552,15 +1555,15 @@ export interface components {
             nextCursor: string | null;
         };
         /**
-         * @description `off_campus_ip`: IP outside `app.campus-cidrs`. `low_accuracy`: accuracy over 30 m. `last_minute`: in the last minute of the window.
+         * @description `off_campus_ip`: IP outside `app.campus-cidrs` (off while that is empty, the default). `low_accuracy`: accuracy over 30 m. `last_minute`: in the last minute of the window. `same_coordinates`: raw latitude and longitude identical to another student's check-in in the same session (both are flagged; raw values are compared in memory and never stored). `suspicious_accuracy`: accuracy under 3 m, or a whole number of 5 m or less.
          * @enum {string}
          */
-        FlagReason: "off_campus_ip" | "low_accuracy" | "last_minute";
+        FlagReason: "off_campus_ip" | "low_accuracy" | "last_minute" | "same_coordinates" | "suspicious_accuracy";
         /** @enum {string} */
         AttendanceStatus: "present" | "absent" | "excused";
         /**
-         * @description One attendance record as the lecturer sees it: a check-in or a manual mark. The raw IP and location are
-         *     not exposed.
+         * @description One attendance record as the lecturer sees it: a check-in or a manual mark. The raw location is not
+         *     exposed, and no IP is stored.
          */
         CheckIn: {
             studentId: string;
@@ -4448,7 +4451,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `ai_failed` (the model's reply was not valid questions; nothing was saved or counted) */
+            /** @description `ai_bad_output` (the model's reply was not valid questions after one retry; nothing was saved or counted) */
             502: {
                 headers: {
                     [name: string]: unknown;
