@@ -272,6 +272,32 @@ class QuizPlayApiTest extends MariaDbTestBase {
     }
 
     @Test
+    void lecturerTextIsStoredAsPlainText() throws Exception {
+        Map<String, Object> body = quizBody(false, null, 1, 0, "draft");
+        Map<String, Object> q = question(1, "Which price? <script>alert('x')</script><b>Pick one</b>", "A");
+        q.put("options", List.of("<i>Raise</i> prices", "AT&T's < cost", "Hold<img src=x onerror=alert(1)>", "Exit"));
+        q.put("explanation", "<a href=\"javascript:alert(1)\">Demand</a> rose.");
+        q.put("topic", "<u>Pricing</u>");
+        body.put("questions", List.of(q));
+        String quizId = createQuiz(body).path("id").asString();
+        Map<String, Object> stored = jdbc.queryForMap("SELECT text, topic, explanation, JSON_VALUE(options, '$.A') a, "
+                + "JSON_VALUE(options, '$.B') b, JSON_VALUE(options, '$.C') c FROM questions WHERE quiz_id = ?",
+                Long.parseLong(quizId));
+        assertThat(stored.get("text")).isEqualTo("Which price? Pick one");
+        assertThat(stored.get("topic")).isEqualTo("Pricing");
+        assertThat(stored.get("explanation")).isEqualTo("Demand rose.");
+        assertThat(stored.get("a")).isEqualTo("Raise prices");
+        assertThat(stored.get("b")).isEqualTo("AT&T's < cost");
+        assertThat(stored.get("c")).isEqualTo("Hold");
+
+        // a question that is nothing but markup would be empty: refused, not stored blank
+        Map<String, Object> onlyScript = quizBody(false, null, 1, 0, "draft");
+        onlyScript.put("questions", List.of(question(1, "<script>alert(1)</script>", "A")));
+        send(post("/quizzes"), lecturer, onlyScript).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("validation_failed"));
+    }
+
+    @Test
     void aLectureOpensOnlyWithAReadyQuizOfItsCourse() throws Exception {
         String draft = createQuiz(quizBody(false, null, 2, 0, "draft")).get("id").asString();
         send(post("/lecture-sessions"), lecturer, Map.of("courseId", String.valueOf(courseId),

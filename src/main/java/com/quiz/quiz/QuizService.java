@@ -119,15 +119,21 @@ public class QuizService {
         for (QuestionInput q : questions) {
             int position = positions.merge(q.lap(), 1, Integer::sum);
             List<String> options = q.options().stream().map(Text::line).toList();
+            String text = Text.block(q.text());
+            if (text.isEmpty() || options.stream().anyMatch(String::isEmpty)) {
+                // only markup (e.g. a <script>), which the sanitizer removes
+                throw ApiException.badRequest("validation_failed",
+                        "A question or option is empty once HTML is removed. Write it as plain text.");
+            }
             String topic = Text.lineOrNull(q.topic());
             String explanation = Text.blockOrNull(q.explanation());
             Long id = q.id() == null || q.id().isBlank() ? null : parseOrNull(q.id());
             if (id == null) {
-                quizzes.insertQuestion(quizId, q.lap(), position, topic, Text.block(q.text()), options, q.correct(),
+                quizzes.insertQuestion(quizId, q.lap(), position, topic, text, options, q.correct(),
                         explanation, q.seconds());
             } else {
                 boolean handEntered = !existing.get(id);
-                quizzes.updateQuestion(id, q.lap(), position, topic, Text.block(q.text()), options, q.correct(),
+                quizzes.updateQuestion(id, q.lap(), position, topic, text, options, q.correct(),
                         explanation, q.seconds(), handEntered);
             }
         }
