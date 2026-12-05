@@ -377,5 +377,23 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     `pnpm test`, `pnpm build`, and Gitleaks.
   - `dist/` is uploaded as an artifact.
   - Playwright end-to-end tests run as a separate, manually started job.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - `.github/workflows/frontend.yml` runs on push and pull request to `frontend`, plus a manual run:
+    - **build:** Node 22 and pnpm 10, `install --frozen-lockfile`, `test`, `build`, and `dist` uploaded as an
+      artifact (14 days).
+    - **gitleaks.**
+    - **e2e:** only on a manual run (workflow_dispatch). It runs MariaDB 11.4 as a job service and checks out
+      `backend` into `backend_DB/`, then starts the backend with the dev profile. The first admin's password and
+      the JWT secret are random per run. Next it seeds an E2E101 course, an "E2E hall" venue and two linked
+      students with SQL, then runs `pnpm e2e` with matching `E2E_*` env vars. On failure, the traces and the backend
+      log are uploaded.
+  - This answers F11's open point. The e2e test no longer needs hand-made dev data: it passed locally against a
+    fresh MariaDB 11.4 container set up exactly like the workflow, which also surfaced the missing
+    `ADMIN_EMAIL` and `ADMIN_INITIAL_PASSWORD`.
+  - `actionlint` passes on both workflows. Third-party actions (`pnpm/action-setup`, `gitleaks-action`) are
+    pinned to commit SHAs; GitHub's own `actions/*` stay on major tags. A security review also flagged the backend
+    workflow's unpinned `Dependency-Check_Action@main`. That was fixed on `backend` as a B11 follow-up (commit
+    "ci: pin third-party actions to commit SHAs").
+  - Not run on GitHub yet: nothing is pushed. After pushing, check that the Actions tab is green and has the
+    `dist` artifact, then start the e2e job once by hand.

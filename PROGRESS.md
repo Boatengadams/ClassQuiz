@@ -673,3 +673,16 @@ tests still pass.
 laptop running everything. Rerun on the real VPS.
 
 **Next:** P23 – F12.
+
+## P23 – F12 Frontend CI – done 5 Dec 2026
+
+- `.github/workflows/frontend.yml`: on every push and pull request to `frontend`, it runs the tests and the build,
+  uploads `dist` as an artifact, and runs Gitleaks. The Playwright end-to-end job is started by hand. It starts
+  the backend branch against a fresh MariaDB and adds its own course, venue and students.
+- Third-party actions are pinned to commit SHAs in both workflows (after a security review flagged the backend
+  workflow).
+
+**Tests:** actionlint passes on both workflows. The end-to-end job's setup was rehearsed locally on a fresh
+database and the whole lecture passed. GitHub runs happen once the branches are pushed.
+
+**Next:** the formatting-only `LecturerApp.tsx` commit, then the G5 final report.
