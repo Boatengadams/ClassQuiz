@@ -686,3 +686,11 @@ laptop running everything. Rerun on the real VPS.
 database and the whole lecture passed. GitHub runs happen once the branches are pushed.
 
 **Next:** the formatting-only `LecturerApp.tsx` commit, then the G5 final report.
+
+## B11 follow-up – Dependency-Check through Maven – done 5 Dec 2026
+
+- The Docker Dependency-Check action failed in CI ("JAVA_HOME is not defined correctly"). It is now the
+  `dependency-check-maven` 13.0.0 plugin, used only with `-Psecurity-scan`. It fails on CVSS 7 or higher and writes
+  an HTML report. The NVD key comes from `NVD_API_KEY`, and the NVD data is cached by month in CI.
+- **Tests:** actionlint passes. `./mvnw verify` still passes and doesn't run the scan. A local run of the goal
+  without NVD data resolved the plugin and stopped only at "database does not exist", as expected.
