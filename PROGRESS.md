@@ -390,3 +390,22 @@ screenshots: skip reasons wrap; phone toasts sit above the bottom navigation.
 secrets; Google accepted the client; a real sign-in returned `#result=link_required` with one pending link.
 
 **Next:** P9 – F3.
+
+## P9 – F3 Student sign-in and linking (5 Dec 2026)
+
+**Status:** done. **Commit:** `47ba027` student: Google sign-in, account linking with consent notice and passkeys (F3).
+
+- `/student` sign-in: Continue with Google → (first time) index + ref with the Act 843 notice and consent →
+  passkey registration (`@simplewebauthn/browser` 14.0.0) → signed in. Later visits sign in from the refresh cookie;
+  a session without a passkey asks for one; "I already set up a passkey" signs in without Google.
+- Clear messages for every link and passkey error code (wrong ref, lockout, already linked, expired Google sign-in,
+  passkey limit, cancelled prompt). Loading, error and offline states.
+- Sign-in chunk 7.15 kB gzipped, loaded only on `/student`.
+
+**Tests:** `pnpm test` 75 passed (13 new); `pnpm build` clean. Headless Chromium + virtual authenticator against the
+dev backend (dev test-login student `F3-TEST-1`, a dev-DB leftover): all steps above at 360 px, no horizontal scroll,
+no console errors.
+**Still to run by hand:** the real Google round trip through `http://localhost:5173` needs
+`http://localhost:5173/api/login/oauth2/code/google` added as a redirect URI in Google Cloud.
+
+**Next:** P10 – B6.

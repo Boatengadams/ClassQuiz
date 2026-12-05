@@ -150,8 +150,22 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - First time: a screen to enter the ref number, the consent notice, then passkey registration.
   - After that, sign-in is automatic.
   - Clear errors for a wrong ref and for the lockout.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - Routes: `/student` and `/student/*` (the Google redirect lands on `/student/signin#result=…`; the fragment is
+    read once and removed). `/` is still the legacy PIN flow until F4 replaces it.
+  - The link screen asks for the index number and the ref number (the contract needs both) and shows the
+    Act 843 notice (version `2026-12`) with a consent box.
+  - Student access token in memory only (`src/api/student.ts`); the flow logic is pure and tested in
+    `src/api/studentSignIn.ts` (moved out of `src/student/` because only `SignIn*.tsx` files may be created there).
+  - Checked in headless Chromium with a virtual authenticator against the dev backend: link errors (wrong ref,
+    lockout, expired Google sign-in), passkey registration, automatic sign-in on reload, passkey-only sign-in,
+    and "Continue with Google" going to the backend. The real Google round trip through the Vite proxy needs
+    `http://localhost:5173/api/login/oauth2/code/google` as a second redirect URI in Google Cloud (not yet run).
+  - Found, not changed: `.student-form .field > small { display: none }` in `student-flow.css` hides field
+    errors and hints in any `student-form`; the F3 forms don't use that class.
+  - Found, not changed: `client.ts` `refreshSession` (lecturer pages) swaps a student's refresh cookie and drops
+    the result; harmless (the cookie rotates), but a student who opens `/login` gets a new refresh token.
 
 ## F4 – Code + index check-in
 - **Depends on:** B7, B8, F3
