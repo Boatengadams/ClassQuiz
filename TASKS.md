@@ -331,8 +331,29 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     and the stream route.
   - Check-ins and lecture sessions lists are paged (`limit` default 50 / max 200, `cursor`).
   - A test simulates 500 check-ins within 2 minutes and finds no duplicates.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - `V6__lecture_sessions_attendance.sql`: `lecture_sessions`, `attendance` (UNIQUE(lecture_session_id, student_id);
+    lat/lng `DECIMAL(6,3)/(7,3)`, accuracy, inside flag, IP, `flags` SET) and `check_in_attempts`.
+  - Check-in runs the contract's order; failures at steps 3, 5 and 6 count, 5 per student per session. Plus a
+    per-student limit of 20 check-in calls per 10 minutes (`rate_limited`). Open sessions by code are cached
+    (Caffeine, 15 s, cleared on open and close).
+  - `app.campus-cidrs` is read with an empty default because `application.properties` is locked for B7: with no
+    ranges set, nothing gets `off_campus_ip`. Add `app.campus-cidrs=${APP_CAMPUS_CIDRS:}` with the next task that
+    may change it, and set the real KNUST ranges in `.env`.
+  - The IP is `request.getRemoteAddr()`. Behind a reverse proxy this is the proxy's address; set
+    `server.forward-headers-strategy=native` (locked file) when deploying behind one.
+  - Real `@Primary` `CourseUsage` and `VenueUsage` (a course or venue with lecture sessions can't be deleted).
+  - `LectureQuizzes` is the hook B8 implements (`@Primary`): until then `quizId` gives `quiz_not_found`,
+    `quizTitle`/`runId`/`quiz` are null and `stream: play` tickets give `run_not_found`.
+  - The live route `GET /lecture-sessions/{id}/live` has its own security chain (`StreamSecurity`, ticket only).
+    B8's `/quiz-runs/{runId}/events` needs the same: add its path to that chain.
+  - Tickets are one-time, 60 s, stored hashed in Caffeine (per instance: a multi-instance deployment needs a shared
+    store). SSE sends a snapshot every 2.5 s and a keep-alive comment every 15 s.
+  - Tests: `AttendanceApiTest` (14, including 500 students tapping twice at once over HTTP: 500 × 201, 500 × 409,
+    500 rows) and `CampusNetworkTest` (3). Full suite 155 passed. Manual: `curl -N` on the live stream while
+    posting check-ins on the dev server (422 GPS, 422 outside, 201, 409; count 0 → 1).
+  - Not changed: the legacy `LiveStreamService`/`SessionController` (B8 moves them).
 
 ## B8 – Quiz on the new rules
 - **Depends on:** B7
