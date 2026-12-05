@@ -484,3 +484,29 @@ fixes after the security review.
 the dev DB's `sessions` and `question_stats` tables were dumped to the scratchpad.
 
 **Next:** P14 – F4.
+
+## B8 follow-up – security review fixes (5 Dec 2026)
+
+**Commits (backend):** `85ee01d`, `a500923` (approved). Client answer times are now allotted inside the server's
+measured window per request: a client time may only lower an answer's time, and a request's answers must account
+for the window except 1.5 s (or all their question times), so short claims gain at most 1.5 s per request. A
+student whose register row was removed shows to classmates as "Student", never by index number. Tests: 178.
+
+## P14 – F4 Code + index check-in (5 Dec 2026)
+
+**Status:** done. **Commit (frontend):** `88264c6`.
+
+- `/` is now check-in: lecture code (set large, like the lecturer's screen), index number and a fresh
+  high-accuracy location (15 s timeout) with its accuracy shown in metres; every check-in error code has its own
+  message and next step, including blocked location with how to turn it on.
+- Success shows "Checked in" with the course and time; a reload finds the running quiz via `/play/current`.
+- Lap 1 opens in F5: agreed that F5 may also change `StudentEntryFlow.tsx` to open QuizPlay with the run id.
+
+**Tests:** 112 Vitest (new `checkin.test.ts`), build passes, student entry chunk 4.25 kB gzipped. Manual against
+the dev server (DEV101, venue "B7 manual hall"): wrong index, outside the outline (3 tries left), ±87 m
+(2 tries left), inside → checked in, reload stays checked in, blocked location, signed out.
+
+**Open points:** `/student` has no link to check-in (SignIn.tsx locked). Dev DB: lecture session 3 on DEV101 (30 min
+window) with one check-in for F3-TEST-1.
+
+**Next:** P15 – F5.

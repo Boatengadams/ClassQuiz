@@ -177,8 +177,17 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - Every server error `code` has a clear message.
   - On success, lap 1 of the quiz loads.
   - This replaces the old PIN + nickname join.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - Agreed split (asked at the lock): F4 ends on "Checked in" with the run id, and F5 may also change
+    `src/StudentEntryFlow.tsx`, only to open the new QuizPlay with that run id (the `CheckedInScreen`
+    `onStartQuiz` prop shows "Start lap 1"). Until F5, the screen says the quiz opens there.
+  - `/` now needs a signed-in student; signed-out or passkey-less students are sent to `/student`. The `/student`
+    ready screen (`src/student/SignIn.tsx`, locked here) still has no link back to `/` for check-in.
+  - The old PIN screens are gone from the entry; `src/api/sessions.ts` and the PIN routes in `endpoints.ts` stay
+    until F5 drops QuizPlay's use of them.
+  - A location reading the student saw is reused for 30 s; any location failure drops it so the next try reads
+    again.
 
 ## F5 – Quiz play on the new contract
 - **Depends on:** B8, F4
