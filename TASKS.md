@@ -380,8 +380,40 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     the in-memory ranking. A regression test covers it.
   - `spring.jackson.use-jackson2-defaults` is removed once the new DTOs are records with explicit fields.
   - All of it matches the contract.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - The B1 `SessionController`, `QuizRepository`, `RankingService`, `LiveStreamService` and `Dto` are replaced by
+    `com.quiz.quiz` (contract routes for quizzes, play and run control); the PIN routes, nickname join, index
+    takeover, `PROTOTYPE_KEY` and participant tokens are gone. `SessionApiSmokeTest` went with them.
+  - `V7__quiz_runs.sql`: quizzes get a course, status, randomise, default seconds, version and `updated_at`;
+    `quiz_laps` (x of n), `quiz_runs` (`unlocked_lap`, `lap_released_at`, `ended_at`, `answers_released`),
+    `served_laps`, `served_questions`, `run_answers`; drops `question_stats` and `sessions.unlock_code`/
+    `fallback_code`. The old `sessions`/`participants`/`answers`/`scores` tables stay only for their data.
+    Removed questions are hidden (`deleted_at`), not deleted, so run reports keep them.
+  - Served questions: seeded Fisher–Yates (SplittableRandom seeded with the first 8 bytes of
+    SHA-256("runId:studentId:lap")), then the first x; stored at the first fetch (`INSERT IGNORE` on
+    `served_laps` inside the transaction), so reloads give the same list. No correct option or explanation in
+    any student response before release.
+  - Time: from when the student was served the lap (or their previous answer in it), capped at the question's
+    seconds; a client `elapsedMs` may only lower it, bounded by the time since the lap was served (so a batch of
+    retried answers keeps per-question times). Under 300 ms = no credit. Answers 15 s after the end still count.
+  - Double count (B1): the ranking is now computed from `run_answers` (cached 2 s per run, cleared on each new
+    answer and unlock), never accumulated in memory. Regression test clears the cache ("restart") before the first
+    answer; the manual check restarted the dev server between two answers (counted 2, not 3).
+  - `spring.jackson.use-jackson2-defaults` is removed; every response is an explicit record. Full suite passes.
+  - Student events: `/quiz-runs/{runId}/events` (ticket only, re-checks that the ticket's student is checked in).
+  - Approved lock exception (5 Dec 2026): attendance's `StreamTickets` (ticket owner readable),
+    `LectureQuizzes` (`title`), `LectureSessionService` (`quizTitle`) and `StreamSecurity` (play stream path).
+  - Text cleaning: control characters removed and trimmed (`Text`). The OWASP sanitizer named in the contract is
+    not in `pom.xml`, which B8 may not change: add it with the next task that may (B9 stores AI text).
+  - `SecurityConfig` (locked) still permits the removed `/sessions/*/join|unlock|answers` and `/sessions/*/laps/*`
+    paths; they now answer 404. Remove those matchers when `SecurityConfig` is next open.
+  - Body validation runs before method security (as in every controller), so a student posting an invalid quiz
+    gets 400, a valid one 403.
+  - Dev seed: course `DEV101` for the dev lecturer with the sample quiz (found through the course, never id 1).
+  - Tests: `QuizPlayApiTest` (13). Suite 171 passed. Manual: two students, randomise on and 3 of 5: orders
+    3,4,5 and 3,1,5, stable on reload; `lap_locked`, `not_checked_in`; restart between answers counted once.
+    The dev DB's `sessions` and `question_stats` were dumped to the scratchpad before V7 ran.
 
 ## B9 – AI question generation
 - **Depends on:** B8
