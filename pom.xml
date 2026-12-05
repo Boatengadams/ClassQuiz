@@ -81,6 +81,29 @@
       <artifactId>tika-core</artifactId>
       <version>3.2.3</version>
     </dependency>
+    <!-- B9: PDF text for AI generation (same version as tika-core). -->
+    <dependency>
+      <groupId>org.apache.tika</groupId>
+      <artifactId>tika-parser-pdf-module</artifactId>
+      <version>3.2.3</version>
+    </dependency>
+    <!-- B9: lecturer and AI text is cleaned to plain text before it is stored. -->
+    <dependency>
+      <groupId>com.googlecode.owasp-java-html-sanitizer</groupId>
+      <artifactId>owasp-java-html-sanitizer</artifactId>
+      <version>20261110.1</version>
+    </dependency>
+    <!-- B9: question generation. app.ai.provider picks one: gemini (default) or claude. -->
+    <dependency>
+      <groupId>com.google.genai</groupId>
+      <artifactId>google-genai</artifactId>
+      <version>2.7.0</version>
+    </dependency>
+    <dependency>
+      <groupId>com.anthropic</groupId>
+      <artifactId>anthropic-java</artifactId>
+      <version>3.17.0</version>
+    </dependency>
 
     <dependency>
       <groupId>org.springframework.boot</groupId>

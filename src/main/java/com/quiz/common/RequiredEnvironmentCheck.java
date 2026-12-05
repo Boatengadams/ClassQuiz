@@ -30,6 +30,11 @@ public class RequiredEnvironmentCheck implements BeanFactoryPostProcessor, Envir
         REQUIRED.put("app.jwt.secret", "JWT_SECRET");
     }
 
+    /** AI provider → its key's environment variable and property. Only the chosen provider's key is required. */
+    static final Map<String, String> AI_KEYS = Map.of("gemini", "GEMINI_API_KEY", "claude", "ANTHROPIC_API_KEY");
+    static final Map<String, String> AI_KEY_PROPERTIES = Map.of(
+            "gemini", "app.ai.gemini-api-key", "claude", "app.ai.anthropic-api-key");
+
     static final int MIN_JWT_SECRET_BYTES = 32;
 
     private Environment environment;
@@ -58,6 +63,14 @@ public class RequiredEnvironmentCheck implements BeanFactoryPostProcessor, Envir
         List<String> problems = new ArrayList<>();
         if (!missing.isEmpty()) {
             problems.add("missing required environment variables: " + String.join(", ", missing));
+        }
+        String provider = value(env, "app.ai.provider");
+        provider = provider == null ? "gemini" : provider.strip();
+        String aiKey = AI_KEYS.get(provider);
+        if (aiKey == null) {
+            problems.add("APP_AI_PROVIDER must be gemini or claude");
+        } else if (value(env, AI_KEY_PROPERTIES.get(provider)) == null) {
+            problems.add("missing " + aiKey + " (needed because APP_AI_PROVIDER is " + provider + ")");
         }
         String secret = value(env, "app.jwt.secret");
         if (secret != null && secret.getBytes(StandardCharsets.UTF_8).length < MIN_JWT_SECRET_BYTES) {

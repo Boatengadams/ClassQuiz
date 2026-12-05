@@ -29,7 +29,32 @@ class StartupChecksTest {
                 .withProperty("spring.datasource.password", "")
                 .withProperty("app.jwt.secret", "${JWT_SECRET}");
         assertThat(RequiredEnvironmentCheck.problems(env))
-                .containsExactly("missing required environment variables: DB_URL, DB_PASSWORD, JWT_SECRET");
+                .containsExactly("missing required environment variables: DB_URL, DB_PASSWORD, JWT_SECRET",
+                        "missing GEMINI_API_KEY (needed because APP_AI_PROVIDER is gemini)");
+    }
+
+    @Test
+    void requiresOnlyTheChosenAiProvidersKey() {
+        // gemini is the default and needs only GEMINI_API_KEY
+        assertThat(RequiredEnvironmentCheck.problems(complete())).isEmpty();
+        // claude needs ANTHROPIC_API_KEY, and the Gemini key doesn't count for it
+        MockEnvironment claude = complete().withProperty("app.ai.provider", "claude");
+        assertThat(RequiredEnvironmentCheck.problems(claude))
+                .containsExactly("missing ANTHROPIC_API_KEY (needed because APP_AI_PROVIDER is claude)");
+        claude.withProperty("app.ai.anthropic-api-key", "test-anthropic-key")
+                .withProperty("app.ai.gemini-api-key", "${GEMINI_API_KEY:}");
+        assertThat(RequiredEnvironmentCheck.problems(claude)).isEmpty();
+        // the startup error names the missing key
+        RequiredEnvironmentCheck check = new RequiredEnvironmentCheck();
+        check.setEnvironment(complete().withProperty("app.ai.gemini-api-key", ""));
+        assertThatThrownBy(() -> check.postProcessBeanFactory(null))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("GEMINI_API_KEY");
+    }
+
+    @Test
+    void refusesAnUnknownAiProvider() {
+        assertThat(RequiredEnvironmentCheck.problems(complete().withProperty("app.ai.provider", "openai")))
+                .containsExactly("APP_AI_PROVIDER must be gemini or claude");
     }
 
     @Test
@@ -96,7 +121,8 @@ class StartupChecksTest {
                 .withProperty("spring.datasource.url", "jdbc:mariadb://localhost:3307/quizdb")
                 .withProperty("spring.datasource.username", "quiz")
                 .withProperty("spring.datasource.password", "pw")
-                .withProperty("app.jwt.secret", SECRET);
+                .withProperty("app.jwt.secret", SECRET)
+                .withProperty("app.ai.gemini-api-key", "test-gemini-key");
     }
 
     static {

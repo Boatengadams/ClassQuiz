@@ -43,5 +43,7 @@ public abstract class MariaDbTestBase {
         registry.add("app.jwt.secret", () -> TEST_JWT_SECRET);
         registry.add("app.admin.email", () -> TEST_ADMIN_EMAIL);
         registry.add("app.admin.initial-password", () -> TEST_ADMIN_PASSWORD);
+        // B9: a fake key so the default (Gemini) generator can be built; AI tests replace the generator.
+        registry.add("app.ai.gemini-api-key", () -> "test-only-gemini-key");
     }
 }
