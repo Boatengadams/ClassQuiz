@@ -416,8 +416,8 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     The dev DB's `sessions` and `question_stats` were dumped to the scratchpad before V7 ran.
   - Follow-up (approved after the security review): answer times are allotted inside the server's window per
     request (since the lap was served or the previous stored answer): a client time may only lower an answer's
-    time, and the answers must together account for the window except 1.5 s, so claiming short times gains at
-    most 1.5 s per request; retried batches keep their per-question times. A student whose register row was
+    time, and the answers must together account for the window except 1.5 s (or all of their question times,
+    when the window is longer), so claiming short times gains at most 1.5 s per request, whatever the batch size; retried batches keep their per-question times. A student whose register row was
     removed shows to classmates as "Student" (staff see the index). `AnswerTimeTest` + API tests; suite 177.
 
 ## B9 – AI question generation

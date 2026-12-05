@@ -188,24 +188,36 @@ public class PlayService {
     /**
      * Splits the server's measured window (since the lap was served, or since the student's previous stored
      * answer in it) over the new answers of one lap, in order. A client time may only lower an answer's time, and
-     * together the answers must account for the whole window except {@link #TOLERANCE_MS}: claiming short times
-     * can't shrink a total by more than that. An answer without a client time gets an even share of what is
-     * left. Each time is capped at the question's seconds.
+     * together the answers must account for the whole window except {@link #TOLERANCE_MS} (or for all of their
+     * question times, when the window is longer): claiming short times can't shrink a request's total by more
+     * than that. An answer without a client time gets an even share of what is left. Each time is capped at its
+     * question's seconds.
      */
     static List<Integer> allot(long windowMs, List<Integer> claimedMs, List<Integer> seconds) {
-        List<Integer> out = new ArrayList<>(claimedMs.size());
+        int n = claimedMs.size();
+        long[] time = new long[n];
+        long[] cap = new long[n];
         long used = 0;
-        for (int i = 0; i < claimedMs.size(); i++) {
+        long caps = 0;
+        for (int i = 0; i < n; i++) {
+            cap[i] = seconds.get(i) * 1000L;
+            caps += cap[i];
             long remaining = Math.max(0, windowMs - used);
-            boolean last = i == claimedMs.size() - 1;
             Integer claimed = claimedMs.get(i);
-            long time = claimed == null ? remaining / (claimedMs.size() - i) : Math.min(claimed, remaining);
-            if (last) {
-                time = Math.max(time, remaining - TOLERANCE_MS);
-            }
-            time = Math.min(Math.max(0, time), seconds.get(i) * 1000L);
-            out.add((int) time);
-            used += time;
+            long t = claimed == null ? remaining / (n - i) : Math.min(claimed, remaining);
+            time[i] = Math.min(Math.max(0, t), cap[i]);
+            used += time[i];
+        }
+        // the floor applies to the request's total: spread any shortfall back, last answer first, up to each cap
+        long shortfall = Math.min(Math.max(0, windowMs - TOLERANCE_MS), caps) - used;
+        for (int i = n - 1; i >= 0 && shortfall > 0; i--) {
+            long add = Math.min(shortfall, cap[i] - time[i]);
+            time[i] += add;
+            shortfall -= add;
+        }
+        List<Integer> out = new ArrayList<>(n);
+        for (long t : time) {
+            out.add((int) t);
         }
         return out;
     }

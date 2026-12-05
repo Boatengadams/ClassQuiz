@@ -28,6 +28,14 @@ class AnswerTimeTest {
     }
 
     @Test
+    void theFloorAppliesToTheWholeRequestNotJustItsLastAnswer() {
+        // 60 s on the server, two 30 s questions: claiming 300 ms on the first can't bank it
+        assertThat(allot(60_000, 300, 300)).containsExactly(28_500, 30_000);
+        assertThat(allot(90_000, 300, 300)).containsExactly(30_000, 30_000);
+        assertThat(allot(40_000, 300, 300, 300).stream().mapToInt(Integer::intValue).sum()).isEqualTo(38_500);
+    }
+
+    @Test
     void longClaimsAreCutToTheWindowAndTheQuestionTime() {
         assertThat(allot(5_000, 60_000)).containsExactly(5_000);
         assertThat(allot(90_000, 60_000)).containsExactly(30_000);
