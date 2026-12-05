@@ -121,7 +121,7 @@ The frontend mirrors this: `src/api/<module>.ts` for each module, with screens u
 | passkeys | id, student_id, credential_id, public_key, sign_count, label | ≤ 2 per student |
 | venues | id, name, area POLYGON SRID 4326 | SPATIAL INDEX |
 | lecture_sessions | id, course_id, venue_id, lecturer_id, quiz_id, code, opens_at, closes_at, status | code unique while open |
-| check_ins | session_id, student_id, status, source, inside, accuracy_m, lat_r, lng_r, ip, flags, reason, marked_by, marked_at, created_at | UNIQUE(session_id, student_id); 3-dp rounding; status present/absent/excused; source checkin/manual (manual rows have no location) |
+| check_ins | session_id, student_id, status, source, inside, accuracy_m, lat_r, lng_r, flags, reason, marked_by, marked_at, created_at | UNIQUE(session_id, student_id); 3-dp rounding; status present/absent/excused; source checkin/manual (manual rows have no location); no client IP is stored (V9 dropped it) |
 | quizzes | + course_id, randomise, status | |
 | quiz_laps | quiz_id, lap, questions_per_student | null = all |
 | questions | + explanation, status draft/approved, ai_generated | correct option never sent to students |
@@ -137,8 +137,10 @@ The frontend mirrors this: `src/api/<module>.ts` for each module, with screens u
 - **Check-in order:** (1) valid JWT and passkey-verified device → (2) code matches an open session within
   its window → (3) index equals the account's linked index → (4) under the per-student attempt limit
   → (5) accuracy ≤ 50 m → (6) `ST_Contains(venue, point)`. Each failure has its own error `code`. Then do one
-  insert. Flag (don't reject) for an IP outside `app.campus-cidrs`, accuracy > 30 m, or the last minute of the
-  window.
+  insert. Flag (don't reject) for accuracy > 30 m, the last minute of the window, `same_coordinates` (raw lat/lng
+  identical to another student's in the same session, compared in memory before rounding; both are flagged) or
+  `suspicious_accuracy` (under 3 m, or a whole number ≤ 5 m). The client IP is not stored: students use mobile
+  data, so `app.campus-cidrs` stays empty and the `off_campus_ip` flag is off.
 - **Randomisation:** seed = `SHA-256(sessionId:studentId:lap)`, then a Fisher–Yates shuffle of the lap's
   approved question IDs. Pool: take the first x. Persist to `served_questions` on first fetch and reuse it. Score
   only served questions. The client never shuffles.
