@@ -70,15 +70,23 @@ public class AttendanceRepository {
      * DuplicateKeyException when the student already has a record in this session.
      */
     public boolean insertCheckIn(long sessionId, long studentId, boolean inside, double accuracy, double lat,
-                                 double lng, String ip, List<String> flags, Instant at) {
+                                 double lng, List<String> flags, Instant at) {
         return jdbc.update("""
                 INSERT INTO attendance (lecture_session_id, student_id, status, source, inside_venue, accuracy_m,
-                                        lat, lng, ip, flags, created_at)
-                SELECT id, ?, 'present', 'checkin', ?, ?, ?, ?, ?, ?, ?
+                                        lat, lng, flags, created_at)
+                SELECT id, ?, 'present', 'checkin', ?, ?, ?, ?, ?, ?
                 FROM lecture_sessions WHERE id = ? AND closed_at IS NULL AND closes_at > ? AND opens_at <= ?""",
                 studentId, inside, BigDecimal.valueOf(accuracy).setScale(1, RoundingMode.HALF_UP),
-                round3(lat), round3(lng), ip, String.join(",", flags), Timestamp.from(at),
+                round3(lat), round3(lng), String.join(",", flags), Timestamp.from(at),
                 sessionId, Timestamp.from(at), Timestamp.from(at)) == 1;
+    }
+
+    /** Adds a flag to a student's check-in in a session (no-op if it is already there or there is no check-in). */
+    public void addFlag(long sessionId, long studentId, String flag) {
+        jdbc.update("""
+                UPDATE attendance SET flags = CONCAT_WS(',', NULLIF(flags, ''), ?)
+                WHERE lecture_session_id = ? AND student_id = ? AND source = 'checkin' AND NOT FIND_IN_SET(?, flags)""",
+                flag, sessionId, studentId, flag);
     }
 
     /** A manual mark. Throws DuplicateKeyException when a record exists. */

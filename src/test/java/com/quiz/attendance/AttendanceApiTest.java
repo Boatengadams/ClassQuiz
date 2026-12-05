@@ -237,7 +237,7 @@ class AttendanceApiTest extends MariaDbTestBase {
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("already_checked_in"))
                 .andExpect(jsonPath("$.details.checkedInAt").exists());
 
-        Map<String, Object> row = jdbc.queryForMap("SELECT status, source, inside_venue, accuracy_m, lat, lng, ip, flags "
+        Map<String, Object> row = jdbc.queryForMap("SELECT status, source, inside_venue, accuracy_m, lat, lng, flags "
                 + "FROM attendance WHERE student_id = ?", sid);
         assertThat(row.get("status")).isEqualTo("present");
         assertThat(row.get("source")).isEqualTo("checkin");
@@ -245,8 +245,10 @@ class AttendanceApiTest extends MariaDbTestBase {
         assertThat(row.get("accuracy_m").toString()).isEqualTo("12.3");
         assertThat(row.get("lat").toString()).isEqualTo("6.675");
         assertThat(row.get("lng").toString()).isEqualTo("-1.573");
-        assertThat(row.get("ip")).isEqualTo(CAMPUS_IP);
         assertThat(row.get("flags")).isEqualTo("");
+        // the client IP is not stored at all
+        assertThat(jdbc.queryForList("SELECT column_name FROM information_schema.columns WHERE table_schema = DATABASE() "
+                + "AND table_name = 'attendance'", String.class)).map(String::toLowerCase).doesNotContain("ip");
     }
 
     @Test
@@ -400,6 +402,64 @@ class AttendanceApiTest extends MariaDbTestBase {
         assertThat(item.get("flags").size()).isEqualTo(2);
         assertThat(item.has("ip")).isFalse();
         assertThat(item.has("lat")).isFalse();
+    }
+
+    @Test
+    void identicalRawCoordinatesAreFlaggedForBothStudents() throws Exception {
+        String a = prefix + "21";
+        String b = prefix + "22";
+        String c = prefix + "23";
+        long sa = student(a, "Yaw Boateng");
+        long sb = student(b, "Esi Owusu");
+        long sc = student(c, "Ama Serwaa");
+        JsonNode s = open(Map.of());
+        String code = s.get("code").asString();
+        long id = Long.parseLong(s.get("id").asString());
+        double lat = IN_LAT + 0.0001234567;
+        double lng = IN_LNG - 0.0000765432;
+        checkIn(studentToken(sa, true), checkInBody(code, a, lat, lng, 9.7), CAMPUS_IP).andExpect(status().isCreated());
+        // the same raw point from another student: accepted, and both are flagged
+        checkIn(studentToken(sb, true), checkInBody(code, b, lat, lng, 12.1), CAMPUS_IP).andExpect(status().isCreated());
+        // a point that only matches after rounding to 3 decimals is not the same point
+        checkIn(studentToken(sc, true), checkInBody(code, c, lat + 0.0000001, lng, 9.7), CAMPUS_IP)
+                .andExpect(status().isCreated());
+
+        String sql = "SELECT flags FROM attendance WHERE student_id = ? AND lecture_session_id = ?";
+        assertThat(jdbc.queryForObject(sql, String.class, sa, id)).isEqualTo("same_coordinates");
+        assertThat(jdbc.queryForObject(sql, String.class, sb, id)).isEqualTo("same_coordinates");
+        assertThat(jdbc.queryForObject(sql, String.class, sc, id)).isEqualTo("");
+        // the stored locations are the rounded ones; the raw values are not kept
+        assertThat(jdbc.queryForObject("SELECT COUNT(DISTINCT lat, lng) FROM attendance WHERE lecture_session_id = ?",
+                Integer.class, id)).isEqualTo(1);
+
+        JsonNode flagged = json(mvc.perform(get("/lecture-sessions/" + id + "/check-ins").param("flagged", "true")
+                .header("Authorization", lecturer)).andExpect(status().isOk()));
+        assertThat(flagged.get("items")).extracting(i -> i.get("flags").get(0).asString())
+                .containsOnly("same_coordinates");
+        assertThat(flagged.get("items").size()).isEqualTo(2);
+    }
+
+    @Test
+    void madeUpLookingAccuracyIsFlaggedNotRefused() throws Exception {
+        JsonNode s = open(Map.of());
+        String code = s.get("code").asString();
+        long id = Long.parseLong(s.get("id").asString());
+        // under 3 m, or a whole number of 5 m or less → flagged; anything else → not
+        double[] accuracies = {2.9, 0.5, 4, 5, 3, 3.5, 5.5, 6, 10};
+        boolean[] flagged = {true, true, true, true, true, false, false, false, false};
+        for (int i = 0; i < accuracies.length; i++) {
+            String index = prefix + "3" + i;
+            long sid = student(index, "Student " + i);
+            // a different point each, so same_coordinates doesn't mix in
+            checkIn(studentToken(sid, true), checkInBody(code, index, IN_LAT + i * 0.00001, IN_LNG, accuracies[i]),
+                    CAMPUS_IP).andExpect(status().isCreated());
+            String flags = jdbc.queryForObject("SELECT flags FROM attendance WHERE student_id = ? "
+                    + "AND lecture_session_id = ?", String.class, sid, id);
+            assertThat(flags).as("accuracy %s", accuracies[i]).isEqualTo(flagged[i] ? "suspicious_accuracy" : "");
+        }
+        assertThat(CheckInService.suspiciousAccuracy(4.0)).isTrue();
+        assertThat(CheckInService.suspiciousAccuracy(4.01)).isFalse();
+        assertThat(CheckInService.suspiciousAccuracy(2.999)).isTrue();
     }
 
     /** Closes the course's open session and opens another whose window ends 30 s from now (before any lookup). */

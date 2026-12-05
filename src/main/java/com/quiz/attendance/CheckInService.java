@@ -35,6 +35,9 @@ public class CheckInService {
     static final int MAX_FAILURES = 5;
     static final double MAX_ACCURACY_M = 50;
     static final double FLAG_ACCURACY_M = 30;
+    /** Below this, or a whole number up to {@link #ROUND_ACCURACY_M}, a phone's accuracy looks made up. */
+    static final double MIN_REAL_ACCURACY_M = 3;
+    static final double ROUND_ACCURACY_M = 5;
     static final Duration LAST_MINUTE = Duration.ofMinutes(1);
     /** Per student, across sessions: enough for retries, not for guessing codes. */
     static final Limit CHECKIN = new Limit("checkin", 20, Duration.ofMinutes(10));
@@ -43,16 +46,19 @@ public class CheckInService {
     private final AttendanceRepository attendance;
     private final VenueService venues;
     private final CampusNetwork campus;
+    private final SamePoints samePoints;
     private final RateLimiter limiter;
     private final AuditService audit;
     private final Clock clock;
 
     public CheckInService(LectureSessionService sessions, AttendanceRepository attendance, VenueService venues,
-                          CampusNetwork campus, RateLimiter limiter, AuditService audit, Clock clock) {
+                          CampusNetwork campus, SamePoints samePoints, RateLimiter limiter, AuditService audit,
+                          Clock clock) {
         this.sessions = sessions;
         this.attendance = attendance;
         this.venues = venues;
         this.campus = campus;
+        this.samePoints = samePoints;
         this.limiter = limiter;
         this.audit = audit;
         this.clock = clock;
@@ -126,9 +132,17 @@ public class CheckInService {
         if (!now.isBefore(session.closesAt().minus(LAST_MINUTE))) {
             flags.add("last_minute");
         }
+        if (suspiciousAccuracy(req.accuracy())) {
+            flags.add("suspicious_accuracy");
+        }
+        // raw values, before rounding; held in memory only (SamePoints), never stored
+        Long sameAs = samePoints.record(sessionId, studentId, req.lat(), req.lng()).orElse(null);
+        if (sameAs != null) {
+            flags.add("same_coordinates");
+        }
         boolean stored;
         try {
-            stored = attendance.insertCheckIn(sessionId, studentId, true, req.accuracy(), req.lat(), req.lng(), ip,
+            stored = attendance.insertCheckIn(sessionId, studentId, true, req.accuracy(), req.lat(), req.lng(),
                     flags, now);
         } catch (DuplicateKeyException e) {
             attendance.returnAttempt(sessionId, studentId);
@@ -140,8 +154,17 @@ public class CheckInService {
         if (!stored) {
             throw ApiException.conflict("session_closed", "Check-in for this lecture has closed.");
         }
+        if (sameAs != null) {
+            // both check-ins at the identical point are flagged
+            attendance.addFlag(sessionId, sameAs, "same_coordinates");
+        }
         return new CheckInResult(String.valueOf(sessionId), session.courseCode(), session.courseTitle(),
                 now.toString(), session.runId() == null ? null : String.valueOf(session.runId()));
+    }
+
+    /** Accuracy under 3 m, or an exact whole number of 5 m or less: flagged, never refused. */
+    static boolean suspiciousAccuracy(double accuracy) {
+        return accuracy < MIN_REAL_ACCURACY_M || (accuracy <= ROUND_ACCURACY_M && accuracy == Math.rint(accuracy));
     }
 
     private int attemptsLeft(long sessionId, long studentId) {
