@@ -1,0 +1,258 @@
+/* F9 admin area: venue list and map editor. Tokens only (see index.css). */
+.admin-shell {
+  min-height: 100dvh;
+  background: var(--color-background);
+  color: var(--color-text);
+}
+
+.admin-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.admin-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: inherit;
+  font: var(--type-label);
+  text-decoration: none;
+}
+
+.admin-badge {
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-raised);
+  color: var(--color-primary);
+  font: var(--type-caption);
+}
+
+.admin-user {
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.admin-main {
+  padding: var(--space-4);
+}
+
+.admin-refused {
+  max-width: 480px;
+  margin: var(--space-7) auto 0;
+}
+
+.venue-layout {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 1280px;
+  margin: 0 auto;
+}
+
+.venue-list {
+  min-width: 0;
+}
+
+.venue-list__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.venue-list__head h1 {
+  margin: 0;
+  font: var(--type-title);
+}
+
+.venue-list ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.venue-list li button {
+  display: grid;
+  width: 100%;
+  min-height: var(--touch-target);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.venue-list li button:hover {
+  border-color: var(--color-primary);
+}
+
+.venue-list li button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.venue-list li button.is-selected {
+  border-color: var(--color-primary);
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+
+.venue-list li button span {
+  overflow-wrap: anywhere;
+}
+
+.venue-list li small,
+.venue-list__empty {
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.venue-list__error {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  color: var(--color-error);
+}
+
+.venue-list__error p {
+  margin: 0;
+}
+
+.venue-editor {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.venue-editor__head h2 {
+  margin: 0 0 var(--space-1);
+  font: var(--type-title);
+}
+
+.venue-editor__head p {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+/* Leaflet's panes and controls use z-index 400–1000: keep them inside the frame, under dialogs and toasts */
+.venue-map-frame {
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.venue-map-frame.has-error {
+  border-color: var(--color-error);
+}
+
+.venue-map {
+  height: min(60vh, 520px);
+  min-height: 320px;
+}
+
+.venue-map--loading {
+  display: grid;
+  place-items: center;
+  color: var(--color-text-muted);
+}
+
+/* Leaflet's own controls stay light so the tiles read; keep them above the map at 44 px for touch */
+.venue-map .leaflet-bar a,
+.venue-map .leaflet-pm-toolbar .button-container a {
+  width: 36px;
+  height: 36px;
+  line-height: 36px;
+}
+
+.venue-status {
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.venue-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-error);
+}
+
+.venue-paste summary {
+  min-height: var(--touch-target);
+  color: var(--color-primary);
+  cursor: pointer;
+  line-height: var(--touch-target);
+}
+
+.venue-paste label {
+  display: grid;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  font: var(--type-label);
+}
+
+.venue-paste textarea {
+  width: 100%;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-background);
+  color: var(--color-text);
+  font: var(--type-caption);
+  font-family: ui-monospace, monospace;
+  resize: vertical;
+}
+
+.venue-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+@media (min-width: 1024px) {
+  .admin-main {
+    padding: var(--space-5);
+  }
+
+  .venue-layout {
+    grid-template-columns: 300px minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.admin-brand .app-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+}
+
+.admin-brand .app-mark img {
+  width: 100%;
+  height: 100%;
+}
+
+@media (max-width: 639px) {
+  .admin-user {
+    display: none;
+  }
+}
