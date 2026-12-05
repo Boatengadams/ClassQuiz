@@ -439,3 +439,24 @@ deleted.
 draw → save → reload → still there; lecturer refused; delete; 360 px.
 
 **Next:** P12 – B7.
+
+## P12 – B7 Lecture sessions and check-in (5 Dec 2026)
+
+**Status:** done. **Commits (backend):** `dc98bc4` attendance, `e84b864` TASKS.
+
+- Lecturers (own courses) and admins open a lecture session at a venue (10 min by default, 2–60) and get one
+  6-character code, unique among open sessions; close, get and paged list.
+- `POST /checkin` runs the six checks in order with their own codes; one insert per student (unique constraint);
+  stores only inside/outside, accuracy, location to 3 decimals and IP. Flags (off-campus IP, accuracy > 30 m,
+  last minute) are recorded, never shown to students.
+- Manual marks and overrides with a required reason, always audited, recorded as `manual`.
+- Stream tickets (one-time, 60 s, bound to caller and stream) and the live SSE headcount + flags.
+
+**Tests:** 155 passed (17 new), including 500 students checking in twice at once with no duplicates.
+Manual dev check: 422 `gps_accuracy_too_low`, 422 `outside_venue`, 201, 409 `already_checked_in`; SSE count 0 → 1.
+
+**Open points:** `app.campus-cidrs` (unset, so no off-campus flags yet) and proxy IP headers need
+`application.properties`, which B7 may not change. Dev DB now also holds course `B7M101`, venue "B7 manual hall"
+and one lecture session.
+
+**Next:** P13 – B8.
