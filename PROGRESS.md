@@ -555,3 +555,25 @@ in 239 ms, end → release → close → "Lecture finished"; the lecturer page u
 top ten not shown yet. Dev DB: DEV101 sessions 7–8 (closed), runs ended.
 
 **Next:** P17 – B9 (G3 decided).
+
+## P17 – B9 AI question generation (backend) – done 5 Dec 2026
+
+- `POST /ai/questions` drafts questions with the configured provider: Gemini by default, or Claude Haiku 5.5
+  with `APP_AI_PROVIDER=claude`. Only that provider's key is required at startup. The source is a topic, notes
+  or a PDF (20 MB, type checked by content). The prompt includes the course offering and real-world business
+  framing. The reply is validated, cleaned to plain text, retried once, and saved as drafts (`aiGenerated`) after
+  the existing questions. `GET /ai/usage`; monthly cap 30 (failures given back); 3 a minute per lecturer.
+- Contract: provider-neutral summary, `ai_failed` → `ai_bad_output`; check-ins store no IP; new flags
+  `same_coordinates` and `suspicious_accuracy`.
+- Approved extras: OWASP cleaning of all lecturer question text, 20 MB AI uploads with per-route 413 limits, the
+  old `/sessions` matchers removed, `app.campus-cidrs` left empty (off), the B8 scratchpad dump deleted.
+
+**Tests:** 208 backend tests pass (both generators against a local fake server, the API with a mocked generator,
+upload limits over real HTTP, both new flags). Real Gemini calls: 2 of 2 used, both 404, caused by the SDK
+calling the `v1` API; fixed by pinning `v1beta` with `gemini-flash-latest`. Not yet confirmed live.
+
+**Open points:** see TASKS B9 notes (failed generations don't use the cap, the global 21 MB multipart limit, no
+Tika time limit, AGENTS.md still mentions storing the IP). The frontend `FLAG_TEXT` needs the two new flags after
+`pnpm gen:api`. Dev DB: V8 and V9 applied (the IP column is dropped); quiz 3 "B9 AI check" in DEV101 is empty.
+
+**Next:** P18 – F7.
