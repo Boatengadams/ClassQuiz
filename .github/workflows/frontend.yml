@@ -1,0 +1,145 @@
+# Frontend CI (branch frontend): unit tests, build and secret scan on every push and pull request; the Playwright
+# end-to-end run against the real backend (branch backend) only when started by hand (Actions → frontend → Run).
+name: frontend
+
+on:
+  push:
+    branches: [frontend]
+  pull_request:
+    branches: [frontend]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: Frontend
+
+jobs:
+  build:
+    name: Test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: Frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: Frontend/dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  gitleaks:
+    name: Gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  e2e:
+    name: End-to-end (Playwright, real backend)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      db:
+        image: mariadb:11.4
+        # a throwaway database that lives only for this job
+        env:
+          MARIADB_RANDOM_ROOT_PASSWORD: "1"
+          MARIADB_DATABASE: classquiz
+          MARIADB_USER: classquiz
+          MARIADB_PASSWORD: ci-only-throwaway
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DB_URL: jdbc:mariadb://127.0.0.1:3306/classquiz
+      DB_USER: classquiz
+      DB_PASSWORD: ci-only-throwaway
+      GEMINI_API_KEY: ci-not-a-key
+      ADMIN_EMAIL: admin@ci.local
+      APP_FRONTEND_ORIGIN: http://localhost:5173
+      E2E_COURSE_CODE: E2E101
+      E2E_STUDENTS: E2E-0001,E2E-0002
+      E2E_VENUE_NAME: E2E hall
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: backend
+          path: backend_DB
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: backend_DB/pom.xml
+      - name: Start the backend (dev profile, with its db/seed.sql)
+        working-directory: backend_DB
+        run: |
+          # a new database needs a first admin; both secrets are random and live only in this job
+          ADMIN_INITIAL_PASSWORD="$(openssl rand -base64 24)" JWT_SECRET="$(openssl rand -base64 48)" nohup ./mvnw -B -ntp -q spring-boot:run \
+            -Dspring-boot.run.profiles=dev > "$RUNNER_TEMP/backend.log" 2>&1 &
+          for i in $(seq 1 120); do
+            grep -q "Started QuizApplication" "$RUNNER_TEMP/backend.log" && exit 0
+            sleep 2
+          done
+          tail -n 80 "$RUNNER_TEMP/backend.log"
+          exit 1
+      - name: Add the end-to-end course, room and two linked students
+        run: |
+          docker exec -i "${{ job.services.db.id }}" mariadb -uclassquiz -p"$DB_PASSWORD" classquiz <<'SQL'
+          SET @lecturer := (SELECT id FROM lecturers WHERE email = 'lecturer@classquiz.local');
+          INSERT INTO courses (code, title, term, lecturer_id) VALUES ('E2E101', 'End-to-end course', 'CI', @lecturer);
+          SET @course := LAST_INSERT_ID();
+          INSERT INTO venues (name, area) VALUES ('E2E hall', ST_GeomFromText(
+            'POLYGON((-1.5735 6.6735, -1.5715 6.6735, -1.5715 6.6755, -1.5735 6.6755, -1.5735 6.6735))', 4326));
+          INSERT INTO students (index_number, google_sub, display_name, linked_at) VALUES
+            ('E2E-0001', 'ci-sub-1', 'E2E Inside', NOW(3)), ('E2E-0002', 'ci-sub-2', 'E2E Outside', NOW(3));
+          INSERT INTO register_rows (course_id, name, ref_id, index_number) VALUES
+            (@course, 'E2E Inside', 'E2EREF1', 'E2E-0001'), (@course, 'E2E Outside', 'E2EREF2', 'E2E-0002');
+          SQL
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: Frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      # uses the runner's Google Chrome (channel "chrome" in playwright.config.ts)
+      - run: pnpm e2e
+      - name: Keep traces and the backend log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: |
+            Frontend/e2e/.results/
+            ${{ runner.temp }}/backend.log
+          retention-days: 7
