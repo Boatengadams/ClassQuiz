@@ -616,3 +616,18 @@ time limit, damaged PDF, request size over real HTTP with and without `Content-L
 
 **Next:** P19 – B10.
 
+## P19 – B10 Reports, exports and retention – done 5 Dec 2026
+
+- `GET /reports/attendance`: per course and date range, CSV or XLSX. A row per student, a column per lecture
+  (present / absent / flagged / excused, "(manual)" for manual marks), then attended, absent, excused and the %
+  (excused left out). Formula injection neutralised in every text cell. Every export audited.
+- `GET /quiz-runs/{runId}/report`: computed from the questions each student was served (per question, topic, lap
+  and the ranking).
+- Retention purge: daily, clears the location of check-ins older than 400 days (user's choice,
+  `APP_RETENTION_DAYS`), keeps the mark; audited. Consent at linking was already done in B5.
+
+**Tests:** 238 backend tests pass (12 new: the sheet, CSV and XLSX read back, the quiz report figures, ranges,
+access, audit, the purge). Manual: DEV101's December export downloaded as CSV and XLSX from the dev server, and
+the XLSX opened in LibreOffice; the F7 run's report showed both served questions.
+
+**Next:** P20 – F10.
