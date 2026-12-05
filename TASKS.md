@@ -301,8 +301,17 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - Create, read, update and delete venues with a `POLYGON` (GeoJSON in the API) and a `SPATIAL INDEX`.
   - Admin only.
   - A Testcontainers test checks point-in-polygon with `ST_Contains`.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - MariaDB 11.4's `ST_Contains` counts a point exactly on an edge or corner as inside (OGC says outside);
+    `VenueApiTest` pins this, and a point 1 m beyond the edge is outside. Fine for check-in (GPS is coarser).
+  - Positions are stored as x = longitude, y = latitude (GeoJSON order); a test with lat/lng swapped proves it.
+  - Outline checks also reject zero-area and self-touching rings (`self_intersecting`); WKT is built only from
+    checked numbers.
+  - `venue_in_use` uses a `VenueUsage` stand-in (always false). B7 must provide the real bean as `@Primary`.
+  - Coordinates that aren't nested number arrays fail JSON reading and return `validation_failed` (the contract
+    allows it); well-formed but wrong shapes return `invalid_polygon` with `details.reason`.
+  - Manual check on the dev server: a GeoJSON square POSTed and read back unchanged, then deleted.
 
 ## B7 – Lecture sessions and check-in
 - **Depends on:** B4, B5, B6
