@@ -61,6 +61,11 @@ info:
     Codes used on every protected route: `validation_failed` (400, `details.fields` maps field → reason),
     `unauthenticated` (401), `forbidden` (403), `rate_limited` (429, `details.retryAfterSeconds`),
     `internal_error` (500). Each operation lists its own extra codes in its response descriptions.
+
+    **Request size:** every request body is limited before it is read or parsed: 21 MB for
+    `POST /ai/questions` (a 20 MB PDF plus the form fields) and 2 MB for every other route. A larger body gets
+    413 with `details.maxBytes`: `file_too_large` for a multipart upload, `request_too_large` for any other body.
+    The reverse proxy applies the same limits.
   contact:
     name: ClassQuiz maintainers
   license:
@@ -1814,7 +1819,13 @@ paths:
         title, description). With `realWorld` (default true) questions are framed around real-world business
         situations or problems. Each draft has 4 options, a correct letter, an explanation and a topic. Drafts are
         sanitised and saved into the quiz with status `draft` and `aiGenerated: true`, spread over laps
-        1..`laps`. They cannot be played until approved. Counts as one generation against the monthly cap.
+        1..`laps`. Each draft's options are shuffled on the server before saving (the correct letter follows its
+        option), so the model's habit of putting the answer first doesn't show. They cannot be played until
+        approved. A successful call counts as one generation against the monthly cap.
+
+        Every attempt that passes validation and the per-minute rate limit also counts against a daily limit of 20
+        attempts per lecturer (UTC day), whether it succeeds or fails, and before any PDF is read. A PDF is read for
+        at most 20 seconds and may have at most 200 pages.
       x-roles: [LECTURER, ADMIN]
       requestBody:
         required: true
@@ -1841,12 +1852,17 @@ paths:
         "413": { $ref: "#/components/responses/FileTooLarge" }
         "415": { $ref: "#/components/responses/UnsupportedFileType" }
         "422":
-          description: "`pdf_no_text` (no extractable text, e.g. a scanned PDF)"
+          description: |
+            `pdf_no_text` (no extractable text, e.g. a scanned PDF), `ai_source_too_large` (the PDF has more than
+            200 pages; `details.maxPages`), `ai_source_unreadable` (the PDF is damaged or took longer than 20 seconds
+            to read)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "429":
-          description: "`ai_cap_reached` (`details: { used, cap, resetsAt }`), `rate_limited`"
+          description: |
+            `ai_cap_reached` (`details: { used, cap, resetsAt }`), `ai_daily_limit` (`details: { attempts, limit,
+            resetsAt }`, 20 attempts a UTC day, failures included), `rate_limited`
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -2127,7 +2143,7 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
     FileTooLarge:
-      description: "`file_too_large` (`details.maxBytes`)"
+      description: "`file_too_large` (`details.maxBytes`); `request_too_large` for a non-multipart body over the limit"
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
