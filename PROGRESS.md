@@ -369,3 +369,24 @@ the MCP browser hung): sign in → Courses → New course → Import the 3-row C
 screenshots: skip reasons wrap; phone toasts sit above the bottom navigation.
 
 **Next:** P8 – B5 (stops at G2 for the Google OAuth client before the manual Google test).
+
+## P8 – B5 Student Google sign-in, ref linking and passkeys (4–5 Dec 2026)
+
+**Status:** done. **Backend commits:** `0698844` B5 · `a29e836` bind the Google sign-in state to the browser ·
+`13239c5` TASKS.
+
+- Google sign-in (scope `openid`, links on `sub`, no email stored), on only when the Google client is configured.
+  Linking by index + ref against every register row holding the index; only a hash of the ref is stored on the
+  student. 3 failures lock that Google account out of that index; 10 on one index in 24 h raise an admin alert.
+  Consent time and notice version stored. Link and failed link audited.
+- Passkeys (webauthn4j, user verification required, at most 2), passkey-verified sessions, admin unlink and
+  passkey reset (reason + audit, sessions ended), paged admin student search, dev-only `POST /dev/test-login`.
+- The real `StudentLinks` bean now reads the student record, so B4's register checks use the stored link.
+- Security review fix: the OAuth state is bound to the starting browser (`cq_oauth` cookie), closing a login-CSRF
+  that could have linked a student to an attacker's Google account.
+
+**Tests:** `./mvnw test` 133 run, 0 failures (fake Google user and a software passkey in tests).
+**G2 manual test (5 Dec):** redirect checked (scope, redirect URI, state/nonce/PKCE, cookie flags) without printing
+secrets; Google accepted the client; a real sign-in returned `#result=link_required` with one pending link.
+
+**Next:** P9 – F3.
