@@ -1804,7 +1804,7 @@ paths:
     post:
       tags: [AI]
       operationId: generateQuestions
-      summary: Draft questions with Claude Haiku into a quiz
+      summary: Draft questions with the configured AI provider into a quiz
       description: |
         Exactly one source: `topic`, `notes` or `file` (PDF, at most 20 MB, type checked with Tika, text extracted
         and trimmed to keep the prompt under 100,000 tokens). The prompt includes the quiz's course offering (code,
@@ -1848,7 +1848,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "502":
-          description: "`ai_failed` (the model's reply was not valid questions; nothing was saved or counted)"
+          description: "`ai_bad_output` (the model's reply was not valid questions after one retry; nothing was saved or counted)"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
