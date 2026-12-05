@@ -47,3 +47,7 @@ export type SubmitAnswersRequest = { answers: Answer[] };
 export type LiveResults = RankingSnapshot & { participants?: Participant[] };
 export type SessionReport = RankingSnapshot & { title: string; completedAt?: string; aggregate: { participants: number; averageAccuracy: number; averageResponseTime: string; sessions: number }; topics: { topic: string; accuracy: number }[]; laps: { lap: number; accuracy: number }[]; questions: { text: string; topic: string; incorrectPercent: number }[] };
 export type AiQuestionsRequest = { subject?: string; notes?: string; file?: File; count: number; difficulty: string; laps: number; seconds: number };
+export type LinkRequest = Schemas["LinkRequest"];
+export type Passkey = Schemas["Passkey"];
+export type PasskeyRegistrationOptions = Schemas["PasskeyRegistrationOptions"];
+export type PasskeyAuthenticationOptions = Schemas["PasskeyAuthenticationOptions"];

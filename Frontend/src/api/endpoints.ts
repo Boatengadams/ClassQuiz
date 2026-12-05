@@ -17,5 +17,9 @@ export const endpoints = {
   registerRow: (courseId: string, rowId: string) =>
     `/courses/${encodeURIComponent(courseId)}/students/${encodeURIComponent(rowId)}`,
   registerImport: (courseId: string) => `/courses/${encodeURIComponent(courseId)}/students/import`,
+  googleSignIn: "/oauth2/authorization/google", studentLink: "/students/link",
+  passkeyRegistrationOptions: "/passkeys/registration/options", passkeyRegistration: "/passkeys/registration",
+  passkeyAuthenticationOptions: "/passkeys/authentication/options", passkeyAuthentication: "/passkeys/authentication",
+  myPasskeys: "/students/me/passkeys",
   aiQuestions: "/ai/questions", aiReport: (id: string) => `/ai/reports/${encodeURIComponent(id)}`,
 } as const;

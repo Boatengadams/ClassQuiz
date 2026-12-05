@@ -8,6 +8,7 @@ const DesignSystem = prototypeBuild ? lazy(() => import("./App")) : null;
 const StudentEntryFlow = lazy(() => import("./StudentEntryFlow"));
 const LecturerApp = lazy(() => import("./LecturerApp"));
 const SignUpScreen = lazy(() => import("./SignUpScreen"));
+const StudentSignIn = lazy(() => import("./student/SignIn"));
 
 const pathname = window.location.pathname;
 const Root = prototypeBuild && pathname === "/design-system" && DesignSystem
@@ -16,7 +17,9 @@ const Root = prototypeBuild && pathname === "/design-system" && DesignSystem
     ? SignUpScreen
     : pathname === "/login" || pathname.startsWith("/lecturer")
       ? LecturerApp
-      : StudentEntryFlow;
+      : pathname === "/student" || pathname.startsWith("/student/")
+        ? StudentSignIn
+        : StudentEntryFlow;
 
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

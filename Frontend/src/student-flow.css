@@ -1195,3 +1195,200 @@
     animation: none;
   }
 }
+
+/* ── F3 student sign-in ── */
+.signin-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+  font: var(--type-label);
+}
+
+.signin-steps {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-5);
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.signin-steps li {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-top: var(--space-2);
+  border-top: 3px solid var(--color-border);
+}
+
+.signin-steps li > span {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  font-weight: 700;
+}
+
+.signin-steps li.is-done,
+.signin-steps li.is-current {
+  border-top-color: var(--color-primary);
+  color: var(--color-text);
+}
+
+.signin-steps li.is-done > span,
+.signin-steps li.is-current > span {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.signin-message {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--color-error);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-error);
+}
+
+.signin-message p {
+  margin: 0;
+  color: var(--color-text);
+}
+
+.signin-form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.signin-notice {
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.signin-notice h2 {
+  margin: 0 0 var(--space-2);
+  font: var(--type-label);
+}
+
+.signin-notice ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding-left: var(--space-5);
+  list-style: disc;
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.signin-notice > p {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.signin-consent {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch-target);
+  cursor: pointer;
+}
+
+.signin-consent input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  accent-color: var(--color-primary);
+}
+
+.signin-consent.has-error input {
+  outline: 2px solid var(--color-error);
+  outline-offset: 2px;
+}
+
+.signin-alternatives {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.signin-alternatives .button {
+  width: 100%;
+}
+
+.signin-alternatives a {
+  color: var(--color-primary);
+}
+
+.signin-ready {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+  padding-top: var(--space-5);
+}
+
+.signin-ready__mark {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius-full);
+  background: var(--color-success-soft);
+  color: var(--color-success);
+  animation: cq-pop-in var(--duration-slow) var(--ease-standard) both;
+}
+
+.signin-ready h1 {
+  margin: 0;
+  font: var(--type-title);
+}
+
+.signin-ready dl {
+  display: grid;
+  gap: var(--space-3);
+  width: 100%;
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.signin-ready dt {
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.signin-ready dd {
+  margin: 0;
+  font: var(--type-body);
+}
+
+.signin-index {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+.signin-ready > p {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+@keyframes cq-pop-in {
+  from {
+    opacity: 0.6;
+    transform: scale(0.85);
+  }
+}
