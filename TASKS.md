@@ -493,6 +493,25 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - **Data protection:** on the Gemini free tier Google may use the prompts it is sent, which include the
     lecturer's notes and PDF text, to improve its products. Use a paid tier (or `claude`) before real
     lecture material is sent, and tell lecturers in the AI screen.
+  - Follow-up decided by the user (5 Dec 2026) and done:
+    - Options shuffled on the server before saving (`OptionShuffle`, `SecureRandom`); the correct letter moves
+      with its option. Tests: 20 drafts all answered "A" don't all keep their order, and every answer stays right.
+    - Daily limit: 20 generation attempts per lecturer per UTC day (`app.ai.daily-attempts`, V10
+      `ai_daily_attempts`), failures included, counted after the per-minute limit and before any PDF is read, never
+      given back; 429 `ai_daily_limit` with `{ attempts, limit, resetsAt }`. This answers open point (1).
+    - `RequestSizeFilter` limits every body before parsing: 21 MB on `POST /ai/questions`, 2 MB elsewhere; 413
+      `file_too_large` (multipart) or `request_too_large` with `maxBytes`. A chunked JSON body is read up to the
+      limit; a chunked multipart body is left to the multipart limits (21 MB request, 20 MB file). This answers
+      open point (2). Caddy gets the same limits in B11.
+    - PDFs: at most 200 pages (422 `ai_source_too_large`, `maxPages`) and read within 20 s on a virtual thread
+      (422 `ai_source_unreadable`, also for damaged or protected PDFs). On timeout the read is interrupted, but
+      PDFBox/Tika may not stop at once. This answers open point (3).
+    - `backend_DB/AGENTS.md` check-in rules updated: no IP stored, campus range off, the two new flags. This
+      answers open point (4).
+    - (5) `same_coordinates` single-instance: noted only, no change (a shared store is needed if the app ever runs
+      on more than one instance).
+    - Frontend: `api/ai.ts` needs messages for `ai_daily_limit`, `ai_source_too_large`, `ai_source_unreadable` and
+      `request_too_large` after `pnpm gen:api`.
 
 ## B10 – Reports, exports and retention
 - **Depends on:** B7, B8
@@ -515,6 +534,8 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - `deploy/docker-compose.yml` runs `mariadb:11` (volume and healthcheck), the app, and Caddy.
   - `deploy/Caddyfile` gives HTTPS for `${DOMAIN}`, serves `./frontend-dist`, proxies `/api` and streams SSE
     without buffering.
+  - `deploy/Caddyfile` limits request bodies with `request_body { max_size }` to the app's limits: 21 MB for
+    `POST /api/ai/questions` and 2 MB for every other `/api` route (added 5 Dec 2026).
   - `deploy/.env.example` lists the variable names only, with no values.
   - `deploy/backup.sh` takes a nightly `mariadb-backup` and keeps 14 copies.
   - A GitHub Actions workflow runs `./mvnw verify`, Gitleaks and OWASP Dependency-Check (fails on CVSS ≥ 7).

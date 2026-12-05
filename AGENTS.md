@@ -125,8 +125,12 @@ Run the checks in this order. The first failure rejects the check-in with a spec
 6. The point is inside the venue polygon (`ST_Contains` on a `POLYGON` column with a `SPATIAL INDEX`).
 
 Then do one insert, protected by a unique `(attendance_session_id, student_id)` constraint. Store the
-inside/outside result, the accuracy, the location rounded to 3 decimals and the IP. Flag (don't reject)
-check-ins from outside the campus IP range, with accuracy over 30 m, or in the last minute of the window.
+inside/outside result, the accuracy and the location rounded to 3 decimals. Never store the client IP: students
+check in over mobile data, so it says nothing about where they are. Flag (don't reject) check-ins with accuracy
+over 30 m, in the last minute of the window, at the identical raw point as another student in the session
+(`same_coordinates`), or with an accuracy that looks made up (`suspicious_accuracy`: under 3 m, or a whole
+number of 5 m or less). Both are compared on the raw values before rounding. The campus IP range check
+(`app.campus-cidrs`) stays off, so `off_campus_ip` is not raised.
 
 ### Quiz
 
