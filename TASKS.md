@@ -446,8 +446,46 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - Invalid JSON from the provider is retried once, then the call fails with `ai_bad_output` (nothing saved).
   - The same monthly cap per lecturer and `ai_usage` tracking apply whichever provider is used.
   - Tests mock both implementations. At most 2 real calls in testing, both to Gemini.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - Done 5 Dec 2026. Commits on backend: contract (`9a788cb`), AI generation (`6f6bf4e`), quiz text sanitising
+    (`08412f3`), upload limits (`88795b7`), rate limit before PDF parsing (`3341d68`), `/sessions` matchers
+    (`bc9d3bc`), check-in IP removal and new flags (`32cd961` contract, `080a35b` code), Gemini v1beta fix
+    (`cb1b4b0`). Suite: 208 tests pass.
+  - `com.quiz.ai`: `QuestionGenerator` with `GeminiQuestionGenerator` (default) and `ClaudeQuestionGenerator`
+    (`claude-haiku-5-5`, system prompt with `cache_control`), picked by `app.ai.provider`. One `PromptBuilder` and
+    one `DraftParser` for both (code fences stripped, 4 different options, letter A–D, OWASP-cleaned, same limits as
+    a lecturer's question; any bad question makes the reply invalid → retried once → `ai_bad_output`). PDFs: 20 MB,
+    Tika content check, text capped at 240,000 characters (~80k tokens at 3 chars/token); `notes` is capped at
+    50,000 by the contract. The source is trimmed silently past that cap: the contract has no field to say so.
+  - V8: `ai_usage` (atomic `used < cap` counter per lecturer per UTC month; failures are given back) and
+    `ai_generations` (provider, model, source kind, counts, outcome; no prompt text is stored). Drafts go after
+    each lap's last live question; missing `quiz_laps` rows are added; the quiz version is bumped. Rate limit 3
+    per minute per lecturer, checked before any PDF is read. The caller's own allowance is spent, even an admin's
+    generating into someone else's quiz.
+  - Approved extras (5 Dec): OWASP sanitising of all lecturer question text in `quiz` (a question that is only
+    markup is refused with `validation_failed`; tag names such as "<div>" written as question text are removed);
+    multipart 20 MB / 21 MB with `UploadLimitAdvice` naming each route's limit (tests: 21 MB PDF → 413 "20 MB",
+    3 MB CSV → 413 "2 MB", over real HTTP); old `/sessions` matchers removed (401 signed out, 404 signed in);
+    the B8 scratchpad dump deleted. Revised campus item: `app.campus-cidrs` added empty (feature off), the check-in
+    IP is no longer stored (V9 drops the column), and two new flags, `same_coordinates` (raw points kept in memory
+    only, `SamePoints`, 2 h; both students flagged) and `suspicious_accuracy` (< 3 m or a whole number ≤ 5 m).
+  - Not asked for but needed: `server.tomcat.max-swallow-size=25MB` in application.properties. Without it Tomcat
+    drops the connection on an oversized upload, and the browser never sees the 413.
+  - Real calls (2 of 2 used, synthetic notes): both 404. The first used `gemini-2.5-flash`. The second showed the
+    cause: SDK 2.7.0 calls Google's `v1` API, which doesn't serve `gemini-flash-latest`. Fixed by pinning
+    `v1beta` and defaulting to `gemini-flash-latest` (override with `APP_AI_GEMINI_MODEL`). **Not yet confirmed
+    live:** a third call needs the user's approval. Both failures were logged as `unavailable` and given back
+    (`used` stayed 0).
+  - Open for the user: (1) the contract says a failed generation is "not counted", so `ai_bad_output` and
+    `ai_unavailable` don't use the cap; only the rate limit bounds paid calls (at most 6 provider calls a minute per
+    lecturer). (2) The 21 MB multipart limit is global, so public routes can also receive a 21 MB body; it is
+    parsed only after the security filter chain. (3) The Tika parse has no time limit. (4) `backend_DB/AGENTS.md`
+    (lines 128–129) still says the IP is stored and the campus range flags. It is locked, so it was not changed.
+    (5) `same_coordinates` matches only within one server instance.
+  - Frontend: `pnpm gen:api` adds `same_coordinates` and `suspicious_accuracy` to `FlagReason`. `FLAG_TEXT` in
+    `Frontend/src/api/lecture.ts` is a `Record<FlagReason, string>`, so it needs the two labels before `tsc`
+    passes.
   - Decided at G3 (4 Dec 2026): pluggable provider, Gemini by default, instead of Claude only.
     `GEMINI_API_KEY` is in `backend_DB/.env` (per the user; not checked, `.env` is not read).
   - **Data protection:** on the Gemini free tier Google may use the prompts it is sent, which include the
