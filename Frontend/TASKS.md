@@ -197,8 +197,19 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - Questions show in the order the server sends (the server handles randomisation and the pool).
   - Answers are sent as `"A"`–`"D"` or `null`.
   - Lap and state updates use `EventSource`, with no 4-second polling.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - As agreed at F4, F5 also changed `src/StudentEntryFlow.tsx`, only to open QuizPlay with the run id: lap 1
+    opens 2 s after "Checked in" (or at once with "Start lap 1"); a reload during a live run resumes it at the
+    first unanswered question. After a run ends, a reload starts at check-in, so results and review are then
+    out of reach: a "last quiz results" link on the check-in screen would need `src/student/CheckIn.tsx`.
+  - Results stay `provisional` for the 15 s answer grace after the end (the contract's `/result` text says
+    "until the run ends"); no event marks the grace's end, so the client re-reads 16 s after `run_ended`.
+  - The contract types are added under new names (`RunRanking`, `StudentResult`, `PlayReviewQuestion`, …): the
+    hand-written `RankingSnapshot`, `SessionReport` and `ReviewQuestion` stay for `LecturerOperations.tsx`
+    (locked) until F8/F10. `api/sessions.ts` and `getAnswerReview` in `api/results.ts` are now unused by students.
+  - After the run ends, a stream that closes isn't reopened, so an `answers_released` sent after a dropped
+    connection is missed until the student reloads the results.
 
 ## F6 – Courses and register
 - **Depends on:** B4, F2

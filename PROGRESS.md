@@ -510,3 +510,27 @@ the dev server (DEV101, venue "B7 manual hall"): wrong index, outside the outlin
 window) with one check-in for F3-TEST-1.
 
 **Next:** P15 – F5.
+
+## P15 – F5 Quiz play on the new contract (5 Dec 2026)
+
+**Status:** done. **Commit (frontend):** `d9fb82b`.
+
+- QuizPlay plays a run: questions exactly in the server's order, answers `"A"`–`"D"` or `null` with the
+  client time, sent in the background and resent until acknowledged (retries never count twice). A reload
+  resumes at the first unanswered question.
+- Lap unlocks, the end of the run and released answers come from the play events stream (one-time ticket per
+  connection, reconnect with 1–15 s backoff); the 4-second `/state` polling is gone.
+- Results and review use the contract (`/result`, `/review`): provisional → final after the 15 s grace, rank
+  change, accuracy by topic, the student's answer and the correct one with their text.
+- Check-in hands over to lap 1 after 2 s (agreed: F5 may change `StudentEntryFlow.tsx` for this).
+
+**Tests:** 131 Vitest (new `play.test.ts`: answer queue, resume, lap choice, messages, SSE reconnect with a fake
+EventSource), build passes, student chunk 9.75 kB gzipped. Manual (two students, randomise on): different orders
+in both laps, stable across a reload; no `/state` calls during a 9 s wait; lap 2 on both screens 119 ms after the
+unlock; final results after the end; review after release; no console errors.
+
+**Open points:** after a run ends, a reload goes to check-in (no link to the last results; CheckIn.tsx locked).
+The contract's `/result` text doesn't mention the 15 s grace. Dev DB: quiz 1 now has randomise on; DEV101
+sessions 3–6 (6 still open, 30 min) with runs 2–5 ended or live.
+
+**Next:** P16 – F8.
