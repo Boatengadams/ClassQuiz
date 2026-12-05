@@ -602,6 +602,27 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     `./mvnw -Psecurity-scan dependency-check:check` with `NVD_API_KEY` from secrets. NVD data lives in
     `~/.dependency-check/data` and is cached by month with `actions/cache` restore and save. It is saved even when
     the scan fails, so the next run skips the download. The HTML report is uploaded on failure.
+  - Follow-up (5 Dec 2026, approved): fixes for what the scan found. `dependency:tree` showed where each came from:
+    - **Kotlin (CVE-2026-53914, fixed in 2.4.20).** `anthropic-java` pulls `kotlin-stdlib`, `-jdk7`, `-jdk8` and
+      `kotlin-reflect` (2.3.21). `google-genai` pulls okhttp 4.12.0, which pulls okio 3.6.0, which pulls
+      `kotlin-stdlib-common` 1.9.10. Now `kotlin-bom` 2.4.21 (the latest 2.4.x) is imported in
+      `dependencyManagement`, and every Kotlin artifact resolves to 2.4.21. `kotlin-stdlib-common` is excluded
+      from `google-genai`: its contents have been part of `kotlin-stdlib` since 1.9.20, and 2.4.21 has no
+      `kotlin-stdlib-common` jar.
+    - **Tika (CVE-2026-66755, fixed in 3.3.2).** `tika-core` and `tika-parser-pdf-module` are now 3.3.3 (the
+      latest 3.3.x), sharing one `tika.version` property.
+    - **PDFBox and xmpbox (CVE-2026-33929, fixed in 3.0.8; the issue is in the ExtractEmbeddedFiles example).**
+      Tika 3.3.3 brings `pdfbox`, `xmpbox`, `fontbox`, `pdfbox-io` and `pdfbox-tools` 3.0.8, the newest.
+    - **opentelemetry-api (CVE-2026-54285): no fix exists for Java, because it is a false positive.** The CVE is in
+      opentelemetry-js (fixed in JS 2.8.0). NVD's language-neutral CPE (versions before 2.8.0) matches every Java
+      1.x release, so no upgrade can clear it. It is the only suppression in `dependency-check-suppressions.xml`:
+      limited to `io.opentelemetry/opentelemetry-(api|context|common)` and this CVE, with a written reason and
+      expiry 2027-03-05.
+    - No API changed: no AI or Tika code was touched. `./mvnw verify`: 241 tests pass, including PdfTextTest,
+      UploadLimitsTest (20 MB) and AiApiTest. The scan wasn't run locally (no local NVD data); CI runs it.
+    - GitHub's own actions moved to their current majors (all on Node 24): checkout v7, setup-java v6,
+      setup-node v7, upload-artifact v7, cache/restore and cache/save v6. The pinned `gitleaks-action` v2.3.9
+      still runs on Node 20 and will keep its warning; v3 exists but isn't adopted yet.
   - `backup.sh` prunes inside the db container, because the archives are owned by the container's root.
   - The forwarded-header test checks both cases (trusted proxy: per client; untrusted: the header is ignored). It
     fails with the strategy set to `none`.

@@ -13,7 +13,23 @@
   <version>0.1.0</version>
   <properties>
     <java.version>21</java.version>
+    <!-- tika-core and tika-parser-pdf-module must match. 3.3.3: CVE-2026-66755 fixed in 3.3.2; brings PDFBox
+         3.0.8 (CVE-2026-33929 fixed in 3.0.8). -->
+    <tika.version>3.3.3</tika.version>
   </properties>
+  <dependencyManagement>
+    <dependencies>
+      <!-- Kotlin comes in through the AI SDKs (anthropic-java: kotlin-stdlib*, kotlin-reflect; google-genai:
+           okhttp, okio). One Kotlin for all: CVE-2026-53914 is fixed in 2.4.20. -->
+      <dependency>
+        <groupId>org.jetbrains.kotlin</groupId>
+        <artifactId>kotlin-bom</artifactId>
+        <version>2.4.21</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
   <dependencies>
     <dependency>
       <groupId>org.springframework.boot</groupId>
@@ -84,13 +100,13 @@
     <dependency>
       <groupId>org.apache.tika</groupId>
       <artifactId>tika-core</artifactId>
-      <version>3.2.3</version>
+      <version>${tika.version}</version>
     </dependency>
     <!-- B9: PDF text for AI generation (same version as tika-core). -->
     <dependency>
       <groupId>org.apache.tika</groupId>
       <artifactId>tika-parser-pdf-module</artifactId>
-      <version>3.2.3</version>
+      <version>${tika.version}</version>
     </dependency>
     <!-- B9: lecturer and AI text is cleaned to plain text before it is stored. -->
     <dependency>
@@ -103,6 +119,14 @@
       <groupId>com.google.genai</groupId>
       <artifactId>google-genai</artifactId>
       <version>2.7.0</version>
+      <exclusions>
+        <!-- okio 3.6.0 drags in kotlin-stdlib-common 1.9.10; since Kotlin 1.9.20 its contents are in kotlin-stdlib
+             (2.4.x has no kotlin-stdlib-common jar), so it is dropped, not upgraded. -->
+        <exclusion>
+          <groupId>org.jetbrains.kotlin</groupId>
+          <artifactId>kotlin-stdlib-common</artifactId>
+        </exclusion>
+      </exclusions>
     </dependency>
     <dependency>
       <groupId>com.anthropic</groupId>
@@ -154,6 +178,10 @@
               <!-- outside the Maven repository so CI can cache it on its own -->
               <dataDirectory>${user.home}/.dependency-check/data</dataDirectory>
               <skipTestScope>true</skipTestScope>
+              <!-- only CVEs with no fix for the flagged artifact, each with a reason and an expiry date -->
+              <suppressionFiles>
+                <suppressionFile>${project.basedir}/dependency-check-suppressions.xml</suppressionFile>
+              </suppressionFiles>
             </configuration>
           </plugin>
         </plugins>

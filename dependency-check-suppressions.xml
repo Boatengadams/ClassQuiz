@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  OWASP Dependency-Check suppressions (used by the security-scan profile in pom.xml).
+  Rule: only CVEs that have no fixed version for the flagged artifact, each with a reason and an expiry date.
+  Never suppress anything that an upgrade fixes. When a suppression expires the scan fails again: re-check it.
+-->
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+  <suppress until="2027-03-05Z">
+    <notes><![CDATA[
+      CVE-2026-54285 is in opentelemetry-js (@opentelemetry/core W3CBaggagePropagator, fixed in JS 2.8.0), not in
+      the Java API. NVD's CPE (cpe:2.3:a:opentelemetry:opentelemetry, versions before 2.8.0) is language-neutral, so
+      it also matches the Java artifacts (1.x), and no Java release can clear it. The Java API arrives through the
+      Anthropic SDK (anthropic-java-core). Added 5 Dec 2026; re-check by the expiry date.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:maven/io\.opentelemetry/opentelemetry\-(api|context|common)@.*$</packageUrl>
+    <cve>CVE-2026-54285</cve>
+  </suppress>
+</suppressions>
