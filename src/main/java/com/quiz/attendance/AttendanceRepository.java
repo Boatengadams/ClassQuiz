@@ -1,0 +1,153 @@
+package com.quiz.attendance;
+
+import com.quiz.attendance.AttendanceDtos.CheckIn;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.stereotype.Repository;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
+
+/** SQL for attendance records and check-in attempts. */
+@Repository
+public class AttendanceRepository {
+
+    private final JdbcTemplate jdbc;
+
+    public AttendanceRepository(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /** The account's linked index number, or empty when the student row is gone. */
+    public Optional<String> linkedIndex(long studentId) {
+        return jdbc.queryForList("SELECT index_number FROM students WHERE id = ? AND google_sub IS NOT NULL",
+                String.class, studentId).stream().findFirst();
+    }
+
+    public boolean onRegister(long courseId, String indexNumber) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM register_rows "
+                + "WHERE course_id = ? AND index_number = ?)", Boolean.class, courseId, indexNumber));
+    }
+
+    /** The student behind a register row of this course. */
+    public Optional<Long> registerStudent(long courseId, String indexNumber) {
+        return jdbc.queryForList("""
+                SELECT s.id FROM register_rows r JOIN students s ON s.index_number = r.index_number
+                WHERE r.course_id = ? AND r.index_number = ?""", Long.class, courseId, indexNumber)
+                .stream().findFirst();
+    }
+
+    public int failures(long sessionId, long studentId) {
+        return jdbc.queryForList("SELECT failures FROM check_in_attempts WHERE lecture_session_id = ? "
+                + "AND student_id = ?", Integer.class, sessionId, studentId).stream().findFirst().orElse(0);
+    }
+
+    /** Counts one failed attempt and returns the new total. */
+    public int addFailure(long sessionId, long studentId) {
+        jdbc.update("INSERT INTO check_in_attempts (lecture_session_id, student_id, failures) VALUES (?, ?, 1) "
+                + "ON DUPLICATE KEY UPDATE failures = failures + 1", sessionId, studentId);
+        return failures(sessionId, studentId);
+    }
+
+    /** One check-in. Throws DuplicateKeyException when the student already has a record in this session. */
+    public void insertCheckIn(long sessionId, long studentId, boolean inside, double accuracy, double lat, double lng,
+                              String ip, List<String> flags, Instant at) {
+        jdbc.update("""
+                INSERT INTO attendance (lecture_session_id, student_id, status, source, inside_venue, accuracy_m,
+                                        lat, lng, ip, flags, created_at)
+                VALUES (?, ?, 'present', 'checkin', ?, ?, ?, ?, ?, ?, ?)""",
+                sessionId, studentId, inside, BigDecimal.valueOf(accuracy).setScale(1, RoundingMode.HALF_UP),
+                round3(lat), round3(lng), ip, String.join(",", flags), Timestamp.from(at));
+    }
+
+    /** A manual mark. Throws DuplicateKeyException when a record exists. */
+    public void insertManual(long sessionId, long studentId, String status, String reason, long markedBy,
+                             Instant at) {
+        jdbc.update("""
+                INSERT INTO attendance (lecture_session_id, student_id, status, source, created_at, reason,
+                                        marked_by, marked_at)
+                VALUES (?, ?, ?, 'manual', ?, ?, ?, ?)""",
+                sessionId, studentId, status, Timestamp.from(at), reason, markedBy, Timestamp.from(at));
+    }
+
+    /** Overrides a record; returns its old status, or empty when there is none. */
+    public Optional<String> override(long sessionId, long studentId, String status, String reason, long markedBy,
+                                     Instant at) {
+        Optional<String> old = jdbc.queryForList("SELECT status FROM attendance WHERE lecture_session_id = ? "
+                + "AND student_id = ? FOR UPDATE", String.class, sessionId, studentId).stream().findFirst();
+        old.ifPresent(o -> jdbc.update("""
+                UPDATE attendance SET status = ?, source = 'manual', reason = ?, marked_by = ?, marked_at = ?
+                WHERE lecture_session_id = ? AND student_id = ?""",
+                status, reason, markedBy, Timestamp.from(at), sessionId, studentId));
+        return old;
+    }
+
+    public Optional<Instant> checkedInAt(long sessionId, long studentId) {
+        return jdbc.queryForList("SELECT created_at FROM attendance WHERE lecture_session_id = ? AND student_id = ?",
+                Timestamp.class, sessionId, studentId).stream().findFirst().map(Timestamp::toInstant);
+    }
+
+    // ── what the lecturer sees ──
+
+    private static final String VIEW_SELECT = """
+            SELECT a.id, a.student_id, COALESCE(r.name, s.index_number) AS name, s.index_number, a.status, a.source,
+                   a.created_at, a.accuracy_m, a.flags, a.reason, l.display_name AS marked_by, a.marked_at
+            FROM attendance a
+            JOIN lecture_sessions ls ON ls.id = a.lecture_session_id
+            JOIN students s ON s.id = a.student_id
+            LEFT JOIN register_rows r ON r.course_id = ls.course_id AND r.index_number = s.index_number
+            LEFT JOIN lecturers l ON l.id = a.marked_by""";
+
+    private static final RowMapper<CheckIn> VIEW = (rs, n) -> {
+        BigDecimal accuracy = rs.getBigDecimal("accuracy_m");
+        String flags = rs.getString("flags");
+        Timestamp markedAt = rs.getTimestamp("marked_at");
+        return new CheckIn(String.valueOf(rs.getLong("student_id")), rs.getString("name"),
+                rs.getString("index_number"), rs.getString("status"), rs.getString("source"),
+                rs.getTimestamp("created_at").toInstant().toString(),
+                accuracy == null ? null : accuracy.doubleValue(),
+                flags == null || flags.isEmpty() ? List.of() : Arrays.asList(flags.split(",")),
+                rs.getString("reason"), rs.getString("marked_by"),
+                markedAt == null ? null : markedAt.toInstant().toString());
+    };
+
+    public Optional<CheckIn> view(long sessionId, long studentId) {
+        return jdbc.query(VIEW_SELECT + " WHERE a.lecture_session_id = ? AND a.student_id = ?", VIEW, sessionId,
+                studentId).stream().findFirst();
+    }
+
+    /** Oldest first, keyset on the record id; the row id rides along for the cursor. */
+    public List<Paged> page(long sessionId, boolean flaggedOnly, Long afterId, int limit) {
+        String sql = VIEW_SELECT + " WHERE a.lecture_session_id = ?" + (flaggedOnly ? " AND a.flags <> ''" : "")
+                + (afterId != null ? " AND a.id > ?" : "") + " ORDER BY a.id LIMIT ?";
+        Object[] args = afterId != null ? new Object[]{sessionId, afterId, limit + 1}
+                : new Object[]{sessionId, limit + 1};
+        return jdbc.query(sql, (rs, n) -> new Paged(rs.getLong("id"), VIEW.mapRow(rs, n)), args);
+    }
+
+    /** Flagged records, newest first. */
+    public List<CheckIn> flagged(long sessionId, int max) {
+        return jdbc.query(VIEW_SELECT + " WHERE a.lecture_session_id = ? AND a.flags <> '' ORDER BY a.id DESC LIMIT ?",
+                VIEW, sessionId, max);
+    }
+
+    public record Paged(long rowId, CheckIn checkIn) {
+    }
+
+    /** Whether the student has a check-in (present) in the lecture session that runs this quiz run. */
+    public boolean checkedInToRun(long studentId, long runId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM attendance a JOIN lecture_sessions ls ON ls.id = a.lecture_session_id
+                               WHERE ls.run_id = ? AND a.student_id = ? AND a.status = 'present')""",
+                Boolean.class, runId, studentId));
+    }
+
+    private static BigDecimal round3(double value) {
+        return BigDecimal.valueOf(value).setScale(3, RoundingMode.HALF_UP);
+    }
+}

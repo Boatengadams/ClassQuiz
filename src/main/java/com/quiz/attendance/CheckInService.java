@@ -1,0 +1,192 @@
+package com.quiz.attendance;
+
+import com.quiz.attendance.AttendanceDtos.AttendanceOverride;
+import com.quiz.attendance.AttendanceDtos.CheckIn;
+import com.quiz.attendance.AttendanceDtos.CheckInRequest;
+import com.quiz.attendance.AttendanceDtos.CheckInResult;
+import com.quiz.attendance.AttendanceDtos.ManualAttendanceRequest;
+import com.quiz.attendance.LectureSessionRepository.SessionRow;
+import com.quiz.common.ApiException;
+import com.quiz.common.AuditService;
+import com.quiz.common.AuditService.Actor;
+import com.quiz.common.Paging;
+import com.quiz.common.Paging.Page;
+import com.quiz.common.RateLimiter;
+import com.quiz.common.RateLimiter.Limit;
+import com.quiz.venue.VenueService;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/** Check-in (the checks in AGENTS.md order) and manual attendance. */
+@Service
+public class CheckInService {
+
+    static final int MAX_FAILURES = 5;
+    static final double MAX_ACCURACY_M = 50;
+    static final double FLAG_ACCURACY_M = 30;
+    static final Duration LAST_MINUTE = Duration.ofMinutes(1);
+    /** Per student, across sessions: enough for retries, not for guessing codes. */
+    static final Limit CHECKIN = new Limit("checkin", 20, Duration.ofMinutes(10));
+
+    private final LectureSessionService sessions;
+    private final AttendanceRepository attendance;
+    private final VenueService venues;
+    private final CampusNetwork campus;
+    private final RateLimiter limiter;
+    private final AuditService audit;
+    private final Clock clock;
+
+    public CheckInService(LectureSessionService sessions, AttendanceRepository attendance, VenueService venues,
+                          CampusNetwork campus, RateLimiter limiter, AuditService audit, Clock clock) {
+        this.sessions = sessions;
+        this.attendance = attendance;
+        this.venues = venues;
+        this.campus = campus;
+        this.limiter = limiter;
+        this.audit = audit;
+        this.clock = clock;
+    }
+
+    /** Not transactional: a failed attempt is counted even though the check-in is refused. */
+    public CheckInResult checkIn(Who caller, CheckInRequest req, String ip) {
+        // 1. a student signed in on a passkey-verified device
+        if (!caller.student()) {
+            throw ApiException.forbidden("forbidden", "Only students check in.");
+        }
+        if (!caller.passkeyVerified()) {
+            throw ApiException.forbidden("passkey_required", "Sign in with your passkey to check in.");
+        }
+        limiter.check(CHECKIN, String.valueOf(caller.id()));
+
+        // 2. an open session with this code
+        String code = req.code().trim().toUpperCase(Locale.ROOT);
+        SessionRow session = sessions.openByCode(code).orElseThrow(() -> sessions.recentlyEnded(code).isPresent()
+                ? ApiException.conflict("session_closed", "Check-in for this lecture has closed.")
+                : ApiException.notFound("unknown_code", "No open lecture has this code. Check the code."));
+        long sessionId = session.id();
+        long studentId = caller.id();
+
+        // 3. the linked index, on this course's register
+        String linked = attendance.linkedIndex(studentId)
+                .orElseThrow(() -> ApiException.unauthorized("unauthenticated", "Please sign in."));
+        String index = req.indexNumber().trim();
+        if (!index.equalsIgnoreCase(linked)) {
+            fail(sessionId, studentId);
+            throw ApiException.forbidden("index_mismatch", "This isn't the index number linked to your account.");
+        }
+        if (!attendance.onRegister(session.courseId(), linked)) {
+            fail(sessionId, studentId);
+            throw ApiException.forbidden("not_enrolled", "You aren't on this course's register. Ask your lecturer.");
+        }
+
+        // 4. under the attempt limit
+        if (attendance.failures(sessionId, studentId) >= MAX_FAILURES) {
+            throw tooManyAttempts();
+        }
+
+        // 5. GPS accuracy
+        if (req.accuracy() > MAX_ACCURACY_M) {
+            int left = fail(sessionId, studentId);
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("accuracy", req.accuracy());
+            details.put("maxAccuracy", (int) MAX_ACCURACY_M);
+            details.put("attemptsLeft", left);
+            throw new ApiException(HttpStatus.valueOf(422), "gps_accuracy_too_low",
+                    "Your location isn't accurate enough. Move near a window or outside and try again.", details);
+        }
+
+        // 6. inside the venue
+        boolean inside = venues.contains(session.venueId(), req.lat(), req.lng());
+        if (!inside) {
+            int left = fail(sessionId, studentId);
+            throw new ApiException(HttpStatus.valueOf(422), "outside_venue",
+                    "You don't seem to be in the lecture venue.", Map.of("attemptsLeft", left));
+        }
+
+        Instant now = clock.instant();
+        List<String> flags = new ArrayList<>();
+        if (!campus.contains(ip)) {
+            flags.add("off_campus_ip");
+        }
+        if (req.accuracy() > FLAG_ACCURACY_M) {
+            flags.add("low_accuracy");
+        }
+        if (!now.isBefore(session.closesAt().minus(LAST_MINUTE))) {
+            flags.add("last_minute");
+        }
+        try {
+            attendance.insertCheckIn(sessionId, studentId, true, req.accuracy(), req.lat(), req.lng(), ip, flags, now);
+        } catch (DuplicateKeyException e) {
+            Instant at = attendance.checkedInAt(sessionId, studentId).orElse(now);
+            throw new ApiException(HttpStatus.CONFLICT, "already_checked_in", "You're already checked in.",
+                    Map.of("checkedInAt", at.toString()));
+        }
+        return new CheckInResult(String.valueOf(sessionId), session.courseCode(), session.courseTitle(),
+                now.toString(), session.runId() == null ? null : String.valueOf(session.runId()));
+    }
+
+    /** Counts a failed attempt; returns the attempts left. */
+    private int fail(long sessionId, long studentId) {
+        return Math.max(0, MAX_FAILURES - attendance.addFailure(sessionId, studentId));
+    }
+
+    private static ApiException tooManyAttempts() {
+        return new ApiException(HttpStatus.TOO_MANY_REQUESTS, "too_many_attempts",
+                "Too many failed check-ins for this lecture. Ask your lecturer to mark you.");
+    }
+
+    public Page<CheckIn> list(Who caller, String lectureSessionId, boolean flagged, int limit, String cursor) {
+        SessionRow session = sessions.managed(caller, lectureSessionId);
+        Long after = Paging.decode(cursor);
+        List<AttendanceRepository.Paged> rows = attendance.page(session.id(), flagged, after, limit);
+        Page<AttendanceRepository.Paged> page = Paging.page(rows, limit, AttendanceRepository.Paged::rowId);
+        return new Page<>(page.items().stream().map(AttendanceRepository.Paged::checkIn).toList(), page.nextCursor());
+    }
+
+    @Transactional
+    public CheckIn markManually(Who caller, String lectureSessionId, ManualAttendanceRequest req) {
+        SessionRow session = sessions.managed(caller, lectureSessionId);
+        String index = req.indexNumber().trim();
+        long studentId = attendance.registerStudent(session.courseId(), index)
+                .orElseThrow(() -> ApiException.notFound("not_enrolled", "No one with that index number is on this "
+                        + "course's register."));
+        Instant now = clock.instant();
+        String reason = req.reason().strip();
+        try {
+            attendance.insertManual(session.id(), studentId, req.status(), reason, caller.id(), now);
+        } catch (DuplicateKeyException e) {
+            throw ApiException.conflict("already_checked_in", "This student already has a record. Change it instead.");
+        }
+        audit.record(actor(caller), "attendance.manual", "lecture_session:" + session.id(), reason,
+                Map.of("studentId", studentId, "status", req.status()));
+        return attendance.view(session.id(), studentId).orElseThrow();
+    }
+
+    @Transactional
+    public CheckIn override(Who caller, String lectureSessionId, String studentId, AttendanceOverride req) {
+        SessionRow session = sessions.managed(caller, lectureSessionId);
+        long student = LectureSessionService.id(studentId, "attendance_not_found", "No record for this student.");
+        String reason = req.reason().strip();
+        String old = attendance.override(session.id(), student, req.status(), reason, caller.id(), clock.instant())
+                .orElseThrow(() -> ApiException.notFound("attendance_not_found",
+                        "This student has no record yet. Mark them instead."));
+        audit.record(actor(caller), "attendance.override", "lecture_session:" + session.id(), reason,
+                Map.of("studentId", student, "oldStatus", old, "newStatus", req.status()));
+        return attendance.view(session.id(), student).orElseThrow();
+    }
+
+    private static Actor actor(Who caller) {
+        return new Actor("LECTURER", String.valueOf(caller.id()));
+    }
+}
