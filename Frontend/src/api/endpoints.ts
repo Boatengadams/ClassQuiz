@@ -29,5 +29,12 @@ export const endpoints = {
   runResult: (runId: string) => `/quiz-runs/${encodeURIComponent(runId)}/result`,
   runReview: (runId: string) => `/quiz-runs/${encodeURIComponent(runId)}/review`,
   runEvents: (runId: string) => `/quiz-runs/${encodeURIComponent(runId)}/events`,
+  runUnlock: (runId: string) => `/quiz-runs/${encodeURIComponent(runId)}/unlock`,
+  runEnd: (runId: string) => `/quiz-runs/${encodeURIComponent(runId)}/end`,
+  runReleaseAnswers: (runId: string) => `/quiz-runs/${encodeURIComponent(runId)}/release-answers`,
+  venues: "/venues", lectureSessions: "/lecture-sessions",
+  lectureSession: (id: string) => `/lecture-sessions/${encodeURIComponent(id)}`,
+  lectureClose: (id: string) => `/lecture-sessions/${encodeURIComponent(id)}/close`,
+  lectureLive: (id: string) => `/lecture-sessions/${encodeURIComponent(id)}/live`,
   aiQuestions: "/ai/questions", aiReport: (id: string) => `/ai/reports/${encodeURIComponent(id)}`,
 } as const;

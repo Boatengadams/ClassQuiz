@@ -1,0 +1,248 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  FLAG_TEXT,
+  headcount,
+  lectureErrorMessage,
+  lectureFinished,
+  listCourseQuizzes,
+  openLectureLive,
+  openLectureSession,
+  openRequest,
+  quizActions,
+  readyQuizzes,
+  timeLeft,
+  unlockLap,
+  validateOpenForm,
+  type LectureStreamDeps,
+} from "./lecture";
+import { ApiError, tokenStore } from "./client";
+import type { LectureLive, QuizSummary, RunLive } from "./types";
+
+type Call = { url: string; init: RequestInit };
+
+function mockFetch(responses: Array<{ status: number; body?: unknown }>): Call[] {
+  const calls: Call[] = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    calls.push({ url, init });
+    const next = responses.shift() ?? { status: 500 };
+    return new Response(next.body === undefined ? null : JSON.stringify(next.body), {
+      status: next.status,
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+  return calls;
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+const run = (over: Partial<RunLive> = {}): RunLive => ({
+  runId: "5",
+  status: "live",
+  laps: 3,
+  unlockedLap: 1,
+  lapReleasedAt: "2026-12-05T09:00:00Z",
+  answersReleased: false,
+  title: "Costing",
+  playing: 0,
+  finishedCurrentLap: 0,
+  topTen: [],
+  ...over,
+});
+
+const live = (over: Partial<LectureLive> = {}): LectureLive => ({
+  lectureSessionId: "6",
+  status: "open",
+  code: "K7MQ2X",
+  closesAt: "2026-12-05T09:10:00Z",
+  checkedIn: 12,
+  registerSize: 60,
+  flagged: 0,
+  flags: [],
+  quiz: run(),
+  ...over,
+});
+
+describe("opening a lecture", () => {
+  const form = { courseId: "6", venueId: "2", quizId: "", windowMinutes: "10" };
+
+  it("needs a course, a room and 2–60 whole minutes", () => {
+    expect(validateOpenForm(form)).toEqual({});
+    expect(Object.keys(validateOpenForm({ ...form, courseId: "", venueId: "" }))).toEqual([
+      "courseId",
+      "venueId",
+    ]);
+    for (const m of ["1", "61", "7.5", "", "x"])
+      expect(validateOpenForm({ ...form, windowMinutes: m }).windowMinutes).toMatch(/2 to 60/);
+  });
+
+  it("sends no quiz as null and the minutes as a number", async () => {
+    expect(openRequest(form)).toEqual({
+      courseId: "6",
+      venueId: "2",
+      quizId: null,
+      windowMinutes: 10,
+    });
+    tokenStore.setCreator("lecturer-token");
+    const calls = mockFetch([{ status: 201, body: { id: "6" } }]);
+    await openLectureSession(openRequest({ ...form, quizId: "1" }));
+    expect(calls[0].url).toMatch(/\/lecture-sessions$/);
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({
+      courseId: "6",
+      venueId: "2",
+      quizId: "1",
+      windowMinutes: 10,
+    });
+    expect(new Headers(calls[0].init.headers).get("Authorization")).toBe("Bearer lecturer-token");
+  });
+
+  it("offers only ready quizzes of the course", async () => {
+    const calls = mockFetch([{ status: 200, body: [] }]);
+    await listCourseQuizzes("6 & 7");
+    expect(calls[0].url).toMatch(/\/quizzes\?courseId=6%20%26%207$/);
+    const q = (status: "draft" | "ready") => ({ id: status, status }) as QuizSummary;
+    expect(readyQuizzes([q("draft"), q("ready")]).map((x) => x.id)).toEqual(["ready"]);
+  });
+});
+
+describe("the live screen", () => {
+  it("shows the headcount against the register", () => {
+    expect(headcount({ checkedIn: 12, registerSize: 60 })).toEqual({ text: "12 / 60", share: 20 });
+    expect(headcount({ checkedIn: 0, registerSize: 0 })).toEqual({ text: "0 / 0", share: 0 });
+    expect(headcount({ checkedIn: 61, registerSize: 60 }).share).toBe(100);
+  });
+
+  it("counts down to the close without going negative", () => {
+    const closes = "2026-12-05T09:10:00Z";
+    expect(timeLeft(closes, Date.parse("2026-12-05T09:01:55Z"))).toBe("8:05");
+    expect(timeLeft(closes, Date.parse("2026-12-05T09:09:59.200Z"))).toBe("0:01");
+    expect(timeLeft(closes, Date.parse("2026-12-05T09:10:00Z"))).toBeNull();
+  });
+
+  it("names every flag reason", () => {
+    expect(Object.keys(FLAG_TEXT).sort()).toEqual(["last_minute", "low_accuracy", "off_campus_ip"]);
+  });
+
+  it("offers the next lap, then the end, then the release", () => {
+    expect(quizActions(run())).toEqual([{ kind: "unlock", lap: 2 }, { kind: "end" }]);
+    expect(quizActions(run({ unlockedLap: 3 }))).toEqual([{ kind: "end" }]);
+    expect(quizActions(run({ status: "ended" }))).toEqual([{ kind: "release" }]);
+    expect(quizActions(run({ status: "ended", answersReleased: true }))).toEqual([
+      { kind: "done" },
+    ]);
+  });
+
+  it("knows when the lecture is over", () => {
+    expect(lectureFinished(live())).toBe(false);
+    expect(lectureFinished(live({ status: "closed" }))).toBe(false);
+    expect(lectureFinished(live({ status: "closed", quiz: run({ status: "ended" }) }))).toBe(true);
+    expect(lectureFinished(live({ status: "closed", quiz: null }))).toBe(true);
+  });
+
+  it("unlocks the given lap", async () => {
+    const calls = mockFetch([{ status: 200, body: run({ unlockedLap: 2 }) }]);
+    await unlockLap("5", 2);
+    expect(calls[0].url).toMatch(/\/quiz-runs\/5\/unlock$/);
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ lap: 2 });
+  });
+
+  it.each([
+    "session_already_open",
+    "quiz_not_ready",
+    "quiz_course_mismatch",
+    "course_not_found",
+    "venue_not_found",
+    "quiz_not_found",
+    "lecture_session_not_found",
+    "invalid_lap",
+    "run_ended",
+    "run_not_ended",
+    "validation_failed",
+    "forbidden",
+    "NETWORK_ERROR",
+  ])("explains %s in its own words", (code) => {
+    expect(lectureErrorMessage(new ApiError("server text", 409, code))).not.toBe("server text");
+  });
+});
+
+describe("the live stream", () => {
+  class FakeSource {
+    static all: FakeSource[] = [];
+    snapshot?: (e: MessageEvent<string>) => void;
+    onopen: ((ev: Event) => unknown) | null = null;
+    onerror: ((ev: Event) => unknown) | null = null;
+    closed = false;
+    constructor(public url: string) {
+      FakeSource.all.push(this);
+    }
+    addEventListener(_type: string, fn: (e: MessageEvent<string>) => void) {
+      this.snapshot = fn;
+    }
+    close() {
+      this.closed = true;
+    }
+    send(l: LectureLive) {
+      this.snapshot?.({ data: JSON.stringify(l) } as MessageEvent<string>);
+    }
+  }
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+
+  function deps(ticket: LectureStreamDeps["ticket"]) {
+    FakeSource.all = [];
+    const timers: Array<{ fn: () => void; ms: number }> = [];
+    return {
+      timers,
+      deps: {
+        ticket,
+        open: (url: string) => new FakeSource(url),
+        setTimer: (fn: () => void, ms: number) => timers.push({ fn, ms }),
+        clearTimer: () => undefined,
+      } as unknown as LectureStreamDeps,
+    };
+  }
+
+  it("asks for a lecture ticket, passes snapshots on and reconnects with a new ticket", async () => {
+    const ticket = vi
+      .fn<LectureStreamDeps["ticket"]>()
+      .mockResolvedValue({ ticket: "a b", expiresAt: "" });
+    const { deps: d, timers } = deps(ticket);
+    const seen: number[] = [];
+    const states: string[] = [];
+    openLectureLive(
+      "6",
+      { onSnapshot: (l) => seen.push(l.checkedIn), onConnection: (s) => states.push(s) },
+      d,
+    );
+    await tick();
+    expect(ticket).toHaveBeenCalledWith("6");
+    expect(FakeSource.all[0].url).toMatch(/\/lecture-sessions\/6\/live\?ticket=a%20b$/);
+    FakeSource.all[0].onopen?.(new Event("open"));
+    FakeSource.all[0].send(live({ checkedIn: 3 }));
+    FakeSource.all[0].send(live({ checkedIn: 4 }));
+    FakeSource.all[0].onerror?.(new Event("error"));
+    timers[0].fn();
+    await tick();
+    expect(FakeSource.all).toHaveLength(2);
+    expect(seen).toEqual([3, 4]);
+    expect(states).toEqual(["live", "reconnecting"]);
+  });
+
+  it("ends after the last snapshot and stops on a refusal", async () => {
+    const { deps: d, timers } = deps(async () => ({ ticket: "t", expiresAt: "" }));
+    const states: string[] = [];
+    openLectureLive("6", { onSnapshot: () => undefined, onConnection: (s) => states.push(s) }, d);
+    await tick();
+    FakeSource.all[0].send(live({ status: "closed", quiz: null }));
+    FakeSource.all[0].onerror?.(new Event("error"));
+    expect(timers).toHaveLength(0);
+    expect(states).toEqual(["finished"]);
+
+    const refused = deps(async () => {
+      throw new ApiError("no", 403, "forbidden");
+    });
+    const fatal = vi.fn();
+    openLectureLive("6", { onSnapshot: () => undefined, onFatal: fatal }, refused.deps);
+    await tick();
+    expect(fatal).toHaveBeenCalledTimes(1);
+    expect(refused.timers).toHaveLength(0);
+  });
+});

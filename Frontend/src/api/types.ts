@@ -33,6 +33,16 @@ export type RunRankRow = Schemas["RankRow"];
 export type OwnRank = Schemas["OwnRank"];
 export type StudentResult = Schemas["StudentResult"];
 export type PlayReviewQuestion = Schemas["ReviewQuestion"];
+export type LectureSession = Schemas["LectureSession"];
+export type LectureSessionPage = Schemas["LectureSessionPage"];
+export type OpenLectureSessionRequest = Schemas["OpenLectureSessionRequest"];
+export type LectureLive = Schemas["LectureLive"];
+export type RunLive = Schemas["RunLive"];
+export type RunState = Schemas["RunState"];
+export type AttendanceRecord = Schemas["CheckIn"];
+export type FlagReason = Schemas["FlagReason"];
+export type QuizSummary = Schemas["QuizSummary"];
+export type VenueRecord = Schemas["Venue"];
 
 /*
  * Legacy B1 PIN-quiz types below. They describe the routes the current screens still call and are replaced by
