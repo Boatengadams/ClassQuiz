@@ -31,7 +31,7 @@ import java.util.Set;
 
 /**
  * Drafts quiz questions with the configured provider. Order: the caller manages the quiz, exactly one source,
- * the PDF (if any) is read, the per-lecturer rate limit, then one generation is taken from the monthly cap. An
+ * the per-lecturer rate limit, the PDF (if any) is read, then one generation is taken from the monthly cap. An
  * invalid reply is retried once; a failure gives the generation back. Drafts are saved with status {@code draft}
  * and {@code aiGenerated}, and can't be played until the lecturer approves them.
  */
@@ -73,12 +73,13 @@ public class AiService {
     public AiGenerationResult generate(Staff me, AiQuestionsRequest in) {
         QuizCourse quiz = ownedQuiz(me, in.quizId());
         String kind = sourceKind(in);
+        // before any file is read or parsed, so a flood of uploads can't make the server parse PDFs
+        limiter.check(GENERATE, String.valueOf(me.id()));
         String source = switch (kind) {
             case "topic" -> in.topic();
             case "notes" -> in.notes();
             default -> PdfText.extract(bytes(in.file()));
         };
-        limiter.check(GENERATE, String.valueOf(me.id()));
 
         // counted against the caller (an admin generating into someone's quiz spends their own allowance)
         YearMonth month = YearMonth.now(clock.withZone(ZoneOffset.UTC));

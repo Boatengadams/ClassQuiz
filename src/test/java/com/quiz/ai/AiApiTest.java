@@ -218,6 +218,9 @@ class AiApiTest extends MariaDbTestBase {
         }
         send(form(Map.of("topic", "Pricing")), lecturer).andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.code").value("rate_limited"));
+        // the limit comes before the file is read: a non-PDF gets 429, not 415
+        send(form(Map.of()).file(new MockMultipartFile("file", "x.pdf", "application/pdf", "not a pdf".getBytes())),
+                lecturer).andExpect(status().isTooManyRequests());
         assertThat(used()).isEqualTo(3);
     }
 
