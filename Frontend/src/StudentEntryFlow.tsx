@@ -1,45 +1,173 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Button, Icon, OfflineBanner, TextInput } from "./components/Foundation";
-import QuizPlayFlow from "./QuizPlay";
-import ClassQuizLogo from "./components/ClassQuizLogo";
-import UserProfileDialog from "./components/UserProfileDialog";
-import { clearStoredUser, getUserInitials, type AppUser } from "./auth";
-import { getSession, getSessionState, joinSession } from "./api/sessions";
-import { tokenStore } from "./api/client";
-import { restoreSession, updateProfile } from "./api/auth";
-import type { Session, SessionState } from "./api/types";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Button, OfflineBanner } from "./components/Foundation";
+import { restoreStudent } from "./api/student";
+import { currentPlay } from "./api/checkin";
+import CheckIn, { CheckedInScreen, type CheckedIn } from "./student/CheckIn";
+import { SignInLayout, SignInMessage } from "./student/SignInParts";
 import "./student-flow.css";
 
-type Screen = "landing" | "join" | "waiting" | "quiz" | "error";
-export function StudentLayout({ children, offline = false, action }: { children: ReactNode; offline?: boolean; action?: ReactNode }) {
-  return <div className="student-layout">{offline && <div className="student-offline"><OfflineBanner /></div>}<main className="student-column"><div className="student-content">{children}</div>{action && <div className="student-action">{action}</div>}</main></div>;
+export function StudentLayout({
+  children,
+  offline = false,
+  action,
+}: {
+  children: ReactNode;
+  offline?: boolean;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="student-layout">
+      {offline && (
+        <div className="student-offline">
+          <OfflineBanner />
+        </div>
+      )}
+      <main className="student-column">
+        <div className="student-content">{children}</div>
+        {action && <div className="student-action">{action}</div>}
+      </main>
+    </div>
+  );
 }
-function StudentPinInput({ value, onChange, error }: { value: string; onChange: (value: string) => void; error?: string }) {
-  return <label className={`student-pin ${error ? "has-error" : ""}`}><span>Quiz PIN</span><div className="student-pin-boxes" aria-hidden="true">{Array.from({ length: 6 }, (_, index) => <span key={index} className={`${value[index] ? "is-filled" : ""} ${value.length < 6 && index === value.length ? "is-current" : ""}`}>{value[index] ?? ""}</span>)}</div><input aria-label="6-digit quiz PIN" aria-invalid={Boolean(error)} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={value} onChange={(event) => onChange(event.currentTarget.value.replace(/\D/g, "").slice(0, 6))} />{error && <small><Icon name="warning" size={16} />{error}</small>}</label>;
-}
-export function LandingScreen({ offline, onValidPin }: { offline: boolean; onValidPin: (session: Session) => void }) {
-  const [pin, setPin] = useState(""); const [loading, setLoading] = useState(false); const [error, setError] = useState<"not-found" | "ended" | "connection" | null>(null); const [user, setUser] = useState<AppUser | null>(null); const [profileOpen, setProfileOpen] = useState(false);
-  useEffect(() => { void restoreSession().then((restored) => { if (restored) setUser(restored); }); }, []);
-  async function submit(event: FormEvent) { event.preventDefault(); if (pin.length !== 6) { setError("not-found"); return; } setLoading(true); setError(null); try { const descriptor = await getSession(pin); if (descriptor.status === "ended") setError("ended"); else onValidPin({ ...descriptor, pin }); } catch (e) { setError(navigator.onLine ? (e instanceof Error && "status" in e && (e as { status: number }).status === 404 ? "not-found" : "connection") : "connection"); } finally { setLoading(false); } }
-  return <StudentLayout offline={offline}><div className="landing-header"><button className="landing-brand" aria-label="Class Quiz"><span className="app-mark app-mark--small"><ClassQuizLogo /></span><strong>Class Quiz</strong></button>{user ? <button className="landing-profile" onClick={() => setProfileOpen(true)} aria-label={`Open ${user.name}'s profile`}><span>{getUserInitials(user.name)}</span></button> : <Button variant="ghost" onClick={() => { window.location.href = "/login"; }}>Sign in</Button>}</div><div className="landing-content"><div className="landing-hero"><div><span className="screen-kicker">Live classroom quiz</span><h1>Ready to play?</h1><p>Enter your class PIN and join the challenge.</p></div><div className="student-hero-art" aria-hidden="true"><span>?</span><i /><i /><i /></div></div><form className="landing-join-card" onSubmit={submit} noValidate><div><span className="screen-kicker">Enter your class</span><h2>Join a quiz</h2><p>Use the six-digit PIN shared by your host.</p></div><StudentPinInput value={pin} onChange={(value) => { setPin(value); setError(null); }} />{error && <div className="landing-error" role="alert"><Icon name={error === "ended" ? "inbox" : "warning"} /><span><strong>{error === "ended" ? "Session ended" : error === "connection" ? "Connection error" : "Session not found"}</strong><small>{error === "ended" ? "This quiz is no longer accepting students." : error === "connection" ? "We couldn’t reach the session. Check your connection." : "Check the PIN with your host and try again."}</small></span></div>}<Button type="submit" visualState={loading ? "loading" : "default"} disabled={loading}>{loading ? "Checking PIN" : "Join"}</Button></form><div className="landing-divider"><span>or</span></div><Button variant="secondary" onClick={() => { window.location.href = user ? "/lecturer/quizzes" : "/login"; }}>Create quiz</Button></div>{profileOpen && user && <UserProfileDialog user={user} onUpdate={(updated) => { void updateProfile({ name: updated.name }).then(setUser).then(() => setProfileOpen(false)); }} onClose={() => setProfileOpen(false)} onSignOut={() => { clearStoredUser(); setUser(null); setProfileOpen(false); }} />}</StudentLayout>;
-}
-export function JoinScreen({ offline, session, onJoin }: { offline: boolean; session: Session; onJoin: (sessionState: SessionState) => void }) {
-  const [username, setUsername] = useState(""); const [error, setError] = useState(""); const [joining, setJoining] = useState(false);
-  async function submit(event: FormEvent) { event.preventDefault(); if (username.trim().length < 2 || username.trim().length > 20) { setError("Use between 2 and 20 characters."); return; } setJoining(true); setError(""); try { const response = await joinSession(session.pin, session.joinMode === "nickname" ? { joinMode: session.joinMode, nickname: username.trim() } : { joinMode: session.joinMode, indexAndName: username.trim() }); tokenStore.setParticipant(response.participantToken); tokenStore.setParticipantSession(session.pin); onJoin(await getSessionState(session.pin)); } catch (e) { setError(e instanceof Error ? e.message : "Could not join this quiz."); } finally { setJoining(false); } }
-  return <StudentLayout offline={offline} action={<Button type="submit" form="join-form" visualState={joining ? "loading" : "default"} disabled={joining}>{joining ? "Joining" : "Join quiz"}</Button>}><div className="screen-heading"><span className="app-mark app-mark--small"><ClassQuizLogo /></span><span className="screen-kicker">Class Quiz</span><h1>Join your quiz</h1><p>Choose the username your classmates will see.</p></div><form id="join-form" className="student-form" onSubmit={submit} noValidate><div><TextInput label={session.joinMode === "nickname" ? "Username" : "Index and name"} placeholder={session.joinMode === "nickname" ? "Username" : "Index and name"} value={username} onChange={(event) => { setUsername(event.currentTarget.value); setError(""); }} state={error ? "error" : "default"} maxLength={20} /><p className="field-helper">This is how others will see you</p>{error && <p className="field-message"><Icon name="warning" size={16} />{error}</p>}</div></form></StudentLayout>;
-}
-export function WaitingScreen({ offline, session, sessionState, onContinue }: { offline: boolean; session: Session; sessionState: SessionState; onContinue: () => void }) {
-  const [state, setState] = useState(sessionState); const [error, setError] = useState("");
-  useEffect(() => { let alive = true; const poll = async () => { try { const next = await getSessionState(session.pin); if (!alive) return; setState(next); setError(""); if (next.status === "live" && next.unlocked) onContinue(); } catch (e) { if (alive) setError(e instanceof Error ? e.message : "Connection error"); } }; const id = window.setInterval(() => void poll(), 4000); return () => { alive = false; window.clearInterval(id); }; }, [session.pin, onContinue]);
-  return <StudentLayout offline={offline}><div className="minimal-ready-screen"><h1>{session.title}</h1><p aria-label="Get ready"><span aria-hidden="true">{"Get ready…".split("").map((letter, index) => <span style={{ animationDelay: `${index * 70}ms` }} key={`${letter}-${index}`}>{letter === " " ? "\u00A0" : letter}</span>)}</span></p>{error && <small role="status">{error}</small>}{state.status === "ended" && <small>Session ended</small>}</div></StudentLayout>;
-}
+
+type Screen =
+  | { name: "loading" }
+  | { name: "unreachable" }
+  | { name: "sign-in"; reason: "signed-out" | "passkey" | "expired" }
+  | { name: "check-in" }
+  | {
+      name: "checked-in";
+      courseCode?: string;
+      courseTitle?: string;
+      checkedInAt: string | null;
+      runId: string | null;
+    };
+
+/**
+ * The student entry: a signed-in student (Google + passkey, set up at /student) checks in to a lecture with the
+ * lecturer's code and their index number, then the lecture's quiz opens.
+ */
 export default function StudentEntryFlow() {
-  const [screen, setScreen] = useState<Screen>("landing"); const [offline, setOffline] = useState(!navigator.onLine); const [session, setSession] = useState<Session | null>(null); const [sessionState, setSessionState] = useState<SessionState | null>(null);
-  useEffect(() => { const online = () => setOffline(false); const off = () => setOffline(true); window.addEventListener("online", online); window.addEventListener("offline", off); return () => { window.removeEventListener("online", online); window.removeEventListener("offline", off); }; }, []);
-  useEffect(() => { const pin = tokenStore.getParticipantSession(); if (!pin || !tokenStore.getParticipant()) return; let alive = true; void Promise.all([getSession(pin), getSessionState(pin)]).then(([savedSession, savedState]) => { if (!alive) return; setSession({ ...savedSession, pin }); setSessionState(savedState); setScreen(savedState.status === "live" && savedState.unlocked ? "quiz" : "waiting"); }).catch(() => { tokenStore.clearParticipant(); tokenStore.clearParticipantSession(); }); return () => { alive = false; }; }, []);
-  const onContinue = useCallback(() => { if (sessionState?.status === "live" && sessionState.unlocked) setScreen("quiz"); }, [sessionState]);
-  if (screen === "join" && session) return <JoinScreen offline={offline} session={session} onJoin={(state) => { setSessionState(state); setScreen(state.status === "live" && state.unlocked ? "quiz" : "waiting"); }} />;
-  if (screen === "waiting" && session && sessionState) return <WaitingScreen offline={offline} session={session} sessionState={sessionState} onContinue={onContinue} />;
-  if (screen === "quiz" && session && sessionState) return <QuizPlayFlow pin={session.pin} session={session} initialLap={sessionState.currentLap} offline={offline} onDone={() => { tokenStore.clearParticipant(); tokenStore.clearParticipantSession(); setSession(null); setSessionState(null); setScreen("landing"); }} />;
-  return <LandingScreen offline={offline} onValidPin={(value) => { setSession(value); setScreen("join"); }} />;
+  const [screen, setScreen] = useState<Screen>({ name: "loading" });
+  const [offline, setOffline] = useState(!navigator.onLine);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const online = () => setOffline(false);
+    const off = () => setOffline(true);
+    window.addEventListener("online", online);
+    window.addEventListener("offline", off);
+    return () => {
+      window.removeEventListener("online", online);
+      window.removeEventListener("offline", off);
+    };
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const user = await restoreStudent();
+        if (!alive) return;
+        if (!user) return setScreen({ name: "sign-in", reason: "signed-out" });
+        if (!user.passkeyVerified) return setScreen({ name: "sign-in", reason: "passkey" });
+        // already checked in to a lecture whose quiz is running (a reload, or a second tab)
+        const play = await currentPlay();
+        if (!alive) return;
+        setScreen(
+          play && play.status !== "ended"
+            ? {
+                name: "checked-in",
+                courseCode: play.courseCode,
+                checkedInAt: null,
+                runId: play.runId,
+              }
+            : { name: "check-in" },
+        );
+      } catch {
+        if (alive) setScreen({ name: "unreachable" });
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [attempt]);
+
+  const onCheckedIn = useCallback(async ({ result, checkedInAt }: CheckedIn) => {
+    if (result) {
+      setScreen({
+        name: "checked-in",
+        courseCode: result.courseCode,
+        courseTitle: result.courseTitle,
+        checkedInAt,
+        runId: result.runId ?? null,
+      });
+      return;
+    }
+    // already checked in: find the lecture's quiz, if it has one
+    const play = await currentPlay().catch(() => null);
+    setScreen({
+      name: "checked-in",
+      courseCode: play?.courseCode,
+      checkedInAt,
+      runId: play && play.status !== "ended" ? play.runId : null,
+    });
+  }, []);
+
+  switch (screen.name) {
+    case "loading":
+      return (
+        <SignInLayout offline={offline}>
+          <div className="system-state" role="status">
+            <span className="spinner" aria-hidden="true" />
+            <h1>Checking your sign-in</h1>
+          </div>
+        </SignInLayout>
+      );
+    case "unreachable":
+      return (
+        <SignInLayout
+          offline={offline}
+          action={<Button onClick={() => setAttempt((n) => n + 1)}>Try again</Button>}
+        >
+          <SignInMessage>Can't reach ClassQuiz. Check your connection and try again.</SignInMessage>
+        </SignInLayout>
+      );
+    case "sign-in":
+      return (
+        <SignInLayout
+          offline={offline}
+          action={<Button onClick={() => window.location.assign("/student")}>Sign in</Button>}
+        >
+          <h1 className="checkin-title">
+            {screen.reason === "passkey" ? "Confirm it's you" : "Sign in to check in"}
+          </h1>
+          <p className="checkin-lead">
+            {screen.reason === "passkey"
+              ? "Check-in needs your passkey on this device. Sign in with it, then come back here."
+              : screen.reason === "expired"
+                ? "Your sign-in has expired. Sign in again, then come back here."
+                : "Sign in with your student Google account first. The first time, you'll link it with your ref number."}
+          </p>
+        </SignInLayout>
+      );
+    case "checked-in":
+      return (
+        <CheckedInScreen
+          offline={offline}
+          courseCode={screen.courseCode}
+          courseTitle={screen.courseTitle}
+          checkedInAt={screen.checkedInAt}
+          hasQuiz={screen.runId !== null}
+        />
+      );
+    default:
+      return (
+        <CheckIn
+          offline={offline}
+          onCheckedIn={(value) => void onCheckedIn(value)}
+          onSignIn={(reason) => setScreen({ name: "sign-in", reason })}
+        />
+      );
+  }
 }

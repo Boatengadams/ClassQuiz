@@ -91,7 +91,7 @@ export async function linkAccount(body: LinkRequest): Promise<StudentUser> {
 }
 
 /** A student call with the in-memory token; an expired token gets one refresh and one retry. */
-async function studentRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function studentRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const call = () => {
     const headers = new Headers(init.headers);
     if (studentToken) headers.set("Authorization", `Bearer ${studentToken}`);

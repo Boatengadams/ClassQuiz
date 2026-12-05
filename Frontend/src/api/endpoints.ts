@@ -21,5 +21,6 @@ export const endpoints = {
   passkeyRegistrationOptions: "/passkeys/registration/options", passkeyRegistration: "/passkeys/registration",
   passkeyAuthenticationOptions: "/passkeys/authentication/options", passkeyAuthentication: "/passkeys/authentication",
   myPasskeys: "/students/me/passkeys",
+  checkIn: "/checkin", playCurrent: "/play/current",
   aiQuestions: "/ai/questions", aiReport: (id: string) => `/ai/reports/${encodeURIComponent(id)}`,
 } as const;

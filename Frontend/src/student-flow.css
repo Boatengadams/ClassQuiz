@@ -1392,3 +1392,132 @@
     transform: scale(0.85);
   }
 }
+
+/* ── Check-in (F4) ── */
+.checkin-title {
+  margin: 0 0 var(--space-2);
+  font: var(--type-title);
+}
+
+.checkin-lead {
+  margin: 0 0 var(--space-5);
+  color: var(--color-text-muted);
+}
+
+/* The code is the one thing copied from the lecturer's screen: set it like the screen shows it. */
+.checkin-code {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font: var(--type-label);
+}
+
+.checkin-code input {
+  width: 100%;
+  min-height: 64px;
+  padding: 0 var(--space-3);
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: var(--type-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.32em;
+  text-align: center;
+  text-transform: uppercase;
+  outline: 0;
+}
+
+.checkin-code input::placeholder {
+  color: var(--color-text-muted);
+  opacity: 0.35;
+}
+
+.checkin-code input:focus-visible {
+  border-color: var(--color-primary);
+  outline: 3px solid var(--color-primary-light);
+}
+
+.checkin-code.has-error input {
+  border-color: var(--color-error);
+}
+
+.checkin-code small {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-error);
+  font: var(--type-caption);
+}
+
+.checkin-location {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-left-width: 4px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.checkin-location > .button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.checkin-location strong {
+  font: var(--type-label);
+}
+
+.checkin-location p {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.checkin-location__value {
+  display: grid;
+  place-items: center;
+  min-width: 72px;
+  min-height: 48px;
+  color: var(--color-text-muted);
+  font: var(--type-title);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.checkin-location.is-good {
+  border-left-color: var(--color-success);
+}
+
+.checkin-location.is-good .checkin-location__value {
+  color: var(--color-success);
+}
+
+.checkin-location.is-fair {
+  border-left-color: var(--color-warning);
+}
+
+.checkin-location.is-fair .checkin-location__value {
+  color: var(--color-warning);
+}
+
+.checkin-location.is-poor {
+  border-left-color: var(--color-error);
+}
+
+.checkin-location.is-poor .checkin-location__value {
+  color: var(--color-error);
+}
+
+@media (min-width: 640px) {
+  .checkin-location {
+    grid-template-columns: auto 1fr auto;
+  }
+
+  .checkin-location > .button {
+    grid-column: auto;
+  }
+}

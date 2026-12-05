@@ -17,6 +17,9 @@ export type RegisterRowUpdate = Schemas["RegisterRowUpdate"];
 export type RegisterPage = Schemas["RegisterPage"];
 export type ImportReport = Schemas["ImportReport"];
 export type ImportRow = Schemas["ImportRow"];
+export type CheckInRequest = Schemas["CheckInRequest"];
+export type CheckInResult = Schemas["CheckInResult"];
+export type PlayState = Schemas["PlayState"];
 
 /*
  * Legacy B1 PIN-quiz types below. They describe the routes the current screens still call and are replaced by

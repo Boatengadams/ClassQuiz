@@ -1,0 +1,206 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  accuracyLevel,
+  alreadyCheckedInAt,
+  checkIn,
+  checkInProblem,
+  currentPlay,
+  formatAccuracy,
+  LocationError,
+  normalizeCode,
+  readLocation,
+  validateCheckIn,
+} from "./checkin";
+import { ApiError } from "./client";
+
+type Call = { url: string; init: RequestInit };
+
+function mockFetch(responses: Array<{ status: number; body?: unknown }>): Call[] {
+  const calls: Call[] = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    calls.push({ url, init });
+    const next = responses.shift() ?? { status: 500 };
+    return new Response(next.body === undefined ? null : JSON.stringify(next.body), {
+      status: next.status,
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+  return calls;
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+const apiError = (code: string, status = 422, details?: unknown) =>
+  new ApiError("server text", status, code, details);
+
+describe("code and index", () => {
+  it("normalises what the student types", () => {
+    expect(normalizeCode(" k7m q2-x ")).toBe("K7MQ2X");
+    expect(normalizeCode("k7mq2xyz")).toBe("K7MQ2X");
+  });
+
+  it("explains a missing, short or impossible code", () => {
+    expect(validateCheckIn({ code: "", indexNumber: "4021" }).code).toMatch(/6-character code/);
+    expect(validateCheckIn({ code: "K7M", indexNumber: "4021" }).code).toMatch(/6 characters/);
+    // 0, O, 1, I and L are never in a lecture code
+    expect(validateCheckIn({ code: "K7MQ0X", indexNumber: "4021" }).code).toMatch(/never use/);
+    expect(validateCheckIn({ code: "K7MQ2X", indexNumber: "4021" })).toEqual({});
+  });
+
+  it("needs an index number of a sensible length", () => {
+    expect(validateCheckIn({ code: "K7MQ2X", indexNumber: "  " }).indexNumber).toBe(
+      "Enter your index number.",
+    );
+    expect(validateCheckIn({ code: "K7MQ2X", indexNumber: "9".repeat(31) }).indexNumber).toMatch(
+      /30/,
+    );
+  });
+});
+
+describe("requests", () => {
+  it("posts the check-in to /checkin", async () => {
+    const calls = mockFetch([
+      {
+        status: 201,
+        body: {
+          lectureSessionId: "4",
+          courseCode: "BAC101",
+          courseTitle: "Accounting",
+          checkedInAt: "2026-12-05T09:01:00Z",
+          runId: "9",
+        },
+      },
+    ]);
+    const result = await checkIn({
+      code: "K7MQ2X",
+      indexNumber: "4021",
+      lat: 6.6745,
+      lng: -1.5716,
+      accuracy: 12,
+    });
+    expect(result.runId).toBe("9");
+    expect(calls[0].url).toMatch(/\/checkin$/);
+    expect(calls[0].init.method).toBe("POST");
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({
+      code: "K7MQ2X",
+      indexNumber: "4021",
+      lat: 6.6745,
+      lng: -1.5716,
+      accuracy: 12,
+    });
+  });
+
+  it("reads no active quiz as null and passes other errors on", async () => {
+    mockFetch([{ status: 404, body: { message: "none", code: "no_active_quiz" } }]);
+    expect(await currentPlay()).toBeNull();
+    mockFetch([{ status: 500, body: { message: "boom", code: "internal_error" } }]);
+    await expect(currentPlay()).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
+describe("location", () => {
+  const geo = (impl: Geolocation["getCurrentPosition"]) =>
+    ({ getCurrentPosition: impl }) as Geolocation;
+
+  it("asks for a fresh high-accuracy reading within 15 s", async () => {
+    let options: PositionOptions | undefined;
+    const fix = await readLocation(
+      geo((ok, _fail, opts) => {
+        options = opts ?? undefined;
+        ok({
+          coords: { latitude: 6.6745, longitude: -1.5716, accuracy: 18.4 },
+        } as GeolocationPosition);
+      }),
+    );
+    expect(fix).toEqual({ lat: 6.6745, lng: -1.5716, accuracy: 18.4 });
+    expect(options).toEqual({ enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+  });
+
+  it.each([
+    [1, "denied"],
+    [2, "unavailable"],
+    [3, "timeout"],
+  ])("turns error code %i into %s", async (code, problem) => {
+    await expect(
+      readLocation(geo((_ok, fail) => fail?.({ code } as GeolocationPositionError))),
+    ).rejects.toMatchObject({ problem });
+  });
+
+  it("says when the browser has no geolocation", async () => {
+    await expect(readLocation(undefined)).rejects.toMatchObject({ problem: "unsupported" });
+  });
+
+  it("explains how to turn location on when it is blocked", () => {
+    const p = checkInProblem(new LocationError("denied"));
+    expect(p.field).toBe("location");
+    expect(p.next).toBe("retry-location");
+    expect(p.message).toMatch(/allow Location/);
+    expect(p.message).toMatch(/Precise/);
+  });
+
+  it("shows accuracy in whole metres, rounded up, with a level", () => {
+    expect(formatAccuracy(12.2)).toBe("±13 m");
+    expect(formatAccuracy(0.3)).toBe("±1 m");
+    expect(accuracyLevel(30)).toBe("good");
+    expect(accuracyLevel(50)).toBe("fair");
+    expect(accuracyLevel(50.1)).toBe("poor");
+  });
+});
+
+describe("server answers", () => {
+  // every check-in error code in openapi.yaml, plus the generic ones
+  const codes: Array<[string, number, string, string]> = [
+    ["unknown_code", 404, "code", "fix"],
+    ["session_closed", 409, "code", "ask-lecturer"],
+    ["index_mismatch", 403, "indexNumber", "fix"],
+    ["not_enrolled", 403, "form", "ask-lecturer"],
+    ["too_many_attempts", 429, "form", "ask-lecturer"],
+    ["gps_accuracy_too_low", 422, "location", "retry-location"],
+    ["outside_venue", 422, "location", "retry-location"],
+    ["passkey_required", 403, "form", "sign-in"],
+    ["unauthenticated", 401, "form", "sign-in"],
+    ["forbidden", 403, "form", "sign-in"],
+    ["rate_limited", 429, "form", "wait"],
+    ["validation_failed", 400, "form", "fix"],
+    ["NETWORK_ERROR", 0, "form", "retry"],
+  ];
+
+  it.each(codes)("%s has its own message and next step", (code, status, field, next) => {
+    const p = checkInProblem(apiError(code, status));
+    expect(p.field).toBe(field);
+    expect(p.next).toBe(next);
+    expect(p.message).not.toBe("server text");
+    expect(p.message.length).toBeGreaterThan(10);
+  });
+
+  it("gives every code a different message", () => {
+    const messages = codes.map(([code, status]) => checkInProblem(apiError(code, status)).message);
+    expect(new Set(messages).size).toBe(messages.length);
+  });
+
+  it("shows the reported accuracy and the tries left", () => {
+    const rough = checkInProblem(
+      apiError("gps_accuracy_too_low", 422, { accuracy: 87.2, maxAccuracy: 50, attemptsLeft: 3 }),
+    );
+    expect(rough.message).toMatch(/±88 m/);
+    expect(rough.message).toMatch(/50 m or better/);
+    expect(rough.message).toMatch(/3 tries left/);
+    const outside = checkInProblem(apiError("outside_venue", 422, { attemptsLeft: 1 }));
+    expect(outside.message).toMatch(/1 try left/);
+  });
+
+  it("falls back to the server's message for a code it doesn't know", () => {
+    expect(checkInProblem(apiError("something_new", 409)).message).toBe("server text");
+    expect(checkInProblem(new Error("x")).next).toBe("retry");
+  });
+
+  it("treats already_checked_in as being in", () => {
+    expect(
+      alreadyCheckedInAt(
+        apiError("already_checked_in", 409, { checkedInAt: "2026-12-05T09:01:00Z" }),
+      ),
+    ).toBe("2026-12-05T09:01:00Z");
+    expect(alreadyCheckedInAt(apiError("already_checked_in", 409))).toBeNull();
+    expect(alreadyCheckedInAt(apiError("unknown_code", 404))).toBeUndefined();
+  });
+});
