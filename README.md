@@ -73,6 +73,73 @@ Flyway owns the schema. On startup it applies every new script in `src/main/reso
 
 The tests start one MariaDB 11.4 container whose data stays in memory, so they don't need a local MariaDB.
 
+## Deploying (one VPS)
+
+`deploy/` runs three containers with Docker Compose:
+
+- **db:** MariaDB 11.4, with a named volume and a healthcheck.
+- **app:** this API, built by the multi-stage `Dockerfile` on a Java 21 JRE, running as a non-root user with the
+  `prod` profile.
+- **caddy:** HTTPS for `$DOMAIN`. It serves the web app from `deploy/frontend-dist`, proxies `/api` without
+  buffering (for SSE) and limits request bodies to 21 MiB for `POST /api/ai/questions` and 2 MiB for the rest of
+  `/api`.
+
+Only Caddy is published (ports 80 and 443).
+
+```sh
+# 1. the web app
+cd ../Frontend && pnpm build && rm -rf ../backend_DB/deploy/frontend-dist && cp -r dist ../backend_DB/deploy/frontend-dist
+# 2. settings: copy and fill in (DOMAIN must point at the server for the certificate)
+cd ../backend_DB/deploy && cp .env.example .env && chmod 600 .env && $EDITOR .env
+# 3. start
+docker compose up -d --build && docker compose ps
+```
+
+The `prod` profile sets `server.forward-headers-strategy=native`, so the failed-login limit sees the client's
+address from Caddy's `X-Forwarded-For`. It does that only for requests from a trusted proxy: loopback or a private
+range, which includes the compose network.
+
+**Backups:** `deploy/backup.sh` takes a `mariadb-backup` into `deploy/backups/` and keeps the newest 14. Run it
+nightly from cron, and copy the archives off the server:
+
+```cron
+30 1 * * * /opt/classquiz/deploy/backup.sh >> /var/log/classquiz-backup.log 2>&1
+```
+
+To restore, stop the stack. Then extract an archive, run
+`mariadb-backup --copy-back --target-dir=<dir>` into an empty data volume, and `chown -R mysql:mysql` it.
+
+## CI
+
+`.github/workflows/backend.yml` runs on pushes and pull requests to `backend`. It has three jobs:
+
+- `./mvnw verify` (Testcontainers on the runner's Docker);
+- Gitleaks;
+- OWASP Dependency-Check on the runtime jars. This job fails on CVSS 7 or higher.
+
+Dependency-Check needs a repository secret `NVD_API_KEY` (free from nvd.nist.gov).
+
+## Load test (500 students checking in)
+
+`load/checkin.js` (k6) opens a lecture for course LOAD999 and checks in 500 students within 120 s, 50 at a time.
+It passes when:
+
+- check-in requests have a p95 under 500 ms and under 1 % errors;
+- every student is recorded exactly once.
+
+The students are fake and get their tokens from `/api/dev/test-login`, so the stack must run with
+`SPRING_PROFILES_ACTIVE=prod,dev`. **Use local or test stacks only, never production.**
+
+```sh
+cd deploy
+cat ../load/cleanup.sql ../load/seed.sql | docker compose exec -T db sh -c 'mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"'
+cd .. && k6 run -e BASE_URL=https://localhost -e INSECURE=1 load/checkin.js
+# afterwards
+cd deploy && docker compose exec -T db sh -c 'mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"' < ../load/cleanup.sql
+```
+
+Piping `cleanup.sql` in before `seed.sql` makes the seed safe to repeat.
+
 ## Project rules
 
 See `AGENTS.md` for the coding, security and Git rules, and `TASKS.md` for the task list.
