@@ -424,3 +424,18 @@ no console errors.
 deleted.
 
 **Next:** P11 – F9.
+
+## P11 – F9 Venue map editor (5 Dec 2026)
+
+**Status:** done. **Commit:** see `git log` (admin: venue map editor with Leaflet and Geoman, GeoJSON save and paste).
+
+- `/admin/venues`: venue list and a Leaflet map (OpenStreetMap) with Geoman to draw, edit, move and remove one outline
+  per venue; name field; saved as GeoJSON through the API; server errors shown on the right field (`invalid_polygon`
+  reasons, `venue_name_taken`, `venue_in_use`). "Paste GeoJSON instead" for outlines from geojson.io.
+- Admin-only: lecturers see a refusal; the API answers them 403.
+- Leaflet 1.9.4, Leaflet-Geoman 2.20.8 (lazy admin chunk, 119 kB gzipped); the student entry bundle is unchanged.
+
+**Tests:** `pnpm test` 83 passed (8 new, GeoJSON conversion and paste parsing); `pnpm build` clean. Browser check:
+draw → save → reload → still there; lecturer refused; delete; 360 px.
+
+**Next:** P12 – B7.

@@ -240,8 +240,22 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
 - **Done when:**
   - Admins can draw, edit and delete campus or building outlines on a map.
   - Outlines are saved as GeoJSON.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - Route `/admin` and `/admin/*` (venues for now). Admin-only on the client (lecturers see "Only admins can
+    manage venues"); the server refuses lecturers with 403 too.
+  - The venue calls are in `src/admin/venueApi.ts` because F9 may not change `src/api/**`. They use `request()` from
+    `src/api/client.ts` (nothing new calls `fetch`). Move them to `src/api/venues.ts` with the next `src/api` task.
+  - Besides drawing (polygon or rectangle, drag corners, move, remove), "Paste GeoJSON instead" accepts a Polygon,
+    a Feature or a one-feature FeatureCollection (geojson.io), which also gives a keyboard-only way in.
+  - Leaflet + Geoman: 119 kB gzipped, loaded only on the admin route. OpenStreetMap tiles with attribution
+    (fine for admin use; a busy deployment should use its own tile provider).
+  - Leaflet's z-indexes are contained in the map frame so dialogs and toasts sit above the map.
+  - Not changed: there is no link to `/admin/venues` from the lecturer app (`LecturerApp.tsx` is locked); admins open
+    it by address for now.
+  - Browser check (headless Chromium, dev backend): lecturer refused (page and API 403), admin draws a 4-corner
+    outline, saves, reloads and it is still there, duplicate name shows the field error, delete with confirmation,
+    360 px without horizontal scroll.
 
 ## F10 – Reports and exports
 - **Depends on:** B10, F2
