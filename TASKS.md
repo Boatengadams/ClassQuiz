@@ -354,6 +354,10 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     500 rows) and `CampusNetworkTest` (3). Full suite 155 passed. Manual: `curl -N` on the live stream while
     posting check-ins on the dev server (422 GPS, 422 outside, 201, 409; count 0 → 1).
   - Not changed: the legacy `LiveStreamService`/`SessionController` (B8 moves them).
+  - Follow-up (approved after the security review): attempts are taken atomically (`UPDATE … WHERE failures < 5`)
+    before steps 5–6 and given back on success, so parallel failures stop at exactly 5; the check-in insert
+    checks in the same statement that the session is still open, so a stale cached session can't accept a
+    check-in after close. Regression tests for both; suite 157 passed.
 
 ## B8 – Quiz on the new rules
 - **Depends on:** B7
