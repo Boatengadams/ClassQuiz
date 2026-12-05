@@ -551,6 +551,8 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
 ## B11 – Deployment, CI and load test
 - **Depends on:** B10, F11
 - **May change:** `Dockerfile`, `.dockerignore`, `deploy/**`, `.github/workflows/backend.yml`, `load/**`, `README.md`
+  (+ `src/main/resources/application-prod.properties` and `src/test/java/com/quiz/identity/ForwardedForTest.java`,
+  approved by the user on 5 Dec 2026)
 - **Done when:**
   - A multi-stage Dockerfile builds on a Java 21 JRE and runs as a non-root user.
   - `deploy/docker-compose.yml` runs `mariadb:11` (volume and healthcheck), the app, and Caddy.
@@ -565,5 +567,36 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     IP from `X-Forwarded-For` only when the request comes from the proxy.
   - The k6 script `load/checkin.js` checks in 500 students within 120 s with p95 under 500 ms and under 1 %
     errors. If it fails, report the results rather than changing app code.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - Checked locally with `DOMAIN=localhost` and a throwaway `.env`, removed afterwards:
+    - `docker compose up --build` started all three containers; the db was healthy.
+    - `https://localhost` served the web app (also `/lecturer/reports` through the SPA fallback) with HSTS.
+    - `/api` answered through Caddy.
+    - A 3 MB JSON body got 413 at Caddy.
+    - An SSE stream's first event arrived in 0.04 s, not compressed.
+    - The app runs as uid 10001.
+    - `backup.sh` made a prepared backup, and keeping 14 worked with 15 dummy archives.
+  - **Load test (k6, on this 4-core, 7 GB laptop running k6, Caddy, the app and MariaDB together):**
+    - 50 at a time (the script's default): 500 of 500 checked in, each once, with 0 errors, in about 7 s
+      (about 70 a second). **p95 was 865 ms, so the 500 ms threshold failed.** Reported, not tuned; no app change.
+    - 10 at a time: 500 of 500 in 5 s (about 100 a second), p95 72 ms. Passes.
+    - The real load is 500 in 120 s (about 4 a second), so the slow p95 at 50 at a time looks like queueing on
+      one shared machine. Rerun on the real VPS before term.
+  - Data in the load test: `load/seed.sql` (LOAD999, "Load test hall", 500 linked fake students LOAD-####) and
+    `cleanup.sql`. Tokens come from `/dev/test-login`, so the stack runs with
+    `SPRING_PROFILES_ACTIVE=prod,dev`. Local and test stacks only (user's decision at B11).
+  - Compose sets `SPRING_SQL_INIT_MODE=never`, because the dev profile otherwise loads `db/seed.sql`, which isn't
+    (and shouldn't be) in the image.
+  - Empty optional values in `.env` would override the app's defaults: an empty `APP_RETENTION_DAYS` failed
+    start-up. Compose therefore repeats the app's defaults for the provider, the monthly cap, daily attempts and
+    retention (gemini, 30, 20, 400). Keep them in step if the app's defaults change.
+  - Caddy uses MiB (21 MiB, 2 MiB) to match the app's 1024-based limits.
+  - Small differences from the Done-when list:
+    - The image is `mariadb:11.4` (the agreed LTS) rather than `mariadb:11`.
+    - `deploy/.gitignore` ignores `.env`, `frontend-dist/` and `backups/`; the root `.gitignore` is locked.
+  - CI isn't run yet (nothing is pushed). Dependency-Check needs a repository secret `NVD_API_KEY`. The workflow
+    uses `Dependency-Check_Action@main`; pin it to a commit once it has run.
+  - `backup.sh` prunes inside the db container, because the archives are owned by the container's root.
+  - The forwarded-header test checks both cases (trusted proxy: per client; untrusted: the header is ignored). It
+    fails with the strategy set to `none`.
