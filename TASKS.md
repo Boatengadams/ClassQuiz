@@ -279,8 +279,20 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - The admin student search (`GET /admin/students`) is paged (`limit` default 50 / max 200, `cursor`).
   - The linked ref's hash is stored on the student record, so the link never depends on register rows.
     B5 provides the real `StudentLinks` bean (`linked`, `refMatches`) from it.
-- **Status:** todo
+- **Status:** done
 - **Notes:** Decided at G1: no contact column; index + ref + per-account lockout + passkey.
+  - Manual Google test (G2, 5 Dec 2026): redirect to Google with scope `openid`, PKCE and nonce; Google showed
+    its sign-in page; a real sign-in came back with `#result=link_required` and one pending link.
+  - Google sign-in loads only when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set; otherwise its routes
+    are 404. The OAuth state is bound to the browser by a `cq_oauth` cookie (fixes a login-CSRF found in review).
+  - OAuth state and passkey ceremonies live in server memory: one instance only. Several instances need a shared
+    store.
+  - Unlink also deletes the student's passkeys (so a wrongly linked account can't keep its passkey).
+  - Passkeys use webauthn4j-core directly (Spring Security's WebAuthn filter is session-based and doesn't fit
+    the contract's `ceremonyId` flow). Attestation "none"; user verification required.
+  - `POST /passkeys/authentication/options` has a global limit (3000/min), not per IP.
+  - Admin search filters combine with AND.
+  - Not changed: the B1 `SessionController` still has its own participant tokens (replaced in B8).
 
 ## B6 – Venues
 - **Depends on:** B3
