@@ -100,6 +100,10 @@ describe("usage and errors", () => {
     expect(err("file_too_large")).toContain("20 MB");
     expect(err("unsupported_file_type")).toContain("isn't a PDF");
     expect(err("rate_limited")).toContain("Wait a minute");
+    expect(err("ai_daily_limit")).toContain("Try again tomorrow");
+    expect(err("ai_source_too_large")).toContain("200 pages");
+    expect(err("ai_source_unreadable")).toContain("couldn't be read");
+    expect(err("request_too_large")).toContain("too much");
     expect(aiErrorMessage(new Error("x"))).toBe("Something went wrong. Try again.");
   });
 });

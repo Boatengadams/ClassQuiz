@@ -1091,7 +1091,13 @@ export interface paths {
          *     title, description). With `realWorld` (default true) questions are framed around real-world business
          *     situations or problems. Each draft has 4 options, a correct letter, an explanation and a topic. Drafts are
          *     sanitised and saved into the quiz with status `draft` and `aiGenerated: true`, spread over laps
-         *     1..`laps`. They cannot be played until approved. Counts as one generation against the monthly cap.
+         *     1..`laps`. Each draft's options are shuffled on the server before saving (the correct letter follows its
+         *     option), so the model's habit of putting the answer first doesn't show. They cannot be played until
+         *     approved. A successful call counts as one generation against the monthly cap.
+         *
+         *     Every attempt that passes validation and the per-minute rate limit also counts against a daily limit of 20
+         *     attempts per lecturer (UTC day), whether it succeeds or fails, and before any PDF is read. A PDF is read for
+         *     at most 20 seconds and may have at most 200 pages.
          */
         post: operations["generateQuestions"];
         delete?: never;
@@ -2017,7 +2023,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description `file_too_large` (`details.maxBytes`) */
+        /** @description `file_too_large` (`details.maxBytes`); `request_too_large` for a non-multipart body over the limit */
         FileTooLarge: {
             headers: {
                 [name: string]: unknown;
@@ -4433,7 +4439,11 @@ export interface operations {
             404: components["responses"]["QuizNotFound"];
             413: components["responses"]["FileTooLarge"];
             415: components["responses"]["UnsupportedFileType"];
-            /** @description `pdf_no_text` (no extractable text, e.g. a scanned PDF) */
+            /**
+             * @description `pdf_no_text` (no extractable text, e.g. a scanned PDF), `ai_source_too_large` (the PDF has more than
+             *     200 pages; `details.maxPages`), `ai_source_unreadable` (the PDF is damaged or took longer than 20 seconds
+             *     to read)
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4442,7 +4452,10 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `ai_cap_reached` (`details: { used, cap, resetsAt }`), `rate_limited` */
+            /**
+             * @description `ai_cap_reached` (`details: { used, cap, resetsAt }`), `ai_daily_limit` (`details: { attempts, limit,
+             *     resetsAt }`, 20 attempts a UTC day, failures included), `rate_limited`
+             */
             429: {
                 headers: {
                     [name: string]: unknown;

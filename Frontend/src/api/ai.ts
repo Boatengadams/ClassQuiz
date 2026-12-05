@@ -98,6 +98,14 @@ export function aiErrorMessage(error: unknown, locale?: string): string {
         ? `You've reached this month's AI limit. It resets on ${resetDate(resetsAt, locale)}.`
         : "You've reached this month's AI limit.";
     }
+    case "ai_daily_limit":
+      return "You've made today's AI attempts (failed ones count too). Try again tomorrow, or write the questions by hand.";
+    case "ai_source_too_large":
+      return "That PDF has more than 200 pages. Upload just the part you need.";
+    case "ai_source_unreadable":
+      return "That PDF couldn't be read (it may be damaged, protected or too slow to read). Paste the notes instead.";
+    case "request_too_large":
+      return "That's too much to send at once. Shorten the notes or upload them as a PDF.";
     case "rate_limited":
       return "Too many generations in a row. Wait a minute and try again.";
     case "ai_bad_output":

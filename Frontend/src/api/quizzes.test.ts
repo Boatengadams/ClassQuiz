@@ -371,6 +371,7 @@ describe("quizErrorMessage", () => {
     expect(msg("question_not_in_quiz")).toContain("Reload");
     expect(msg("quiz_not_found")).toBe("This quiz no longer exists.");
     expect(msg("course_not_found")).toContain("course");
+    expect(msg("request_too_large")).toContain("2 MB");
     expect(msg("NETWORK_ERROR")).toContain("connection");
     expect(quizErrorMessage(new Error("boom"))).toBe("Something went wrong. Try again.");
   });

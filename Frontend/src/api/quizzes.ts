@@ -360,6 +360,8 @@ export function quizErrorMessage(error: unknown): string {
       return "That course no longer exists, or isn't yours.";
     case "validation_failed":
       return error.message || "Check the quiz: a question or setting isn't valid.";
+    case "request_too_large":
+      return "This quiz is too large to save in one go (over 2 MB). Shorten long explanations or split the quiz.";
     case "NETWORK_ERROR":
       return "Can't reach ClassQuiz. Check your connection; your changes will be saved when you retry.";
     default:
