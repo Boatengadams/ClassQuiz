@@ -312,6 +312,55 @@ class AttendanceApiTest extends MariaDbTestBase {
     }
 
     @Test
+    void parallelFailedAttemptsNeverPassTheLimit() throws Exception {
+        String index = prefix + "08";
+        long sid = student(index, "Ato Kwarteng");
+        String code = open(Map.of()).get("code").asString();
+        String token = studentToken(sid, true);
+        String body = mapper.writeValueAsString(checkInBody(code, index, OUT_LAT, IN_LNG, 10));
+        HttpClient client = HttpClient.newHttpClient();
+        Map<Integer, AtomicInteger> statuses = new ConcurrentHashMap<>();
+        try (var pool = Executors.newFixedThreadPool(12)) {
+            List<Future<?>> jobs = new ArrayList<>();
+            for (int i = 0; i < 12; i++) {
+                jobs.add(pool.submit(() -> {
+                    HttpResponse<String> res = client.send(HttpRequest.newBuilder(
+                                    URI.create("http://localhost:" + port + "/api/checkin"))
+                            .header("Authorization", token).header("Content-Type", "application/json")
+                            .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+                    statuses.computeIfAbsent(res.statusCode(), k -> new AtomicInteger()).incrementAndGet();
+                    return null;
+                }));
+            }
+            for (Future<?> job : jobs) {
+                job.get();
+            }
+        }
+        assertThat(statuses.get(422).get()).isEqualTo(5);
+        assertThat(statuses.get(429).get()).isEqualTo(7);
+        assertThat(jdbc.queryForObject("SELECT failures FROM check_in_attempts WHERE student_id = ?", Integer.class, sid))
+                .isEqualTo(5);
+    }
+
+    @Test
+    void aCheckInThroughAStaleCachedSessionIsRefused() throws Exception {
+        String index = prefix + "09";
+        long sid = student(index, "Ekua Mensah");
+        JsonNode s = open(Map.of());
+        String code = s.get("code").asString();
+        checkIn(studentToken(sid, true), checkInBody(code, index, OUT_LAT, IN_LNG, 10), CAMPUS_IP)
+                .andExpect(status().is(422));   // the open session is now cached
+        // closed without clearing the cache, as when a close commits while a check-in refills the cache
+        jdbc.update("UPDATE lecture_sessions SET closed_at = NOW(3) WHERE id = ?", s.get("id").asLong());
+        checkIn(studentToken(sid, true), checkInBody(code, index, IN_LAT, IN_LNG, 10), CAMPUS_IP)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("session_closed"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM attendance WHERE student_id = ?", Integer.class, sid))
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT failures FROM check_in_attempts WHERE student_id = ?", Integer.class, sid))
+                .isEqualTo(1);
+    }
+
+    @Test
     void aClosedSessionAnswersSessionClosed() throws Exception {
         String index = prefix + "05";
         long sid = student(index, "Efua Asante");

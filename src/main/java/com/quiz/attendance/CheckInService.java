@@ -82,22 +82,23 @@ public class CheckInService {
                 .orElseThrow(() -> ApiException.unauthorized("unauthenticated", "Please sign in."));
         String index = req.indexNumber().trim();
         if (!index.equalsIgnoreCase(linked)) {
-            fail(sessionId, studentId);
+            attendance.takeAttempt(sessionId, studentId, MAX_FAILURES);
             throw ApiException.forbidden("index_mismatch", "This isn't the index number linked to your account.");
         }
         if (!attendance.onRegister(session.courseId(), linked)) {
-            fail(sessionId, studentId);
+            attendance.takeAttempt(sessionId, studentId, MAX_FAILURES);
             throw ApiException.forbidden("not_enrolled", "You aren't on this course's register. Ask your lecturer.");
         }
 
         // 4. under the attempt limit
-        if (attendance.failures(sessionId, studentId) >= MAX_FAILURES) {
+        // 4. under the attempt limit: take an attempt now (atomically), give it back if the check-in succeeds
+        if (!attendance.takeAttempt(sessionId, studentId, MAX_FAILURES)) {
             throw tooManyAttempts();
         }
 
         // 5. GPS accuracy
         if (req.accuracy() > MAX_ACCURACY_M) {
-            int left = fail(sessionId, studentId);
+            int left = attemptsLeft(sessionId, studentId);
             Map<String, Object> details = new LinkedHashMap<>();
             details.put("accuracy", req.accuracy());
             details.put("maxAccuracy", (int) MAX_ACCURACY_M);
@@ -109,7 +110,7 @@ public class CheckInService {
         // 6. inside the venue
         boolean inside = venues.contains(session.venueId(), req.lat(), req.lng());
         if (!inside) {
-            int left = fail(sessionId, studentId);
+            int left = attemptsLeft(sessionId, studentId);
             throw new ApiException(HttpStatus.valueOf(422), "outside_venue",
                     "You don't seem to be in the lecture venue.", Map.of("attemptsLeft", left));
         }
@@ -125,20 +126,26 @@ public class CheckInService {
         if (!now.isBefore(session.closesAt().minus(LAST_MINUTE))) {
             flags.add("last_minute");
         }
+        boolean stored;
         try {
-            attendance.insertCheckIn(sessionId, studentId, true, req.accuracy(), req.lat(), req.lng(), ip, flags, now);
+            stored = attendance.insertCheckIn(sessionId, studentId, true, req.accuracy(), req.lat(), req.lng(), ip,
+                    flags, now);
         } catch (DuplicateKeyException e) {
+            attendance.returnAttempt(sessionId, studentId);
             Instant at = attendance.checkedInAt(sessionId, studentId).orElse(now);
             throw new ApiException(HttpStatus.CONFLICT, "already_checked_in", "You're already checked in.",
                     Map.of("checkedInAt", at.toString()));
+        }
+        attendance.returnAttempt(sessionId, studentId);
+        if (!stored) {
+            throw ApiException.conflict("session_closed", "Check-in for this lecture has closed.");
         }
         return new CheckInResult(String.valueOf(sessionId), session.courseCode(), session.courseTitle(),
                 now.toString(), session.runId() == null ? null : String.valueOf(session.runId()));
     }
 
-    /** Counts a failed attempt; returns the attempts left. */
-    private int fail(long sessionId, long studentId) {
-        return Math.max(0, MAX_FAILURES - attendance.addFailure(sessionId, studentId));
+    private int attemptsLeft(long sessionId, long studentId) {
+        return Math.max(0, MAX_FAILURES - attendance.failures(sessionId, studentId));
     }
 
     private static ApiException tooManyAttempts() {

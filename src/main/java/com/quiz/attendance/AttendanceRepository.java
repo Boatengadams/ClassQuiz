@@ -47,22 +47,38 @@ public class AttendanceRepository {
                 + "AND student_id = ?", Integer.class, sessionId, studentId).stream().findFirst().orElse(0);
     }
 
-    /** Counts one failed attempt and returns the new total. */
-    public int addFailure(long sessionId, long studentId) {
-        jdbc.update("INSERT INTO check_in_attempts (lecture_session_id, student_id, failures) VALUES (?, ?, 1) "
-                + "ON DUPLICATE KEY UPDATE failures = failures + 1", sessionId, studentId);
-        return failures(sessionId, studentId);
+    /**
+     * Takes one attempt if the student is under {@code max}, in one statement (parallel requests can't pass the
+     * limit). Returns false when the limit is already reached.
+     */
+    public boolean takeAttempt(long sessionId, long studentId, int max) {
+        jdbc.update("INSERT IGNORE INTO check_in_attempts (lecture_session_id, student_id, failures) VALUES (?, ?, 0)",
+                sessionId, studentId);
+        return jdbc.update("UPDATE check_in_attempts SET failures = failures + 1 "
+                + "WHERE lecture_session_id = ? AND student_id = ? AND failures < ?", sessionId, studentId, max) == 1;
     }
 
-    /** One check-in. Throws DuplicateKeyException when the student already has a record in this session. */
-    public void insertCheckIn(long sessionId, long studentId, boolean inside, double accuracy, double lat, double lng,
-                              String ip, List<String> flags, Instant at) {
-        jdbc.update("""
+    /** Gives back an attempt taken by {@link #takeAttempt} when it succeeded. */
+    public void returnAttempt(long sessionId, long studentId) {
+        jdbc.update("UPDATE check_in_attempts SET failures = failures - 1 "
+                + "WHERE lecture_session_id = ? AND student_id = ? AND failures > 0", sessionId, studentId);
+    }
+
+    /**
+     * One check-in, only while the session is still open (checked in the same statement, so a check-in racing a
+     * close can't slip in through a cached session). Returns false when the session has closed. Throws
+     * DuplicateKeyException when the student already has a record in this session.
+     */
+    public boolean insertCheckIn(long sessionId, long studentId, boolean inside, double accuracy, double lat,
+                                 double lng, String ip, List<String> flags, Instant at) {
+        return jdbc.update("""
                 INSERT INTO attendance (lecture_session_id, student_id, status, source, inside_venue, accuracy_m,
                                         lat, lng, ip, flags, created_at)
-                VALUES (?, ?, 'present', 'checkin', ?, ?, ?, ?, ?, ?, ?)""",
-                sessionId, studentId, inside, BigDecimal.valueOf(accuracy).setScale(1, RoundingMode.HALF_UP),
-                round3(lat), round3(lng), ip, String.join(",", flags), Timestamp.from(at));
+                SELECT id, ?, 'present', 'checkin', ?, ?, ?, ?, ?, ?, ?
+                FROM lecture_sessions WHERE id = ? AND closed_at IS NULL AND closes_at > ? AND opens_at <= ?""",
+                studentId, inside, BigDecimal.valueOf(accuracy).setScale(1, RoundingMode.HALF_UP),
+                round3(lat), round3(lng), ip, String.join(",", flags), Timestamp.from(at),
+                sessionId, Timestamp.from(at), Timestamp.from(at)) == 1;
     }
 
     /** A manual mark. Throws DuplicateKeyException when a record exists. */
