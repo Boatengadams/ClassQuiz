@@ -523,8 +523,30 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - A scheduled retention purge for check-in data.
   - Consent is recorded when a student links their account.
   - Every export is audited.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - `GET /reports/attendance` (CSV with every cell quoted and a UTF-8 BOM; XLSX via POI 6.0.0 with a title row,
+    frozen header and numeric totals). Rows: the course register by name; columns: each lecture session opened in
+    the range (UTC dates, labelled by start time), then Attended, Absent, Excused, Attendance %. "Attended" counts
+    present and flagged; excused sessions are left out of the %. A student nobody has signed in for, or with no
+    row, is absent. Register rows are hard-deleted, so removed students don't appear. Open sessions are included.
+  - Every text cell (header, index, name, marks, XLSX title) goes through `CellSafe`; tests read the XLSX back
+    and check `=SUM(1)` is a text cell and no cell is a formula. Also opened in LibreOffice (dev DB export).
+  - Every successful export is audited (`attendance.export`, `course:<id>`, from/to/format/sessions/students).
+    Refused requests are not. The quiz report is a view, not an export, so it is not audited.
+  - `GET /quiz-runs/{runId}/report`: from `served_questions` only. Accuracy = correct ÷ served (a served question
+    never answered counts as not correct); the average time is over answered (not timed-out) answers; the ranking
+    uses the live rule (most correct, least time, ties share a rank) and lists students with at least one answer;
+    questions with no topic are grouped as "No topic". It reproduces `RankingService`'s rule rather than calling it
+    (package-private in the locked `quiz` package).
+  - Retention: `RetentionPurge` daily at 02:30 UTC clears `lat`, `lng`, `accuracy_m` and `inside_venue` of
+    check-ins older than `app.retention.days`; the mark, flags and manual reason stay. Default 400 days (decided by
+    the user at B10), env `APP_RETENTION_DAYS`. The default is in code because `application.properties` is not in
+    B10's list; a line there would document it. A purge that clears rows is audited (`retention.purge`, SYSTEM).
+  - Consent at linking was already recorded and tested in B5 (`consent_at`, `consent_version`,
+    `StudentLinkApiTest`); nothing changed.
+  - No migration was needed (the task listed `V9__*.sql`, which B9 used).
+  - Contract unchanged; its shapes were followed as written.
 
 ## B11 – Deployment, CI and load test
 - **Depends on:** B10, F11
