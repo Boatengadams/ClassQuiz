@@ -169,8 +169,8 @@ The Docker Compose / VPS setup (B11) stays in the repo as an alternative, but is
 **Live address:** **https://classquiz.up.railway.app**. It's Railway's free domain on the `web` service, port 8080.
 Passkeys are tied to this exact host. If it moves to a bought or university domain later, do it at a semester
 break: clear all passkeys (max 2 per student, so old ones would block new registrations), update
-`APP_FRONTEND_ORIGIN` and the WebAuthn relying-party ID, and add the new Google redirect URI. **No real student
-passkeys until the owner confirms this URL is final.**
+`APP_FRONTEND_ORIGIN` and the WebAuthn relying-party ID, and add the new Google redirect URI. **The owner confirmed
+this URL as final for the semester on 6 Dec 2026, so students may register passkeys.**
 
 | Railway service | Source | Public? | Key settings |
 | --- | --- | --- | --- |
@@ -191,22 +191,28 @@ ids). Railway first built `main` (README only); the backend service must use bra
 - All 10 Flyway migrations are applied, and the backend starts in about 6 s on Java 21.
 
 **Open right now**
-1. ☐ **F14, the `/api` prefix bug (causes a Google sign-in loop).**
+1. ☑ **F14, the `/api` prefix bug (causes a Google sign-in loop).** Fixed, pushed and live; Google sign-in reaches the
+   linking screen.
     - The deployed frontend calls `/auth/refresh` (405 from Caddy) and `/oauth2/authorization/google` without
       `/api`. The cause is that `VITE_API_BASE_URL` lives only in the git-ignored `Frontend/.env.local`.
     - The fix: default the base to `/api`, a unit test, and a build check that fails on un-prefixed `/auth/` or
       `/oauth2/`.
     - Then push `frontend`, clear the site data, and retest Google → the linking screen.
-2. ☐ **Rotate the Google client secret.** The old one (ending `WOM2`) was exposed in a screenshot.
+2. ☑ **Rotate the Google client secret.** Done by the owner (6 Dec). The old one (ending `WOM2`) was exposed in a screenshot.
     - Add the new secret on Railway `backend` and in the local `.env`.
     - Disable and delete the old one, and delete the downloaded `client_secret_*.json`.
-3. ☐ Confirm the Google `redirect_uri` is `https%3A%2F%2Fclassquiz.up.railway.app…`.
+3. ☑ Confirm the Google `redirect_uri` is `https%3A%2F%2Fclassquiz.up.railway.app…`. Live:
+   `https://classquiz.up.railway.app/api/login/oauth2/code/google`.
+4. ☐ **F15, broken favicon, app icon and logo.** The two images were in Git LFS, and Railway builds without
+   fetching LFS files, so they shipped as text pointers. Fixed on `frontend` (they're plain Git files now, and the
+   build fails on LFS pointers). Push `frontend`, then check the favicon and the logo on the live site.
 
 **Remaining rollout (owner does these, the assistant guides)**
-1. ☐ Student sign-in test on a phone: Google → link screen (index + ref). Don't register a passkey yet.
+1. ☐ Student sign-in test on a phone: Google → link screen (index + ref), then register a passkey.
+   - 6 Dec: Google worked, but linking failed because no register is imported yet (expected). Repeat after item 3.
 2. ☐ First admin sign-in: change `ADMIN_INITIAL_PASSWORD`, then invite lecturers.
 3. ☐ Data: draw the venue outlines (admin map), create a course, import the register CSV.
-4. ☐ The owner confirms the URL is final for the semester, so passkeys can be registered.
+4. ☑ The owner confirms the URL is final for the semester, so passkeys can be registered (6 Dec).
 5. ☐ Google Auth Platform: **Publish app** (it's in Testing now, test users only).
 6. ☐ AI: a paid Gemini key, or `APP_AI_PROVIDER=claude` + `ANTHROPIC_API_KEY`, before real lecture notes.
 7. ☐ Railway: volume backups on for `mariadb`, **one test restore**, usage limits (soft $20, hard $30).
