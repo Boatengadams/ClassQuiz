@@ -397,3 +397,41 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     "ci: pin third-party actions to commit SHAs").
   - Not run on GitHub yet: nothing is pushed. After pushing, check that the Actions tab is green and has the
     `dist` artifact, then start the e2e job once by hand.
+
+## F13 – Railway: stream reconnect and the web service image
+- **Depends on:** B12 (on `backend`)
+- **May change:** the stream-reconnect code and its tests (`src/api/play.ts`, `src/api/play.test.ts`,
+  `src/api/lecture.test.ts`), `e2e/**`, `deploy/railway/**` (new: the Railway "web" image, approved by the user on
+  6 Dec 2026), this task's Status/Notes
+- **Done when:**
+  - Live streams survive Railway's 15-minute limit: on disconnect the client fetches a NEW stream ticket and
+    reconnects within 3 s, with no lost state (the snapshot on reconnect). A forced disconnect is tested in e2e.
+  - `deploy/railway/Dockerfile` builds the app and serves it with Caddy (`deploy/railway/Caddyfile`): plain HTTP on
+    `$PORT`, `/api` proxied to the backend's private host name with the 2 MiB / 21 MiB body limits and unbuffered
+    SSE. Setup steps: `deploy/railway/README.md` on branch `backend`.
+- **Status:** done
+- **Notes:**
+  - Already in place before F13: every reconnect fetches a new one-time ticket, and the server sends a `snapshot`
+    first on every connect. The only change is the waits: `RECONNECT_DELAYS_MS` went from 1, 2, 5, 10, 15 s to
+    0.5, 1, 2, 3 s (the last repeats). It is shared by the quiz stream and the lecturer's live stream. Unit tests:
+    10 drops in a row, each wait ≤ 3 s and each with a new ticket (both streams). 191 unit tests pass.
+  - e2e (`pnpm e2e`, passed 3 times in a row): the student's stream is dropped by closing the EventSource and
+    firing `error`, which is what the browser sees when Railway closes a response. An init script in the test
+    browser only wraps `EventSource`; the app is unchanged. Chromium's offline mode doesn't cut a stream that's
+    already open, so it is used only to keep the student disconnected.
+    - Drop online: the new stream opens within 3 s with a ticket not used before.
+    - Drop offline for ~9 s while the lecturer unlocks lap 2: ticket requests fail, lap 2 isn't shown. Back
+      online, the new stream opens within 3.5 s (the 3 s wait plus the ticket request) and lap 2 appears.
+    - With the old waits put back on purpose, the e2e failed (no new stream within 5 s); then restored.
+    - The run is about 10 s longer (~60 s).
+  - `deploy/railway/Dockerfile`: Node 22 + pnpm 10, `install --frozen-lockfile`, `build`, then `caddy:2-alpine`
+    with the build in `/srv/frontend`. `Caddyfile`: `admin off`, `auto_https off`, plain HTTP on `:{$PORT:8080}`.
+    `/api` goes to `{$API_UPSTREAM}` with `X-Forwarded-For` set from Railway's `X-Real-IP` (what the client sent is
+    dropped), `X-Forwarded-Proto https` and `flush_interval -1`. Body limits are 21 MiB for `POST
+    /api/ai/questions` and 2 MiB for the rest of `/api`. Headers and caching are as in the Compose Caddyfile.
+  - Checked locally in a Railway-shaped Docker network (details in B12's Notes): SPA and deep links, `/api`, 413
+    on a 3 MB body, SSE events arriving as sent, forged forwarded headers ignored, `https` OAuth redirect URI.
+  - Found, not changed:
+    - There is no `Frontend/.dockerignore` (not in the list). Railway builds from Git, so `node_modules/` and
+      `dist/` aren't there. A local `docker build` of `Frontend/` would copy them.
+    - The two stream doc comments still say "growing" waits. That's still true (0.5 → 3 s).
