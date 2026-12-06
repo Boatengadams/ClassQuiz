@@ -1,6 +1,6 @@
 # ClassQuiz – HANDOFF (read this first in any new account or session)
 
-Written 5 Dec 2026, when the owner moved to a different Claude Pro account. A new Claude account can't see the
+Written 5 Dec 2026 (rollout section updated 6 Dec, after moving to Railway), when the owner moved to a different Claude Pro account. A new Claude account can't see the
 previous chats, memory, or Claude Docs (they're private to the old account). **Everything needed to continue is in
 this repo.** Read in this order: this file → `AGENTS.md` → `CLASSQUIZ_BUILD.md` → `PROGRESS.md` →
 `Frontend/TASKS.md` → `backend_DB/TASKS.md`.
@@ -14,7 +14,7 @@ F1–F12 plus F1b and F1c on `frontend`). There are 241 backend tests and 189 fr
 a full lecture, and a 500-student check-in load test. CI is **green on both branches** (backend run #4 and
 frontend run #4), with tests, Gitleaks v3, and an OWASP Dependency-Check where every CVE is fixed and one false
 positive is suppressed. Everything is pushed to GitHub (`Boatengadams/ClassQuiz`).
-**What's left is real-world rollout (section 6), then the next phase, the Expo app (section 7).**
+**It's deployed on Railway at https://classquiz.up.railway.app (section 6). What's left: the F14 sign-in fix, the remaining rollout steps, then the Expo app (section 7).**
 
 ---------------------------------------------------------------------------------------------------------------
 
@@ -160,37 +160,67 @@ APP_RETENTION_DAYS APP_FRONTEND_ORIGIN APP_CAMPUS_CIDRS(empty) DOMAIN SPRING_PRO
 
 ---------------------------------------------------------------------------------------------------------------
 
-## 6. What's left: rollout checklist (owner does these, the assistant guides)
+## 6. Rollout status (updated 6 Dec 2026): hosted on Railway, not a VPS
 
-1. ☐ **Commit authors:** run `git log --format='%an <%ae>' | sort | uniq -c` in both folders. Only the owner
-   should appear. A "second author" was mentioned once on `backend` and hasn't been checked yet.
-2. ☐ A VPS (2 vCPU, 4 GB RAM) and a domain pointing at it. Tell the assistant the OS.
-3. ☐ Deploy, following `backend_DB/README.md` (build the frontend into `deploy/frontend-dist`, then
-   `deploy/.env`).
-4. ☐ Production `.env`:
-    - `SPRING_PROFILES_ACTIVE=prod` only;
-    - a new `JWT_SECRET`;
-    - a strong admin password;
-    - `DOMAIN`.
-5. ☐ Run `docker compose up -d --build`, then check that `curl -s -o /dev/null -w '%{http_code}' -X POST
-   https://DOMAIN/api/dev/test-login` prints **404**.
-6. ☐ Nightly backup cron (`deploy/backup.sh`, keeps 14) plus **one test restore**.
-7. ☐ Google: add the production redirect URI `https://DOMAIN/api/login/oauth2/code/google`, then **Publish
-   app**.
-8. ☐ AI: a paid Gemini key, or `APP_AI_PROVIDER=claude` with `ANTHROPIC_API_KEY`.
-9. ☐ Load test on a separate test stack on the VPS (`load/checkin.js`). Target p95 < 500 ms.
-10. ☐ Rehearsal with 3–5 real phones: Google → ref → passkey → code + index in the hall → randomised laps →
-    unlock → end → XLSX export.
-11. ☐ Admin: change the initial password, invite lecturers, and draw the venue outlines.
-12. ☐ First real lecture.
+**Decision:** production runs on **Railway** (project "proud-dedication", environment `production`, region
+**EU West / Amsterdam**). The guide is `backend_DB/deploy/railway/README.md` (task B12, with F13 on frontend).
+The Docker Compose / VPS setup (B11) stays in the repo as an alternative, but isn't used.
 
-Small open items:
+**Live address:** **https://classquiz.up.railway.app**. It's Railway's free domain on the `web` service, port 8080.
+Passkeys are tied to this exact host. If it moves to a bought or university domain later, do it at a semester
+break: clear all passkeys (max 2 per student, so old ones would block new registrations), update
+`APP_FRONTEND_ORIGIN` and the WebAuthn relying-party ID, and add the new Google redirect URI. **No real student
+passkeys until the owner confirms this URL is final.**
+
+| Railway service | Source | Public? | Key settings |
+| --- | --- | --- | --- |
+| `mariadb` | Docker image `mariadb:11.4`, volume at `/var/lib/mysql` | No | MARIADB_DATABASE=quizdb, user/passwords via `${{secret(32)}}` |
+| `backend` | branch `backend`, root `/`, main `Dockerfile` | No | `SPRING_PROFILES_ACTIVE=prod`, `PORT=8080`, `DB_URL=jdbc:mariadb://${{mariadb.RAILWAY_PRIVATE_DOMAIN}}:3306/quizdb`, DB_USER/DB_PASSWORD referencing mariadb, `JWT_SECRET=${{secret(64)}}`, ADMIN_*, GOOGLE_CLIENT_ID/SECRET, APP_AI_PROVIDER=gemini, GEMINI_API_KEY, `APP_FRONTEND_ORIGIN=https://classquiz.up.railway.app` |
+| `web` (Caddy) | branch `frontend`, root `Frontend`, `RAILWAY_DOCKERFILE_PATH=deploy/railway/Dockerfile` | **Yes**, the only one | `PORT=8080`, `API_UPSTREAM=${{backend.RAILWAY_PRIVATE_DOMAIN}}:8080` |
+
+Fixes made during the Railway rollout: the Dockerfile's `--mount=type=cache` flags were removed (Railway needs
+ids). Railway first built `main` (README only); the backend service must use branch `backend`.
+
+**Verified live (6 Dec):**
+- `/` → 200 and SPA routes → 200.
+- `/api/courses` → 401.
+- **`POST /api/dev/test-login` → 404.**
+- A 3 MB body → 413.
+- Real client IP: 10× 401, then 429.
+- `GET /api/oauth2/authorization/google` → 302 to Google with `scope=openid`.
+- All 10 Flyway migrations are applied, and the backend starts in about 6 s on Java 21.
+
+**Open right now**
+1. ☐ **F14, the `/api` prefix bug (causes a Google sign-in loop).**
+    - The deployed frontend calls `/auth/refresh` (405 from Caddy) and `/oauth2/authorization/google` without
+      `/api`. The cause is that `VITE_API_BASE_URL` lives only in the git-ignored `Frontend/.env.local`.
+    - The fix: default the base to `/api`, a unit test, and a build check that fails on un-prefixed `/auth/` or
+      `/oauth2/`.
+    - Then push `frontend`, clear the site data, and retest Google → the linking screen.
+2. ☐ **Rotate the Google client secret.** The old one (ending `WOM2`) was exposed in a screenshot.
+    - Add the new secret on Railway `backend` and in the local `.env`.
+    - Disable and delete the old one, and delete the downloaded `client_secret_*.json`.
+3. ☐ Confirm the Google `redirect_uri` is `https%3A%2F%2Fclassquiz.up.railway.app…`.
+
+**Remaining rollout (owner does these, the assistant guides)**
+1. ☐ Student sign-in test on a phone: Google → link screen (index + ref). Don't register a passkey yet.
+2. ☐ First admin sign-in: change `ADMIN_INITIAL_PASSWORD`, then invite lecturers.
+3. ☐ Data: draw the venue outlines (admin map), create a course, import the register CSV.
+4. ☐ The owner confirms the URL is final for the semester, so passkeys can be registered.
+5. ☐ Google Auth Platform: **Publish app** (it's in Testing now, test users only).
+6. ☐ AI: a paid Gemini key, or `APP_AI_PROVIDER=claude` + `ANTHROPIC_API_KEY`, before real lecture notes.
+7. ☐ Railway: volume backups on for `mariadb`, **one test restore**, usage limits (soft $20, hard $30).
+8. ☐ Railway plan: Trial (30 days / $5) → **Hobby** before it runs out. Expect about $11–15 a month.
+9. ☐ Rehearsal with 3–5 real phones in the hall, including a live view open for more than 15 minutes (SSE
+   reconnects with a new ticket).
+10. ☐ First real lecture.
+
+Older open items:
 - Scan the session QR with a phone.
-- After a "changed elsewhere" conflict in the quiz editor, edits are discarded rather than merged.
-- The light theme exists but is switched off.
-- Two check-in and login checks keep their state in one server's memory (fine for a single VPS).
-
----------------------------------------------------------------------------------------------------------------
+- Quiz editor conflicts discard edits instead of merging them.
+- The light theme is off.
+- `same_coordinates` and the login limits are kept in memory (fine with 1 replica, so keep `backend` at 1
+  replica).
 
 ## 7. Next phase (not started): Expo mobile app
 
