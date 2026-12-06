@@ -213,7 +213,14 @@ ids). Railway first built `main` (README only); the backend service must use bra
     - F19: design pass. Readable question and rank cards, centred podium winner, red course Delete, admin header
       tile, and motion only where something changes (headcount, new flags, ranking reveal). Off under reduced motion.
     - F20: quiz editor "Changed elsewhere" now offers **Keep my changes** or **Load latest**.
-    - Checked on 6 Dec: 222 frontend unit tests, 267 backend tests, and the full `pnpm e2e` lecture all pass.
+    - F21: no lecturer/admin link on the student pages (lecturers type `/login`, the admin `/admin`). The venue map
+      has a live-location button and zooms to level 22.
+    - **B14 + F22: several lecturers per course.** The admin creates courses, sets each course's usual room and
+      ticks its lecturers (Admin → Courses). Every lecturer on a course runs all of it. Opening a lecture
+      pre-selects the course's room. Migration **V11** copies each course's current owner into `course_lecturers`,
+      so nobody loses a course. **Push `backend` first and let it deploy before `frontend`**: the new frontend
+      reads the new course fields.
+    - Checked on 6 Dec: 229 frontend unit tests, 276 backend tests, and the full `pnpm e2e` lecture all pass.
     - B13: `PUT /auth/password`.
     - F18: "Change password" in the admin portal header and in the lecturer profile dialog. It also fixes that
       dialog showing unstyled on lecturer pages.
@@ -253,8 +260,9 @@ Older open items:
 | Push the code | Terminal | `cd backend_DB && git push`, then `cd .. && git push` (backend first) |
 | Admin password | https://classquiz.up.railway.app/admin | Sign in with `ADMIN_EMAIL` and `ADMIN_INITIAL_PASSWORD` from Railway → `backend` → Variables, then header → **Change password** |
 | Lecturer accounts | Admin portal → Invites | Type the lecturer's email → Create invite → send them the link (WhatsApp/email). For yourself use a second address, e.g. `you+lecturer@gmail.com` |
-| Venue outlines | Admin portal → Venues | New venue → name → draw the building with the rectangle/polygon tool → Save. One per lecture hall |
-| Course + register | Lecturer area → Courses (or Admin → Courses) | Create the course, then **Import CSV**. The header row must be exactly `name,refId,indexNumber` |
+| Venue outlines | Admin portal → Venues | New venue → name → stand at the building and press the target button (live location) → zoom in → draw it with the rectangle/polygon tool → Save. One per lecture hall |
+| Courses | Admin portal → Courses → **New course** | Code, title, term, usual room, tick its lecturers → Create. Later changes: the course's **Lecturers** panel. (Lecturers can also create their own.) |
+| Register | The course's page (admin or lecturer) | **Import CSV**. The header row must be exactly `name,refId,indexNumber` |
 | Google for all students | console.cloud.google.com → Google Auth Platform → Audience | **Publish app** (moves it out of Testing) |
 | AI questions | Railway → `backend` → Variables | Either `APP_AI_PROVIDER=gemini` + a paid `GEMINI_API_KEY`, or `APP_AI_PROVIDER=claude` + `ANTHROPIC_API_KEY`. Redeploy |
 | Backups | Railway → `mariadb` → Backups | Turn on scheduled backups, then restore one into a test copy once |
