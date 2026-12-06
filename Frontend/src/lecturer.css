@@ -3829,3 +3829,36 @@
     grid-template-columns: 1fr 1fr auto auto;
   }
 }
+
+/* F19 design pass */
+/* The ring under the page headings sat behind buttons ("New quiz") and read as a stray shape. */
+.lecturer-page-heading::after {
+  display: none;
+}
+
+/* "Draft with AI" broke onto two lines next to "Add question". */
+.ai-generate-button {
+  white-space: nowrap;
+}
+
+/* Delete is destructive: say so with colour, not the same weight as Edit. */
+.course-delete .button__label {
+  color: var(--color-error);
+}
+
+/* The live headcount nudges when it changes, so the lecturer notices a new check-in from across the room. */
+.live-count__number {
+  display: inline-block;
+  animation: cq-bump var(--duration-slow) var(--ease-standard);
+}
+
+@keyframes cq-bump {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+/* Flags arrive one by one; each new one rises in. */
+.live-flags li {
+  animation: cq-rise-in var(--duration-base) var(--ease-standard);
+}

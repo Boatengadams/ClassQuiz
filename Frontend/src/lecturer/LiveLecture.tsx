@@ -475,7 +475,9 @@ function LiveView({ session, onNew }: { session: LectureSession; onNew: () => vo
 
         <Card className="live-count">
           <p className="live-count__value">
-            <strong>{live ? counts.text : "–"}</strong>
+            <strong key={live ? counts.text : "none"} className="live-count__number">
+              {live ? counts.text : "–"}
+            </strong>
             <span>checked in</span>
           </p>
           <div

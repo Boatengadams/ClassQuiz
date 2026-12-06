@@ -583,3 +583,27 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     - A new lecturer changes their password from the profile dialog, and the new password signs in.
     - No page errors.
   - 220 unit tests pass (4 new); `tsc --noEmit` and `pnpm build` are clean.
+
+## F19 – Design pass: contrast, layout fixes and purposeful motion
+- **Depends on:** F16, F17, F18
+- **May change:** `src/quiz-play.css`, `src/student-flow.css`, `src/student-results.css`, `src/lecturer.css`,
+  `src/admin/admin.css`, `src/lecturer/LiveLecture.tsx` and `src/lecturer/CourseScreen.tsx` (class names only),
+  this task's Status/Notes
+- **Done when:** the 32 audited screens (student, lecturer, admin; phone and desktop) have readable contrast, no
+  stray decorative shapes over content, a centred podium winner, one-line buttons, a destructive-looking Delete and
+  an admin header that matches the brand. Motion only shows a change (headcount, new flags, ranking reveal, section
+  switch, errors), uses the motion tokens and only transform/opacity, and stops under reduced motion. No behaviour
+  or API change. `pnpm test` and `pnpm build` pass.
+- **Status:** done
+- **Notes:**
+  - Fixed: white question and "Your rank" text sat on light sky blue (about 1.6:1), now a deeper blue (4:1 or
+    better). The podium put a lone winner in the left column, now always the middle one. The orange background
+    circle read as a grey blob behind forms and was removed. The ring under the lecturer page headings sat behind
+    buttons and was removed. "Draft with AI" wrapped onto two lines. Course Delete looked like Edit and is now red.
+    Check-in errors are a tinted panel. The admin header logo has the brand tile and the header stays on screen.
+  - Motion: the live headcount bumps when it changes, new flags rise in, the ranking rows and podium appear top
+    first, admin sections and invite links rise in. The existing global reduced-motion rule turns all of it off.
+  - Checked with before/after screenshots of all 32 screens in Chrome against the dev backend on a throwaway
+    MariaDB with test credentials, with no page errors. 220 unit tests pass; `tsc --noEmit` and `pnpm build` are clean.
+  - Not bugs: in full-page screenshots the lecturer sidebar stops at one screen height and the phone bottom nav sits
+    mid-page. That is how a stitched capture draws a sticky 100dvh sidebar and a fixed nav; on screen both are fine.

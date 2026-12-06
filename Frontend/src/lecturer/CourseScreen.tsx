@@ -106,6 +106,7 @@ export default function CourseScreen({
           </Button>
           <Button
             variant="ghost"
+            className="course-delete"
             onClick={() => {
               setDeleteError(null);
               setConfirmDelete(true);

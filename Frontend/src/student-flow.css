@@ -1574,3 +1574,22 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+/* F19: one quiet glow instead of two shapes. The orange circle read as a grey blob behind forms and cards. */
+.student-layout {
+  background:
+    radial-gradient(circle at 8% 5%, color-mix(in srgb, var(--color-student-sky) 12%, transparent) 0 140px, transparent 141px),
+    var(--color-background);
+}
+
+/* Errors: a tinted panel, and an icon that keeps its size next to long text. */
+.signin-message {
+  background: var(--color-error-soft);
+}
+.signin-message svg {
+  flex: 0 0 20px;
+  margin-top: 2px;
+}
+.signin-message {
+  animation: cq-rise-in var(--duration-base) var(--ease-standard);
+}

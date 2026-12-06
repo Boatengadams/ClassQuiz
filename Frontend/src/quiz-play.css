@@ -503,3 +503,10 @@
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
 }
+
+/* F19: white question text needs a darker blue behind it. The old light-sky start was about 1.6:1, now at least 4:1
+   (the question is large bold text, so 3:1 is the minimum). */
+.question-card {
+  background: linear-gradient(145deg, #0284c7 0%, #0369a1 60%, #075985 100%);
+  box-shadow: 0 18px 36px color-mix(in srgb, #0369a1 30%, transparent);
+}

@@ -779,3 +779,31 @@
   margin: 0;
   font: var(--type-label);
 }
+
+/* F19: the same contrast fix for "Your rank", and the winner always in the middle of the podium, even with only one
+   or two students. */
+.own-rank-card {
+  background: linear-gradient(145deg, #0284c7 0%, #0369a1 60%, #075985 100%);
+  box-shadow: 0 18px 40px color-mix(in srgb, #0369a1 30%, transparent);
+}
+
+.podium-place { grid-row: 1; }
+.podium-place.is-rank-1 { grid-column: 2; }
+.podium-place.is-rank-2 { grid-column: 1; }
+.podium-place.is-rank-3 { grid-column: 3; }
+
+/* The ranking is revealed top-down once, so the eye lands on the leaders first. Transform and opacity only. */
+.ranking-rows > * {
+  animation: cq-rise-in var(--duration-slow) var(--ease-standard) both;
+}
+.ranking-rows > :nth-child(2) { animation-delay: 40ms; }
+.ranking-rows > :nth-child(3) { animation-delay: 80ms; }
+.ranking-rows > :nth-child(4) { animation-delay: 120ms; }
+.ranking-rows > :nth-child(5) { animation-delay: 160ms; }
+.ranking-rows > :nth-child(n + 6) { animation-delay: 200ms; }
+
+.podium-place {
+  animation: cq-rise-in var(--duration-slow) var(--ease-standard) both;
+}
+.podium-place.is-rank-2 { animation-delay: 80ms; }
+.podium-place.is-rank-3 { animation-delay: 140ms; }
