@@ -469,3 +469,28 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - Found, not changed: F13's local Docker check didn't catch this because there is no `Frontend/.dockerignore`, so
     a local `docker build` copies `.env.local` into the image build. Adding one (with `.env*` and `!.env.example`)
     would make local image builds match Railway's.
+
+## F15 – Production bug: favicon, app icon and logo served as Git LFS pointers
+- **Depends on:** F14
+- **May change:** `../.gitattributes` (only new lines for the web app's asset folders), `public/class-quiz-icon.png`
+  and `src/assets/class-quiz-mark.webp` (stored again as plain Git files, same images), `vite.config.ts`, this task's
+  Status/Notes (approved by the user on 6 Dec 2026)
+- **Done when:**
+  - The live site serves the real favicon/app icon and logo.
+  - `pnpm build` fails if any output file is a Git LFS pointer.
+  - `pnpm test` and `pnpm build` pass.
+- **Status:** done
+- **Notes:**
+  - Cause: the root `.gitattributes` puts every `*.png` and `*.webp` in Git LFS. Railway builds from Git without
+    fetching LFS files, so `/class-quiz-icon.png` was served as a 130-byte text pointer ("version
+    https://git-lfs.github.com/spec/v1 …"), and the logo was the same.
+  - Fix: new last lines in `.gitattributes` set `Frontend/public/**` and `Frontend/src/assets/**` back to plain Git
+    (`!filter !diff !merge !text`). The two images were re-added (`git add --renormalize`), so Git now stores the real
+    files (31 KB PNG, 3 KB WebP). The other LFS rules are unchanged. History isn't rewritten: older commits still
+    point to LFS.
+  - Build check (`vite.config.ts`, plugin `classquiz:check-no-lfs-pointers`): after writing, it reads every file in
+    the output folder, including the copied `public/` files, and fails if one starts with the LFS pointer header.
+    With the pointers from the previous commit put back in a copy, the build failed and named both files.
+  - 196 unit tests pass; `tsc --noEmit` is clean.
+  - Found, not changed: `Frontend/public/.gitattributes` has an LFS exception for a `favicon.png` that doesn't
+    exist. It's harmless and is now covered by the new root rule.

@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import preact from "@preact/preset-vite";
 import tailwindcss from "@tailwindcss/vite";
@@ -49,8 +51,40 @@ function checkApiUrls(): Plugin {
   };
 }
 
+/**
+ * Fails `vite build` if an output file is a Git LFS pointer instead of the real file. Railway builds from Git without
+ * fetching LFS files, so LFS images shipped as text and the favicon and logo broke (F15). Checks everything written
+ * to the output folder, including the copied public/ files.
+ */
+function checkNoLfsPointers(): Plugin {
+  const pointer = Buffer.from("version https://git-lfs.github.com/spec/v1");
+  let outDir = "dist";
+  const files = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+      entry.isDirectory() ? files(join(dir, entry.name)) : [join(dir, entry.name)],
+    );
+  return {
+    name: "classquiz:check-no-lfs-pointers",
+    apply: "build",
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    writeBundle() {
+      const pointers = files(outDir).filter((file) =>
+        readFileSync(file).subarray(0, pointer.length).equals(pointer),
+      );
+      if (pointers.length > 0) {
+        this.error(
+          `Git LFS pointers instead of real files: ${pointers.map((file) => relative(outDir, file)).join(", ")}. ` +
+            `Keep web assets out of LFS (see .gitattributes) or run "git lfs pull".`,
+        );
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [preact(), tailwindcss(), checkApiUrls()],
+  plugins: [preact(), tailwindcss(), checkApiUrls(), checkNoLfsPointers()],
   server: {
     host: "0.0.0.0",
     port: Number(process.env.PORT ?? 5173),
