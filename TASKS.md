@@ -626,3 +626,73 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - `backup.sh` prunes inside the db container, because the archives are owned by the container's root.
   - The forwarded-header test checks both cases (trusted proxy: per client; untrusted: the header is ignored). It
     fails with the strategy set to `none`.
+
+## B12 – Railway deployment
+- **Depends on:** B11 (the Docker Compose setup stays)
+- **May change:** `deploy/railway/**` (new), `README.md`, `src/main/resources/application-prod.properties` (proxy
+  trust only), the stream-reconnect code and its tests (the frontend part is F13 on `frontend`). Approved by the
+  user on 6 Dec 2026.
+- **Done when:**
+  - `deploy/railway/README.md` is a step-by-step Railway setup in EU West (Amsterdam) with three services:
+    - `mariadb:11.4` with a volume and Railway volume backups, private only;
+    - the backend from branch `backend` using the Dockerfile, private only, env vars listed by name
+      (`SPRING_PROFILES_ACTIVE=prod` only);
+    - "web": Caddy serving the Frontend build (built from branch `frontend`, root `Frontend/`) and proxying `/api`
+      to the backend's private hostname over plain HTTP (Railway terminates TLS), keeping the 2 MiB / 21 MiB body
+      limits and unbuffered SSE. It is the only public service and has the custom domain.
+  - The prod profile trusts `X-Forwarded-For` only from Railway's private network/edge, so the login limits see
+    real client IPs. Tested.
+  - Live streams survive Railway's 15-minute limit: on disconnect the client fetches a NEW stream ticket and
+    reconnects within 3 s, with no lost state (snapshot on reconnect). A forced disconnect is tested in e2e.
+  - The startup check is documented, and `/api/dev/test-login` returns 404 in this setup.
+  - A cost estimate, and how to set a Railway hard usage limit (e.g. $30/month).
+- **Status:** done
+- **Notes:**
+  - Railway facts were checked in docs.railway.com on 6 Dec 2026:
+    - The edge sends `X-Real-IP` and `X-Forwarded-Proto: https`. `X-Forwarded-For`, and the edge's source
+      addresses, are not documented.
+    - Responses close after 15 min (5 min without data); websockets are exempt.
+    - Projects after 16 Oct 2025 get IPv4 and IPv6 on the private network.
+    - Cache mounts need `id=s/<service-id>-…`. Hard limits start at $10, and at the limit everything goes offline.
+    - Region: EU West Metal, Amsterdam (`europe-west4-drams3a`).
+    - Volume backups: daily (6 days), weekly (27), monthly (89).
+  - **Proxy trust:**
+    - Because Railway doesn't document `X-Forwarded-For`, the "web" Caddy sets it to the edge's `X-Real-IP` and
+      drops what the client sent.
+    - The prod profile now names its trusted proxies:
+      `10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7, 127/8, ::1`. That is Spring Boot's default minus
+      link-local (169.254/16, fe80::/10), so the Compose network still works.
+    - `RailwayProxyTrustTest` (19 tests): the prod list trusts Railway-style and Compose addresses, refuses public
+      IPv4/IPv6, link-local and addresses just outside the ranges. With the prod settings over real HTTP, the
+      limit is per forwarded client. It failed before the property was added.
+    - **Not verifiable before deploy:** whether Railway's edge replaces a client-sent `X-Real-IP`. The startup
+      check (step 4 of the Railway README) tests it on the live domain. If it isn't replaced, the per-address
+      limit can be dodged, but the per-email slowdown still applies.
+  - **Streams:**
+    - The backend already sends a `snapshot` first on every connect, and tickets are single-use. No app code
+      changed.
+    - New `QuizPlayApiTest.aReconnectWithANewTicketStartsWithTheMissedState`: drop, unlock lap 2, then reconnect
+      with a new ticket. The snapshot has lap 2; after the end it has `ended`.
+    - The client part (waits 0.5 → 3 s, e2e forced disconnect) is F13 on `frontend`.
+  - **`deploy/railway/backend.Dockerfile`:** a copy of `Dockerfile` without the BuildKit cache mounts, because
+    Railway rejects cache mounts without a per-service id and `Dockerfile` is shared with Compose. Keep the two
+    in step. The "web" image (`Dockerfile` + `Caddyfile`) lives on `frontend` under `Frontend/deploy/railway/`,
+    because Railway builds it from that branch (user's decision, 6 Dec 2026).
+  - **Local rehearsal** of the Railway layout: one Docker network with `mariadb`, `backend` (the Railway
+    Dockerfile, prod only) and `web` (the Railway web image, only it published), throwaway secrets, curl as the
+    edge. Removed afterwards. Results:
+    - `/` and `/lecturer/reports`: 200. `/api/courses`: 401. **`POST /api/dev/test-login`: 404.**
+    - 3 MB body: 413. The OAuth `redirect_uri` is `https://…`.
+    - 10 failed logins from one `X-Real-IP` with 10 different forged `X-Forwarded-For` values: 401 ×10, then 429.
+      Another client still gets 401.
+    - SSE through Caddy: events arrived as sent (0 s, 2 s, 4 s) with gzip/zstd accepted.
+  - The API won't start without the key for `APP_AI_PROVIDER` (found in the rehearsal). The README marks it as
+    required.
+  - Tests: `./mvnw verify`, 258 pass.
+  - Found, not changed:
+    - There is no unauthenticated health endpoint, so the `backend` service has no Railway healthcheck path
+      (`web` uses `/`). Adding one would be a contract change.
+    - The cost estimate is a guess from list prices (about $11 of usage a month; Hobby about $11–15). Check
+      Workspace → Usage after the first weeks.
+    - Railway's docs don't say whether `RAILWAY_DOCKERFILE_PATH` is relative to the root directory. The README
+      gives the fallback path.
