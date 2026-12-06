@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  defaultRoom,
   FLAG_TEXT,
   headcount,
   lectureErrorMessage,
@@ -264,5 +265,23 @@ describe("the live stream", () => {
     await tick();
     expect(fatal).toHaveBeenCalledTimes(1);
     expect(refused.timers).toHaveLength(0);
+  });
+});
+
+describe("defaultRoom", () => {
+  const venues = [{ id: "1" }, { id: "2" }, { id: "3" }];
+
+  it("pre-selects the course's own room", () => {
+    expect(defaultRoom({ venueId: "2" }, venues, "3")).toBe("2");
+  });
+
+  it("keeps the chosen room when the course has none or its room is gone", () => {
+    expect(defaultRoom({ venueId: null }, venues, "3")).toBe("3");
+    expect(defaultRoom({ venueId: "9" }, venues, "3")).toBe("3");
+  });
+
+  it("falls back to the first venue, or nothing when there are no venues", () => {
+    expect(defaultRoom(undefined, venues)).toBe("1");
+    expect(defaultRoom({ venueId: "2" }, [])).toBe("");
   });
 });

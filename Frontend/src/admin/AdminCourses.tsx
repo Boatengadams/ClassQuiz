@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { courseErrorMessage, listCourses } from "../api/courses";
+import { courseErrorMessage, lecturerNames, listCourses } from "../api/courses";
 import type { Course } from "../api/types";
 import { Button, EmptyState, Icon } from "../components/Foundation";
 import { SkeletonList } from "../components/Skeleton";
+import CourseFormDialog from "../lecturer/CourseFormDialog";
 import CourseScreen from "../lecturer/CourseScreen";
 import "../lecturer.css";
 
@@ -12,8 +13,8 @@ type Load =
   | { state: "ready"; courses: Course[] };
 
 /**
- * /admin/courses: every lecturer's courses. Lecturers create their own courses; the admin opens one to manage its
- * register (the same course screen lecturers use).
+ * /admin/courses: every course. The admin creates courses, sets their usual room and who teaches them, and manages
+ * each register (the same course screen lecturers use, plus a Lecturers panel). Lecturers can create courses too.
  */
 export default function AdminCourses({
   courseId,
@@ -24,13 +25,14 @@ export default function AdminCourses({
   onOpen: (id: string) => void;
   onBack: () => void;
 }) {
-  if (courseId) return <CourseScreen key={courseId} courseId={courseId} onBack={onBack} />;
+  if (courseId) return <CourseScreen key={courseId} courseId={courseId} onBack={onBack} admin />;
   return <CourseList onOpen={onOpen} />;
 }
 
 function CourseList({ onOpen }: { onOpen: (id: string) => void }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [filter, setFilter] = useState("");
+  const [creating, setCreating] = useState(false);
 
   function refresh() {
     setLoad({ state: "loading" });
@@ -45,21 +47,38 @@ function CourseList({ onOpen }: { onOpen: (id: string) => void }) {
   const shown =
     load.state === "ready"
       ? load.courses.filter((course) =>
-          [course.code, course.title, course.term, course.lecturerName].some((text) =>
-            text.toLowerCase().includes(needle),
-          ),
+          [
+            course.code,
+            course.title,
+            course.term,
+            lecturerNames(course),
+            course.venueName ?? "",
+          ].some((text) => text.toLowerCase().includes(needle)),
         )
       : [];
 
   return (
     <div className="admin-page">
-      <header className="admin-page__head">
-        <h1>Courses</h1>
-        <p>
-          Every lecturer's courses. Lecturers create their own courses; open one to import or fix
-          its student register.
-        </p>
+      <header className="admin-page__head admin-page__head--action">
+        <div>
+          <h1>Courses</h1>
+          <p>
+            Create a course, give it a usual room and its lecturers, then open it to import the
+            student register. Lecturers can create their own courses too.
+          </p>
+        </div>
+        <Button onClick={() => setCreating(true)}>New course</Button>
       </header>
+      {creating && (
+        <CourseFormDialog
+          admin
+          onClose={() => setCreating(false)}
+          onSaved={(course) => {
+            setCreating(false);
+            onOpen(course.id);
+          }}
+        />
+      )}
 
       {load.state === "loading" && <SkeletonList rows={4} label="Loading courses" />}
       {load.state === "error" && (
@@ -78,14 +97,14 @@ function CourseList({ onOpen }: { onOpen: (id: string) => void }) {
         <EmptyState
           icon="inbox"
           title="No courses yet"
-          description="Courses appear here once a lecturer creates one. Invite lecturers under Invites."
-          action={null}
+          description="Create the first course, or invite lecturers under Invites so they can create theirs."
+          action={<Button onClick={() => setCreating(true)}>New course</Button>}
         />
       )}
       {load.state === "ready" && load.courses.length > 0 && (
         <>
           <label className="field admin-filter">
-            <span>Filter by code, title, term or lecturer</span>
+            <span>Filter by code, title, term, lecturer or room</span>
             <input value={filter} onInput={(event) => setFilter(event.currentTarget.value)} />
           </label>
           {shown.length === 0 ? (
@@ -99,7 +118,8 @@ function CourseList({ onOpen }: { onOpen: (id: string) => void }) {
                     <span className="course-card-title">{course.title}</span>
                     <span className="course-card-meta">
                       <span>
-                        {course.term} · {course.lecturerName}
+                        {course.term} · {lecturerNames(course)}
+                        {course.venueName ? ` · ${course.venueName}` : ""}
                       </span>
                       <span className="numeric">
                         {course.studentCount} {course.studentCount === 1 ? "student" : "students"}

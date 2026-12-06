@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "./client";
-import { courseErrorMessage, importReasonText } from "./courses";
+import { courseErrorMessage, importReasonText, lecturerNames, roomOf } from "./courses";
 import { parseCsv, previewCsv } from "./registerCsv";
 
 describe("parseCsv", () => {
@@ -67,5 +67,31 @@ describe("importReasonText", () => {
       "ref_mismatch_linked",
     ] as const;
     for (const reason of reasons) expect(importReasonText(reason)).not.toBe("");
+  });
+});
+
+describe("lecturerNames", () => {
+  const course = (...names: string[]) => ({
+    lecturers: names.map((name, i) => ({ id: String(i + 1), name })),
+  });
+
+  it("names nobody, one, two or more lecturers in plain words", () => {
+    expect(lecturerNames(course())).toBe("No lecturer yet");
+    expect(lecturerNames(course("Ama Mensah"))).toBe("Ama Mensah");
+    expect(lecturerNames(course("Ama", "Kofi"))).toBe("Ama and Kofi");
+    expect(lecturerNames(course("Ama", "Kofi", "Efua"))).toBe("Ama, Kofi and Efua");
+  });
+});
+
+describe("roomOf and the B14 errors", () => {
+  it("gives an empty room for a course without one", () => {
+    expect(roomOf({ venueId: null })).toBe("");
+    expect(roomOf({ venueId: "4" })).toBe("4");
+    expect(roomOf(undefined)).toBe("");
+  });
+
+  it("explains a missing room or lecturer", () => {
+    expect(courseErrorMessage(new ApiError("x", 404, "venue_not_found"))).toContain("room");
+    expect(courseErrorMessage(new ApiError("x", 400, "lecturer_not_found"))).toContain("lecturers");
   });
 });

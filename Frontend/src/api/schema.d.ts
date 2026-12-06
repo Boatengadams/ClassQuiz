@@ -311,6 +311,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/lecturers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lecturer accounts, to add to courses
+         * @description Every lecturer account (not the admin), ordered by name.
+         */
+        get: operations["listLecturers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/invites": {
         parameters: {
             query?: never;
@@ -426,10 +446,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Courses the caller manages (a lecturer's own; an admin's all) */
+        /** Courses the caller manages (a lecturer's, where they are one of its lecturers; an admin's all) */
         get: operations["listCourses"];
         put?: never;
-        /** Create a course owned by the caller */
+        /**
+         * Create a course
+         * @description A lecturer who creates a course becomes its first lecturer. An admin's new course has no lecturers until
+         *     `PUT /courses/{courseId}/lecturers`.
+         */
         post: operations["createCourse"];
         delete?: never;
         options?: never;
@@ -456,6 +480,29 @@ export interface paths {
          * @description Removes its register rows; students' accounts are kept. Audited.
          */
         delete: operations["deleteCourse"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/courses/{courseId}/lecturers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set who teaches a course
+         * @description Replaces the course's lecturers. A removed lecturer loses access to the course at once (their open
+         *     pages get 404s). Audited with the ids added and removed.
+         */
+        put: operations["setCourseLecturers"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1435,6 +1482,11 @@ export interface components {
             description?: string | null;
             /** @example 2026/27 S1 */
             term: string;
+            /**
+             * @description The course's usual room, one of the admin's venues. Pre-selected when a lecture opens; the lecturer can
+             *     still pick another venue that day. Null or absent: no default room. Unknown id: 404 `venue_not_found`.
+             */
+            venueId?: string | null;
         };
         Course: {
             id: string;
@@ -1442,11 +1494,31 @@ export interface components {
             title: string;
             description?: string | null;
             term: string;
-            lecturerId: string;
-            lecturerName: string;
+            /**
+             * @description Everyone who teaches the course. Each manages it fully: register, quizzes, lectures, live view,
+             *     reports. Empty when an admin created it and hasn't added anyone yet. Ordered by name.
+             */
+            lecturers: components["schemas"]["LecturerRef"][];
+            /** @description The default room, or null */
+            venueId: string | null;
+            venueName: string | null;
             studentCount: number;
             /** Format: date-time */
             createdAt: string;
+        };
+        LecturerRef: {
+            id: string;
+            name: string;
+        };
+        CourseLecturers: {
+            /** @description The full new list. Lecturer accounts only (not the admin). An empty list is allowed. */
+            lecturerIds: string[];
+        };
+        LecturerAccount: {
+            id: string;
+            name: string;
+            /** Format: email */
+            email: string;
         };
         RegisterRowInput: {
             name: string;
@@ -2696,6 +2768,28 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
+    listLecturers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lecturers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LecturerAccount"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     listInvites: {
         parameters: {
             query?: {
@@ -2969,6 +3063,15 @@ export interface operations {
             400: components["responses"]["ValidationFailed"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+            /** @description `venue_not_found` (the default room) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description `course_exists` (same code and term) */
             409: {
                 headers: {
@@ -3032,7 +3135,15 @@ export interface operations {
             400: components["responses"]["ValidationFailed"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
-            404: components["responses"]["CourseNotFound"];
+            /** @description `course_not_found`, or `venue_not_found` (the default room) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description `course_exists` */
             409: {
                 headers: {
@@ -3074,6 +3185,44 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    setCourseLecturers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CourseLecturers"];
+            };
+        };
+        responses: {
+            /** @description The course with its new lecturers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Course"];
+                };
+            };
+            /** @description `validation_failed`, or `lecturer_not_found` (an id that isn't a lecturer account) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["CourseNotFound"];
         };
     };
     listRegister: {

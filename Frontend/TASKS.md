@@ -642,3 +642,30 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     so the map went blank once location was on. The container's class is now fixed.
   - Checked in Chrome with a simulated GPS fix: the map centres on it at level 19, the dot and an 8 m circle show,
     zoom-in stops at 22, and the front page has no staff link. No page errors.
+
+## F22 – Courses: admin creates and assigns lecturers; a default room for each course
+- **Depends on:** B14 (on `backend`), F16, F7 (courses)
+- **May change:** `src/api/schema.d.ts` (regenerated), `src/api/types.ts`, `src/api/endpoints.ts`,
+  `src/api/courses.ts`, `src/api/courses.test.ts`, `src/api/lecture.ts`, `src/api/lecture.test.ts`,
+  `src/admin/AdminCourses.tsx`, `src/admin/admin.css`, `src/lecturer/CourseScreen.tsx`,
+  `src/lecturer/CourseFormDialog.tsx`, `src/lecturer/CourseLecturersPanel.tsx` (new), `src/lecturer/LiveLecture.tsx`
+  (the room default only), `src/lecturer.css`, this task's Status/Notes (asked for by the user on 6 Dec 2026)
+- **Done when:**
+  - Admin → Courses has **New course** (code, title, term, content, room, lecturers) and each course shows a
+    **Lecturers** panel where the admin ticks who teaches it. The course list shows lecturers and room.
+  - Lecturers and the admin can set the course's **room** (one of the admin's venues, or none) when creating or
+    editing a course. The course page shows its lecturers and room.
+  - Opening a lecture pre-selects the course's room and still lets the lecturer pick another.
+  - Unit tests for the new helpers; `pnpm test`, `tsc --noEmit` and `pnpm build` pass; checked in Chrome.
+- **Status:** done
+- **Notes:**
+  - The admin's New course form has a room and a lecturer checklist. If the course is created but saving its
+    lecturers fails, the dialog stays open with the reason and an "Open the course" button.
+  - A lecturer's own new course makes them its lecturer (server side); they can't add co-lecturers, only the admin.
+  - Opening a lecture: choosing a course with a room selects it and shows "This course's usual room"; a course
+    without one keeps the room already chosen (`defaultRoom`, tested).
+  - The course page uses the house icon for the room line; `Foundation.tsx` has no location icon and is locked.
+  - Checked in Chrome on the dev backend (throwaway MariaDB, test credentials): the admin creates MKT 201 with
+    Great Hall and two lecturers, removes and re-adds one; the second lecturer sees only that course and gets
+    Great Hall pre-selected; on a phone the course switch keeps the room. No page errors. `pnpm e2e` passes.
+  - 229 unit tests pass (6 new); `tsc --noEmit` and `pnpm build` are clean.

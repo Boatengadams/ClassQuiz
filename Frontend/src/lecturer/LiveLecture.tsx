@@ -12,6 +12,7 @@ import {
   listCourseQuizzes,
   listOpenLectureSessions,
   listVenueOptions,
+  defaultRoom,
   openLectureLive,
   openLectureSession,
   openRequest,
@@ -145,7 +146,11 @@ function OpenLecture({ onOpened }: { onOpened: (session: LectureSession) => void
         setForm((f) => ({
           ...f,
           courseId: f.courseId || c[0]?.id || "",
-          venueId: f.venueId || v[0]?.id || "",
+          venueId: defaultRoom(
+            c.find((x) => x.id === (f.courseId || c[0]?.id)),
+            v,
+            f.venueId,
+          ),
         }));
       })
       .catch((error) => alive && setMessage(lectureErrorMessage(error)));
@@ -166,8 +171,23 @@ function OpenLecture({ onOpened }: { onOpened: (session: LectureSession) => void
     };
   }, [form.courseId]);
 
+  // A new course clears the quiz and pre-selects its usual room; the lecturer can still pick another room.
   const set = (key: keyof OpenForm) => (value: string) =>
-    setForm((f) => ({ ...f, [key]: value, ...(key === "courseId" ? { quizId: "" } : {}) }));
+    setForm((f) => ({
+      ...f,
+      [key]: value,
+      ...(key === "courseId"
+        ? {
+            quizId: "",
+            venueId: defaultRoom(
+              courses?.find((c) => c.id === value),
+              venues ?? [],
+              f.venueId,
+            ),
+          }
+        : {}),
+    }));
+  const usualRoom = courses?.find((c) => c.id === form.courseId)?.venueId ?? null;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -244,6 +264,11 @@ function OpenLecture({ onOpened }: { onOpened: (session: LectureSession) => void
             value={form.venueId}
             onChange={set("venueId")}
             error={errors.venueId}
+            hint={
+              usualRoom && usualRoom === form.venueId
+                ? "This course's usual room. Pick another if the class moved today."
+                : undefined
+            }
           >
             {venues.map((v) => (
               <option key={v.id} value={v.id}>

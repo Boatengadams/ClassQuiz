@@ -3,6 +3,7 @@ import { endpoints } from "./endpoints";
 import type {
   Course,
   CourseInput,
+  LecturerAccount,
   ImportReport,
   ImportRow,
   RegisterPage,
@@ -19,6 +20,27 @@ export const updateCourse = (id: string, body: CourseInput) =>
   request<Course>(endpoints.course(id), { method: "PUT", body: JSON.stringify(body) });
 export const deleteCourse = (id: string) =>
   request<void>(endpoints.course(id), { method: "DELETE" });
+
+/** Admin only: replaces who teaches the course. */
+export const setCourseLecturers = (id: string, lecturerIds: string[]) =>
+  request<Course>(endpoints.courseLecturers(id), {
+    method: "PUT",
+    body: JSON.stringify({ lecturerIds }),
+  });
+
+/** Admin only: every lecturer account, to pick who teaches a course. */
+export const listLecturerAccounts = () => request<LecturerAccount[]>(endpoints.adminLecturers);
+
+/** "Ama Mensah and Kofi Boateng", or a plain note when nobody teaches it yet. */
+export function lecturerNames(course: Pick<Course, "lecturers">): string {
+  const names = course.lecturers.map((l) => l.name);
+  if (names.length === 0) return "No lecturer yet";
+  if (names.length === 1) return names[0];
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/** The course's room for the form: "" means none. */
+export const roomOf = (course?: Pick<Course, "venueId">) => course?.venueId ?? "";
 
 export function listRegister(
   courseId: string,
@@ -69,6 +91,10 @@ export function courseErrorMessage(error: unknown): string {
       return "This course has lecture sessions or quizzes, so it can't be deleted.";
     case "course_not_found":
       return "This course doesn't exist or isn't yours.";
+    case "venue_not_found":
+      return "That room no longer exists. Pick another one.";
+    case "lecturer_not_found":
+      return "One of the lecturers no longer has an account. Reload and try again.";
     case "row_not_found":
       return "This student is no longer on the register. Reload the list.";
     case "duplicate_index":

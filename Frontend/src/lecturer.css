@@ -3870,3 +3870,110 @@
 .save-indicator button + button {
   margin-left: var(--space-2);
 }
+
+/* F22: the course's room and lecturers. */
+.course-heading .course-room {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.course-lecturers {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.course-lecturers__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.course-lecturers__head h2 {
+  margin: 0 0 var(--space-1);
+  font: var(--type-title);
+  font-size: var(--text-lg);
+}
+
+.course-lecturers__head p {
+  max-width: 60ch;
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.course-lecturers__ok {
+  margin: 0;
+  color: var(--color-success);
+  font: var(--type-label);
+}
+
+.course-lecturers__retry {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--touch-target);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+}
+
+.course-lecturer-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.course-lecturer-picker legend {
+  margin-bottom: var(--space-2);
+  font: var(--type-label);
+}
+
+.course-lecturer-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch-target);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+.course-lecturer-option:has(input:checked) {
+  border-color: var(--color-primary);
+}
+
+.course-lecturer-option input {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--color-primary);
+}
+
+.course-lecturer-option span {
+  display: grid;
+  min-width: 0;
+}
+
+.course-lecturer-option small {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

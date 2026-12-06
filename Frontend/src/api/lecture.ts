@@ -21,6 +21,21 @@ import type {
 
 export const listVenueOptions = () => request<VenueRecord[]>(endpoints.venues);
 
+/**
+ * The room to pre-select when a lecture opens: the course's own room when it still exists, else the one already
+ * chosen, else the first venue.
+ */
+export function defaultRoom(
+  course: { venueId: string | null } | undefined,
+  venues: { id: string }[],
+  current = "",
+): string {
+  const exists = (id: string | null | undefined) => !!id && venues.some((v) => v.id === id);
+  if (exists(course?.venueId)) return course!.venueId!;
+  if (exists(current)) return current;
+  return venues[0]?.id ?? "";
+}
+
 export const listCourseQuizzes = (courseId: string) =>
   request<QuizSummary[]>(`${endpoints.quizzes}?courseId=${encodeURIComponent(courseId)}`);
 

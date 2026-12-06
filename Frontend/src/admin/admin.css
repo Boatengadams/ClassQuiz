@@ -599,3 +599,16 @@
 .venue-map-note.is-on {
   color: var(--color-success);
 }
+
+/* F22: a page heading with its main action ("New course") on the right. */
+.admin-page__head--action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.admin-page__head--action > div {
+  flex: 1 1 320px;
+}

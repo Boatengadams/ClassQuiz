@@ -18,6 +18,7 @@ export const endpoints = {
   registerRow: (courseId: string, rowId: string) =>
     `/courses/${encodeURIComponent(courseId)}/students/${encodeURIComponent(rowId)}`,
   registerImport: (courseId: string) => `/courses/${encodeURIComponent(courseId)}/students/import`,
+  courseLecturers: (courseId: string) => `/courses/${encodeURIComponent(courseId)}/lecturers`,
   googleSignIn: "/oauth2/authorization/google", studentLink: "/students/link",
   passkeyRegistrationOptions: "/passkeys/registration/options", passkeyRegistration: "/passkeys/registration",
   passkeyAuthenticationOptions: "/passkeys/authentication/options", passkeyAuthentication: "/passkeys/authentication",
@@ -40,6 +41,7 @@ export const endpoints = {
   aiQuestions: "/ai/questions", aiUsage: "/ai/usage", aiReport: (id: string) => `/ai/reports/${encodeURIComponent(id)}`,
   adminInvites: "/admin/invites", adminInvite: (id: string) => `/admin/invites/${encodeURIComponent(id)}`,
   adminStudents: "/admin/students",
+  adminLecturers: "/admin/lecturers",
   adminUnlinkStudent: (id: string) => `/admin/students/${encodeURIComponent(id)}/unlink`,
   adminResetPasskeys: (id: string) => `/admin/students/${encodeURIComponent(id)}/passkeys/reset`,
   attendanceExport: "/reports/attendance", quizReport: (runId: string) => `/quiz-runs/${encodeURIComponent(runId)}/report`,

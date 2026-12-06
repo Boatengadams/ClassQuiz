@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { courseErrorMessage, deleteCourse, getCourse } from "../api/courses";
+import { courseErrorMessage, deleteCourse, getCourse, lecturerNames } from "../api/courses";
 import type { Course } from "../api/types";
 import { Button, EmptyState, Icon, OfflineBanner } from "../components/Foundation";
 import Modal from "../components/Modal";
 import { Skeleton } from "../components/Skeleton";
 import CourseFormDialog from "./CourseFormDialog";
+import CourseLecturersPanel from "./CourseLecturersPanel";
 import { useOnline } from "./CourseOnline";
 import RegisterPanel from "./RegisterPanel";
 
@@ -13,13 +14,16 @@ type Load =
   | { state: "error"; message: string }
   | { state: "ready"; course: Course };
 
-/** One course: its details and its student register. */
+/** One course: its details, its student register and, for the admin, who teaches it. */
 export default function CourseScreen({
   courseId,
   onBack,
+  admin = false,
 }: {
   courseId: string;
   onBack: () => void;
+  /** The admin portal also shows the Lecturers panel. */
+  admin?: boolean;
 }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [editing, setEditing] = useState(false);
@@ -97,7 +101,12 @@ export default function CourseScreen({
           <span className="course-code">{course.code}</span>
           <h1>{course.title}</h1>
           <p>
-            {course.term} · taught by {course.lecturerName}
+            {course.term} · {course.lecturers.length ? "taught by " : ""}
+            {lecturerNames(course)}
+          </p>
+          <p className="course-room">
+            <Icon name="home" size={16} />
+            {course.venueName ? `Usual room: ${course.venueName}` : "No usual room set"}
           </p>
         </div>
         <div className="course-heading-actions">
@@ -118,6 +127,13 @@ export default function CourseScreen({
       </header>
       {course.description && <p className="course-description">{course.description}</p>}
 
+      {admin && (
+        <CourseLecturersPanel
+          course={course}
+          onSaved={(saved) => setLoad({ state: "ready", course: saved })}
+        />
+      )}
+
       <RegisterPanel
         courseId={course.id}
         onCountChange={(studentCount) =>
@@ -128,6 +144,7 @@ export default function CourseScreen({
       {editing && (
         <CourseFormDialog
           course={course}
+          admin={admin}
           onClose={() => setEditing(false)}
           onSaved={(saved) => {
             setEditing(false);
