@@ -68,7 +68,8 @@ public class LectureSessionService {
             throw ApiException.notFound("venue_not_found", "No such venue.");
         }
         QuizRef quiz = req.quizId() == null || req.quizId().isBlank() ? null
-                : quizzes.prepare(courseId, id(req.quizId(), "quiz_not_found", "No such quiz."));
+                : quizzes.prepare(courseId, id(req.quizId(), "quiz_not_found", "No such quiz."), caller.admin(),
+                        caller.id());
         Instant now = clock.instant();
         if (sessions.courseHasOpenSession(courseId, now)) {
             throw ApiException.conflict("session_already_open",

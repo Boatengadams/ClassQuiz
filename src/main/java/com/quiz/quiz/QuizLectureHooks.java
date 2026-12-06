@@ -32,11 +32,11 @@ public class QuizLectureHooks implements LectureQuizzes {
     }
 
     @Override
-    public QuizRef prepare(long courseId, long quizId) {
+    public QuizRef prepare(long courseId, long quizId, boolean callerAdmin, long callerId) {
         QuizRepository.QuizOwner quiz = quizzes.owner(quizId).orElseThrow(QuizService::notFound);
         if (quiz.courseId() != courseId) {
-            // Same lecturer on both courses: say it's the wrong course. Otherwise give no hint that the quiz exists.
-            if (!access.shareALecturer(courseId, quiz.courseId())) {
+            // The caller can manage the quiz's course: say it's the wrong course. Else give no hint it exists.
+            if (!access.canManage(callerAdmin, callerId, quiz.courseId())) {
                 throw QuizService.notFound();
             }
             throw ApiException.badRequest("quiz_course_mismatch", "This quiz belongs to another course.");

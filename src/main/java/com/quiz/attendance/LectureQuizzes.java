@@ -8,8 +8,11 @@ import com.quiz.common.ApiException;
  */
 public interface LectureQuizzes {
 
-    /** The quiz a lecture will run: checks it belongs to the course and is ready. Throws the contract's errors. */
-    QuizRef prepare(long courseId, long quizId);
+    /**
+     * The quiz a lecture will run: checks it belongs to the course and is ready. Throws the contract's errors. A quiz
+     * of a course the caller can't manage is "not found", so its existence isn't revealed.
+     */
+    QuizRef prepare(long courseId, long quizId, boolean callerAdmin, long callerId);
 
     /** Creates the run for a just-opened lecture session, with lap 1 unlocked. Returns the run id. */
     long startRun(long lectureSessionId, QuizRef quiz);
@@ -34,7 +37,7 @@ public interface LectureQuizzes {
     /** Stand-in until B8. */
     LectureQuizzes NONE = new LectureQuizzes() {
         @Override
-        public QuizRef prepare(long courseId, long quizId) {
+        public QuizRef prepare(long courseId, long quizId, boolean callerAdmin, long callerId) {
             throw ApiException.notFound("quiz_not_found", "No such quiz.");
         }
 

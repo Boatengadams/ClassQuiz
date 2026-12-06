@@ -28,13 +28,6 @@ public class CourseAccess {
         return admin || teaches(callerId, courseId);
     }
 
-    /** True when at least one lecturer teaches both courses. */
-    public boolean shareALecturer(long courseA, long courseB) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT EXISTS (SELECT 1 FROM course_lecturers a JOIN course_lecturers b ON b.lecturer_id = a.lecturer_id
-                               WHERE a.course_id = ? AND b.course_id = ?)""", Boolean.class, courseA, courseB));
-    }
-
     /**
      * A SQL condition "the lecturer bound to the next {@code ?} teaches the course in {@code courseColumn}".
      * {@code courseColumn} is a fixed column name chosen in code, never user input.

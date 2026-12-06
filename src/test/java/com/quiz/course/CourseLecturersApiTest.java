@@ -117,6 +117,24 @@ class CourseLecturersApiTest extends MariaDbTestBase {
     }
 
     @Test
+    void aQuizOfACourseTheCallerDoesntTeachIsNotFoundEvenWhenTheCoursesShareALecturer() throws Exception {
+        String shared = id(createCourse(alice, Map.of()));
+        setLecturers(shared, aliceId, bobId);
+        String alicesOnly = id(createCourse(alice, Map.of()));
+        jdbc.update("INSERT INTO quizzes (title, owner, course_id, status, updated_at) "
+                + "VALUES ('Elsewhere', '', ?, 'draft', CURRENT_TIMESTAMP(3))", Long.parseLong(alicesOnly));
+        long quiz = jdbc.queryForObject("SELECT id FROM quizzes WHERE course_id = ?", Long.class,
+                Long.parseLong(alicesOnly));
+        String venue = createVenue();
+        Map<String, Object> open = Map.of("courseId", shared, "venueId", venue, "quizId", String.valueOf(quiz));
+
+        send(post("/lecture-sessions"), bob, open).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("quiz_not_found"));
+        send(post("/lecture-sessions"), alice, open).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("quiz_course_mismatch"));
+    }
+
+    @Test
     void onlyTheAdminSetsLecturers() throws Exception {
         String course = id(createCourse(alice, Map.of()));
         send(put("/courses/" + course + "/lecturers"), alice, Map.of("lecturerIds", List.of(String.valueOf(bobId))))

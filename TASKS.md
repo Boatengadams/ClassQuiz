@@ -781,7 +781,8 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     `created_by`, so no lecturer loses a course on deploy. The copy isn't covered by a test with data (the
     migration tests start from an empty or pre-Flyway database); it is one `INSERT … SELECT`.
   - The AI monthly cap and daily attempts stay per lecturer (whoever clicks), not per course.
-  - Opening a lecture with a quiz of another course: `quiz_course_mismatch` when a lecturer teaches both courses,
-    else 404 as before.
-  - 275 backend tests pass (7 new in `CourseLecturersApiTest`, plus the V11 check); the two migration-history
+  - Opening a lecture with a quiz of another course: `quiz_course_mismatch` only when the caller can manage the
+    quiz's course, else 404 `quiz_not_found` (a co-lecturer can't probe for quizzes of courses they don't teach;
+    raised by the automated security review and tested).
+  - 276 backend tests pass (8 new in `CourseLecturersApiTest`, plus the V11 check); the two migration-history
     tests now expect version 11.
