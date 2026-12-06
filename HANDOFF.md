@@ -208,8 +208,12 @@ ids). Railway first built `main` (README only); the backend service must use bra
    fails on LFS pointers.
 5. ☑ **F16, the admin portal** (live). `/admin` has its own sign-in and menu: Venues, Invites, Courses, Students.
    `/login` is for lecturers, and an admin account that signs in there is sent to `/admin`.
-6. ☐ **B13 + F18, change password, and F17, the new front page.** Committed on 6 Dec and not pushed yet: push
-   `backend` first (the new route), then `frontend`.
+6. ☐ **B13 + F18, change password, F17, the new front page, F19 and F20.** Committed on 6 Dec and not pushed
+   yet: push `backend` first (the new route), then `frontend`.
+    - F19: design pass. Readable question and rank cards, centred podium winner, red course Delete, admin header
+      tile, and motion only where something changes (headcount, new flags, ranking reveal). Off under reduced motion.
+    - F20: quiz editor "Changed elsewhere" now offers **Keep my changes** or **Load latest**.
+    - Checked on 6 Dec: 222 frontend unit tests, 267 backend tests, and the full `pnpm e2e` lecture all pass.
     - B13: `PUT /auth/password`.
     - F18: "Change password" in the admin portal header and in the lecturer profile dialog. It also fixes that
       dialog showing unstyled on lecturer pages.
@@ -237,10 +241,26 @@ exist (no screen adds more).
 
 Older open items:
 - Scan the session QR with a phone.
-- Quiz editor conflicts discard edits instead of merging them.
-- The light theme is off.
+- ☑ Quiz editor conflicts discarded edits: F20 adds "Keep my changes".
+- The light theme is off (opt-in; the screens still hard-code dark colours). Not needed for launch.
 - `same_coordinates` and the login limits are kept in memory (fine with 1 replica, so keep `backend` at 1
   replica).
+
+**What the owner provides, and how (none of it can be done by the assistant)**
+
+| What | Where | How |
+| --- | --- | --- |
+| Push the code | Terminal | `cd backend_DB && git push`, then `cd .. && git push` (backend first) |
+| Admin password | https://classquiz.up.railway.app/admin | Sign in with `ADMIN_EMAIL` and `ADMIN_INITIAL_PASSWORD` from Railway → `backend` → Variables, then header → **Change password** |
+| Lecturer accounts | Admin portal → Invites | Type the lecturer's email → Create invite → send them the link (WhatsApp/email). For yourself use a second address, e.g. `you+lecturer@gmail.com` |
+| Venue outlines | Admin portal → Venues | New venue → name → draw the building with the rectangle/polygon tool → Save. One per lecture hall |
+| Course + register | Lecturer area → Courses (or Admin → Courses) | Create the course, then **Import CSV**. The header row must be exactly `name,refId,indexNumber` |
+| Google for all students | console.cloud.google.com → Google Auth Platform → Audience | **Publish app** (moves it out of Testing) |
+| AI questions | Railway → `backend` → Variables | Either `APP_AI_PROVIDER=gemini` + a paid `GEMINI_API_KEY`, or `APP_AI_PROVIDER=claude` + `ANTHROPIC_API_KEY`. Redeploy |
+| Backups | Railway → `mariadb` → Backups | Turn on scheduled backups, then restore one into a test copy once |
+| Spending limits | Railway → Workspace → Usage | Soft limit $20, hard limit $30 |
+| Plan | Railway → Plans | Move from Trial to **Hobby** before the trial ends |
+| Real-phone rehearsal | The lecture hall | 3–5 phones: Google sign-in → link with ref number → passkey → check in → play both laps → results. Keep the live view open > 15 min |
 
 ## 7. Next phase (not started): Expo mobile app
 
