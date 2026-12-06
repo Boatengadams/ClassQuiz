@@ -203,15 +203,29 @@ ids). Railway first built `main` (README only); the backend service must use bra
     - Disable and delete the old one, and delete the downloaded `client_secret_*.json`.
 3. ☑ Confirm the Google `redirect_uri` is `https%3A%2F%2Fclassquiz.up.railway.app…`. Live:
    `https://classquiz.up.railway.app/api/login/oauth2/code/google`.
-4. ☐ **F15, broken favicon, app icon and logo.** The two images were in Git LFS, and Railway builds without
-   fetching LFS files, so they shipped as text pointers. Fixed on `frontend` (they're plain Git files now, and the
-   build fails on LFS pointers). Push `frontend`, then check the favicon and the logo on the live site.
+4. ☑ **F15, broken favicon, app icon and logo.** The two images were in Git LFS, and Railway builds without
+   fetching LFS files, so they shipped as text pointers. Fixed and live: they're plain Git files now, and the build
+   fails on LFS pointers.
+5. ☑ **F16, the admin portal** (live). `/admin` has its own sign-in and menu: Venues, Invites, Courses, Students.
+   `/login` is for lecturers, and an admin account that signs in there is sent to `/admin`.
+6. ☐ **B13 + F18, change password, and F17, the new front page.** Committed on 6 Dec and not pushed yet: push
+   `backend` first (the new route), then `frontend`.
+    - B13: `PUT /auth/password`.
+    - F18: "Change password" in the admin portal header and in the lecturer profile dialog. It also fixes that
+      dialog showing unstyled on lecturer pages.
+    - F17: "Join your lecture", with a "Lecturer or admin? Sign in here" link.
+
+**Accounts:** the admin is the `ADMIN_EMAIL` account (Railway `backend` variables). Invites always create
+**lecturers**. One email can't be both, so the owner teaches with a second address (for example a Gmail
+`+lecturer` alias). ClassQuiz never sends email, so any address works as a sign-in name. Only the first admin can
+exist (no screen adds more).
 
 **Remaining rollout (owner does these, the assistant guides)**
 1. ☐ Student sign-in test on a phone: Google → link screen (index + ref), then register a passkey.
    - 6 Dec: Google worked, but linking failed because no register is imported yet (expected). Repeat after item 3.
-2. ☐ First admin sign-in: change `ADMIN_INITIAL_PASSWORD`, then invite lecturers.
-3. ☐ Data: draw the venue outlines (admin map), create a course, import the register CSV.
+2. ☐ First admin sign-in at `/admin`, then **Change password** (after B13/F18 are live), then invite lecturers.
+3. ☐ Data: draw the venue outlines (admin portal → Venues). The lecturer creates the course and imports the
+   register CSV (the admin can also import it under Courses).
 4. ☑ The owner confirms the URL is final for the semester, so passkeys can be registered (6 Dec).
 5. ☐ Google Auth Platform: **Publish app** (it's in Testing now, test users only).
 6. ☐ AI: a paid Gemini key, or `APP_AI_PROVIDER=claude` + `ANTHROPIC_API_KEY`, before real lecture notes.
