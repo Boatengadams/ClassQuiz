@@ -26,8 +26,8 @@ info:
     - **Lecturers** join by invite only. An admin creates a single-use invite bound to one email
       (`POST /admin/invites`, valid 7 days), and `POST /auth/signup` needs that invite token and that email.
     - **First admin:** at startup, when no admin exists, the server creates one from the environment variables
-      `ADMIN_EMAIL` and `ADMIN_INITIAL_PASSWORD` (the password must be changed later; both are required only
-      while no admin exists). Otherwise both are ignored.
+      `ADMIN_EMAIL` and `ADMIN_INITIAL_PASSWORD` (change the password after the first sign-in with `PUT /auth/password`;
+      both are required only while no admin exists). Otherwise both are ignored.
     - **Students** sign in with Google (`/oauth2/authorization/google`). The first time, they link the Google
       account with their index number + ref number, accept the consent notice, and register a passkey. A
       student token carries a `passkeyVerified` flag. It is true only when the token family started from a
@@ -270,6 +270,41 @@ paths:
         "400": { $ref: "#/components/responses/ValidationFailed" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
+
+  /auth/password:
+    put:
+      tags: [Lecturer auth]
+      operationId: changePassword
+      summary: Change the signed-in lecturer's or admin's password
+      description: |
+        Needs the current password. On success the new password is stored (BCrypt), every sign-in of this account
+        ends (all its refresh tokens are revoked, so other devices must sign in again), and this browser gets a new
+        session: a new access token in the body and a new refresh cookie. At most 5 attempts per account within
+        15 minutes. Audited, without any password.
+      x-roles: [LECTURER, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasswordChange" }
+      responses:
+        "200":
+          description: Changed. The other sessions are signed out; this one continues with the new token.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SetRefreshCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResponse" }
+        "400":
+          description: >-
+            `validation_failed`, `current_password_wrong` (the current password doesn't match) or
+            `password_unchanged` (the new password is the current one)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
 
   # ───────────────────────────── Student sign-in ─────────────────────────────
   /oauth2/authorization/google:
@@ -2237,6 +2272,12 @@ components:
       required: [name]
       properties:
         name: { type: string, minLength: 2, maxLength: 120 }
+    PasswordChange:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword: { type: string, minLength: 1, maxLength: 128 }
+        newPassword: { type: string, minLength: 10, maxLength: 128, description: "The sign-up rule: 10–128 characters." }
     User:
       type: object
       required: [id, name, role]
