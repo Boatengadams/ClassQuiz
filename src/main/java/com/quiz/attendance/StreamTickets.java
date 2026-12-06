@@ -83,11 +83,11 @@ public class StreamTickets {
         return new StreamTicket(ticket, expiresAt.toString());
     }
 
-    /** A lecturer for their own course's session, an admin for any: else 403 (404 when it doesn't exist). */
+    /** One of the course's lecturers, or an admin: else 403 (404 when it doesn't exist). */
     void checkLecture(Who owner, long lectureSessionId) {
         LectureSessionRepository.SessionRow row = sessions.find(lectureSessionId)
                 .orElseThrow(LectureSessionService::notFound);
-        if (!owner.staff() || !(owner.admin() || row.lecturerId() == owner.id())) {
+        if (!sessions.canManage(owner, row)) {
             throw ApiException.forbidden("forbidden", "You can't watch this lecture.");
         }
     }

@@ -30,8 +30,9 @@ class DevSeedTest extends MariaDbTestBase {
         assertThat(jdbc.queryForObject("SELECT status FROM quizzes WHERE id = ?", String.class, quiz)).isEqualTo("ready");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM quiz_laps WHERE quiz_id = ?", Integer.class, quiz))
                 .isEqualTo(2);
-        assertThat(jdbc.queryForObject("SELECT c.lecturer_id = l.id FROM courses c JOIN lecturers l "
-                + "ON l.email = 'lecturer@classquiz.local' WHERE c.code = 'DEV101'", Boolean.class)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM course_lecturers cl JOIN courses c ON c.id = cl.course_id "
+                + "JOIN lecturers l ON l.id = cl.lecturer_id WHERE l.email = 'lecturer@classquiz.local' "
+                + "AND c.code = 'DEV101'", Integer.class)).isEqualTo(1);
     }
 
     @Test

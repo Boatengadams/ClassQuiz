@@ -17,7 +17,7 @@ import java.util.Optional;
 public class RunRepository {
 
     /** A run with what play and control need about its quiz, lecture session and course. */
-    public record Run(long id, long quizId, long lectureSessionId, long courseId, long lecturerId, String title,
+    public record Run(long id, long quizId, long lectureSessionId, long courseId, String title,
                       String courseCode, boolean randomise, int laps, int unlockedLap, Instant lapReleasedAt,
                       Instant endedAt, boolean answersReleased) {
 
@@ -27,7 +27,7 @@ public class RunRepository {
     }
 
     private static final String RUN_SELECT = """
-            SELECT r.id, r.quiz_id, r.lecture_session_id, ls.course_id, c.lecturer_id, q.title, c.code AS course_code,
+            SELECT r.id, r.quiz_id, r.lecture_session_id, ls.course_id, q.title, c.code AS course_code,
                    q.randomise, r.laps, r.unlocked_lap, r.lap_released_at, r.ended_at, r.answers_released
             FROM quiz_runs r
             JOIN quizzes q ON q.id = r.quiz_id
@@ -35,7 +35,7 @@ public class RunRepository {
             JOIN courses c ON c.id = ls.course_id""";
 
     private static final RowMapper<Run> RUN = (rs, n) -> new Run(rs.getLong("id"), rs.getLong("quiz_id"),
-            rs.getLong("lecture_session_id"), rs.getLong("course_id"), rs.getLong("lecturer_id"), rs.getString("title"),
+            rs.getLong("lecture_session_id"), rs.getLong("course_id"), rs.getString("title"),
             rs.getString("course_code"), rs.getBoolean("randomise"), rs.getInt("laps"), rs.getInt("unlocked_lap"),
             rs.getTimestamp("lap_released_at").toInstant(),
             rs.getTimestamp("ended_at") == null ? null : rs.getTimestamp("ended_at").toInstant(),

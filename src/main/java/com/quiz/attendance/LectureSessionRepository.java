@@ -1,5 +1,7 @@
 package com.quiz.attendance;
 
+import com.quiz.course.CourseAccess;
+
 import com.quiz.attendance.AttendanceDtos.LectureSession;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -19,8 +21,7 @@ import java.util.Optional;
 public class LectureSessionRepository {
 
     /** What the check-in needs about a session (cached by code). */
-    public record SessionRow(long id, long courseId, String courseCode, String courseTitle, long lecturerId,
-                             long venueId, Long runId, String code, Instant opensAt, Instant closesAt,
+    public record SessionRow(long id, long courseId, String courseCode, String courseTitle, long venueId, Long runId, String code, Instant opensAt, Instant closesAt,
                              Instant closedAt) {
 
         boolean openAt(Instant now) {
@@ -34,13 +35,13 @@ public class LectureSessionRepository {
     }
 
     private static final String ROW_SELECT = """
-            SELECT ls.id, ls.course_id, c.code AS course_code, c.title AS course_title, c.lecturer_id, ls.venue_id,
+            SELECT ls.id, ls.course_id, c.code AS course_code, c.title AS course_title, ls.venue_id,
                    ls.run_id, ls.code, ls.opens_at, ls.closes_at, ls.closed_at
             FROM lecture_sessions ls JOIN courses c ON c.id = ls.course_id""";
 
     private static final RowMapper<SessionRow> ROW = (rs, n) -> new SessionRow(rs.getLong("id"),
             rs.getLong("course_id"), rs.getString("course_code"), rs.getString("course_title"),
-            rs.getLong("lecturer_id"), rs.getLong("venue_id"), (Long) rs.getObject("run_id", Long.class),
+            rs.getLong("venue_id"), (Long) rs.getObject("run_id", Long.class),
             rs.getString("code"), rs.getTimestamp("opens_at").toInstant(), rs.getTimestamp("closes_at").toInstant(),
             rs.getTimestamp("closed_at") == null ? null : rs.getTimestamp("closed_at").toInstant());
 
@@ -77,10 +78,9 @@ public class LectureSessionRepository {
                 Timestamp.from(now)));
     }
 
-    /** The course's lecturer, locking the course row so two opens for one course run one after the other. */
-    public Optional<Long> lockCourse(long courseId) {
-        return jdbc.queryForList("SELECT lecturer_id FROM courses WHERE id = ? FOR UPDATE", Long.class, courseId)
-                .stream().findFirst();
+    /** Locks the course row so two opens for one course run one after the other. False if there's no course. */
+    public boolean lockCourse(long courseId) {
+        return !jdbc.queryForList("SELECT id FROM courses WHERE id = ? FOR UPDATE", Long.class, courseId).isEmpty();
     }
 
     public boolean venueExists(long venueId) {
@@ -152,14 +152,14 @@ public class LectureSessionRepository {
         return jdbc.query(VIEW_SELECT + " WHERE ls.id = ?", view(now, quizTitle), id).stream().findFirst();
     }
 
-    /** Newest first, keyset on id. {@code lecturerId} null for an admin (all courses). */
+    /** Newest first, keyset on id. {@code lecturerId} null for an admin (all courses), else the courses they teach. */
     public List<LectureSession> page(Long lecturerId, Long courseId, String status, Instant from, Instant toExclusive,
                                      Long beforeId, int limit, Instant now,
                                      java.util.function.LongFunction<String> quizTitle) {
         StringBuilder sql = new StringBuilder(VIEW_SELECT).append(" WHERE 1 = 1");
         List<Object> args = new ArrayList<>();
         if (lecturerId != null) {
-            sql.append(" AND c.lecturer_id = ?");
+            sql.append(" AND ").append(CourseAccess.teachesClause("ls.course_id"));
             args.add(lecturerId);
         }
         if (courseId != null) {

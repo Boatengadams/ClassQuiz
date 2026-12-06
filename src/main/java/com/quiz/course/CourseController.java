@@ -2,6 +2,7 @@ package com.quiz.course;
 
 import com.quiz.course.CourseDtos.Course;
 import com.quiz.course.CourseDtos.CourseInput;
+import com.quiz.course.CourseDtos.CourseLecturers;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -51,6 +52,13 @@ public class CourseController {
     public Course update(@PathVariable String courseId, @Valid @RequestBody CourseInput body,
                          @AuthenticationPrincipal Jwt jwt) {
         return courses.update(Caller.of(jwt), courseId, body);
+    }
+
+    @PutMapping("/{courseId}/lecturers")
+    @PreAuthorize("hasRole('ADMIN')")
+    public Course setLecturers(@PathVariable String courseId, @Valid @RequestBody CourseLecturers body,
+                               @AuthenticationPrincipal Jwt jwt) {
+        return courses.setLecturers(Caller.of(jwt), courseId, body);
     }
 
     @DeleteMapping("/{courseId}")

@@ -21,9 +21,4 @@ record Caller(long id, boolean admin) {
     Actor actor() {
         return new Actor(admin ? "ADMIN" : "LECTURER", String.valueOf(id));
     }
-
-    /** Lecturers manage only their own courses; admins manage all. */
-    boolean manages(long courseLecturerId) {
-        return admin || courseLecturerId == id;
-    }
 }

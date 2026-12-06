@@ -71,6 +71,17 @@ public class LecturerRepository {
         jdbc.update("UPDATE lecturers SET display_name = ? WHERE id = ?", displayName, id);
     }
 
+    /** One lecturer account for the admin's course screens: never the password hash. */
+    public record LecturerAccount(String id, String name, String email) {
+    }
+
+    /** Every lecturer account (not the admin), ordered by name. */
+    public java.util.List<LecturerAccount> lecturerAccounts() {
+        return jdbc.query("SELECT id, display_name, email FROM lecturers WHERE role = 'LECTURER' "
+                        + "ORDER BY display_name, id",
+                (rs, n) -> new LecturerAccount(String.valueOf(rs.getLong(1)), rs.getString(2), rs.getString(3)));
+    }
+
     public void updatePasswordHash(long id, String passwordHash) {
         jdbc.update("UPDATE lecturers SET password_hash = ? WHERE id = ?", passwordHash, id);
     }

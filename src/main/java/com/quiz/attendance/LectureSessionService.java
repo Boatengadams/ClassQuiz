@@ -11,6 +11,7 @@ import com.quiz.common.AuditService;
 import com.quiz.common.AuditService.Actor;
 import com.quiz.common.Paging;
 import com.quiz.common.Paging.Page;
+import com.quiz.course.CourseAccess;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,6 +38,7 @@ public class LectureSessionService {
     private final LectureQuizzes quizzes;
     private final AuditService audit;
     private final Clock clock;
+    private final CourseAccess access;
     private final SecureRandom random = new SecureRandom();
 
     /** Open sessions by code: every check-in looks its code up. Short-lived, and cleared on close. */
@@ -46,7 +48,8 @@ public class LectureSessionService {
             .build();
 
     public LectureSessionService(LectureSessionRepository sessions, LectureQuizzes quizzes, AuditService audit,
-                                 Clock clock) {
+                                 Clock clock, CourseAccess access) {
+        this.access = access;
         this.sessions = sessions;
         this.quizzes = quizzes;
         this.audit = audit;
@@ -57,8 +60,8 @@ public class LectureSessionService {
     public LectureSession open(Who caller, OpenLectureSessionRequest req) {
         long courseId = id(req.courseId(), "course_not_found", "No such course.");
         long venueId = id(req.venueId(), "venue_not_found", "No such venue.");
-        Long lecturerId = sessions.lockCourse(courseId).orElse(null);
-        if (lecturerId == null || !(caller.admin() || lecturerId == caller.id())) {
+        if (!sessions.lockCourse(courseId) || !caller.staff()
+                || !access.canManage(caller.admin(), caller.id(), courseId)) {
             throw ApiException.notFound("course_not_found", "No such course.");
         }
         if (!sessions.venueExists(venueId)) {
@@ -123,10 +126,15 @@ public class LectureSessionService {
     SessionRow managed(Who caller, String lectureSessionId) {
         long id = id(lectureSessionId, "lecture_session_not_found", "No such lecture session.");
         SessionRow row = sessions.find(id).orElseThrow(LectureSessionService::notFound);
-        if (!caller.staff() || !(caller.admin() || row.lecturerId() == caller.id())) {
+        if (!canManage(caller, row)) {
             throw notFound();
         }
         return row;
+    }
+
+    /** An admin, or one of the session's course's lecturers (B14). */
+    boolean canManage(Who caller, SessionRow row) {
+        return caller.staff() && access.canManage(caller.admin(), caller.id(), row.courseId());
     }
 
     Optional<SessionRow> find(long id) {

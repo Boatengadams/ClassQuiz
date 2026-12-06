@@ -21,11 +21,19 @@ public final class CourseDtos {
             @NotBlank @Size(min = 2, max = 20) String code,
             @NotBlank @Size(min = 2, max = 200) String title,
             @Size(max = 5000) String description,
-            @NotBlank @Size(min = 2, max = 30) String term) {
+            @NotBlank @Size(min = 2, max = 30) String term,
+            @Size(max = 20) String venueId) {
     }
 
-    public record Course(String id, String code, String title, String description, String term, String lecturerId,
-                         String lecturerName, int studentCount, Instant createdAt) {
+    public record LecturerRef(String id, String name) {
+    }
+
+    public record Course(String id, String code, String title, String description, String term,
+                         List<LecturerRef> lecturers, String venueId, String venueName, int studentCount,
+                         Instant createdAt) {
+    }
+
+    public record CourseLecturers(@NotNull @Size(max = 20) List<@NotBlank @Size(max = 20) String> lecturerIds) {
     }
 
     public record RegisterRowInput(

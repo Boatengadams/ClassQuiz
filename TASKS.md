@@ -757,7 +757,7 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   `/admin/lecturers` routes), a new migration `V11__course_lecturers.sql`, `src/main/java/com/quiz/course/**`,
   `src/main/java/com/quiz/identity/**` (the admin lecturer list), and the course-ownership checks and queries in
   `com/quiz/quiz/**`, `com/quiz/attendance/**`, `com/quiz/reporting/**`, `com/quiz/ai/**`; the matching tests
-  under `src/test/java/**`; `src/main/resources/db/seed.sql` (dev seed only); this task's Status/Notes
+  under `src/test/java/**`; `db/seed.sql` (dev seed only); this task's Status/Notes
   (approved by the user on 6 Dec 2026: the admin creates courses, adds the course to a venue, adds lecturers to
   the course and students to it; several lecturers per course; the room is a default the lecturer can change
   per lecture)
@@ -772,5 +772,16 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     venue clears it. Opening a lecture still takes any venue.
   - Course responses list `lecturers` (id, name) instead of `lecturerId` / `lecturerName`.
   - Tests for every rule above, including a second lecturer reaching and a removed lecturer losing each area.
-- **Status:** in progress
+- **Status:** done
 - **Notes:**
+  - `CourseAccess` (in `course`) is the one check: an admin, or a row in `course_lecturers`. Courses, register,
+    quizzes, quiz runs, lecture sessions, live-stream tickets, reports and AI all ask it by course id. List queries
+    use its `teachesClause` (a fixed column name, the lecturer id is a `?`).
+  - V11 copies every existing course's owner into `course_lecturers` before renaming `lecturer_id` to
+    `created_by`, so no lecturer loses a course on deploy. The copy isn't covered by a test with data (the
+    migration tests start from an empty or pre-Flyway database); it is one `INSERT … SELECT`.
+  - The AI monthly cap and daily attempts stay per lecturer (whoever clicks), not per course.
+  - Opening a lecture with a quiz of another course: `quiz_course_mismatch` when a lecturer teaches both courses,
+    else 404 as before.
+  - 275 backend tests pass (7 new in `CourseLecturersApiTest`, plus the V11 check); the two migration-history
+    tests now expect version 11.

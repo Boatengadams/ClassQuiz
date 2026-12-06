@@ -76,9 +76,10 @@ class AiApiTest extends MariaDbTestBase {
         otherLecturer = TestAuth.bearer(jwt, TestAuth.createLecturer(jdbc, TestAuth.uniqueEmail("b9o"),
                 "pw-123456789"), "LECTURER");
         String code = "AI" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
-        jdbc.update("INSERT INTO courses (code, title, description, term, lecturer_id) "
+        jdbc.update("INSERT INTO courses (code, title, description, term, created_by) "
                 + "VALUES (?, 'Retail Marketing', 'Pricing and promotion for small retailers.', '2026/27', ?)",
                 code, lecturerId);
+        TestAuth.teach(jdbc, code);
         long courseId = jdbc.queryForObject("SELECT id FROM courses WHERE code = ?", Long.class, code);
         jdbc.update("INSERT INTO quizzes (title, owner, course_id, status, updated_at) "
                 + "VALUES ('Week 3', '', ?, 'draft', CURRENT_TIMESTAMP(3))", courseId);

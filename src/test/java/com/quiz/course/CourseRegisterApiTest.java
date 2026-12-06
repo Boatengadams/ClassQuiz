@@ -58,7 +58,8 @@ class CourseRegisterApiTest extends MariaDbTestBase {
         mvc.perform(put("/courses/" + id).header("Authorization", owner).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"code\":\"BMGT 352\",\"title\":\"Operations\",\"term\":\"2026/27 S1\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value("BMGT 352"))
-                .andExpect(jsonPath("$.lecturerId").value(String.valueOf(ownerId)));
+                .andExpect(jsonPath("$.lecturers[0].id").value(String.valueOf(ownerId)))
+                .andExpect(jsonPath("$.lecturers.length()").value(1));
         mvc.perform(delete("/courses/" + id).header("Authorization", owner)).andExpect(status().isNoContent());
         assertThat(audits("course.%", "course:" + id)).isEqualTo(3);
     }

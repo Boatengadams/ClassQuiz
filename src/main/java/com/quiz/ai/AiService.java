@@ -1,5 +1,7 @@
 package com.quiz.ai;
 
+import com.quiz.course.CourseAccess;
+
 import com.quiz.ai.AiDtos.AiGenerationResult;
 import com.quiz.ai.AiDtos.AiQuestionsRequest;
 import com.quiz.ai.AiDtos.AiUsage;
@@ -54,10 +56,12 @@ public class AiService {
     private final Clock clock;
     private final int cap;
     private final int dailyLimit;
+    private final CourseAccess access;
     private final RandomGenerator random = new SecureRandom();
 
     public AiService(QuestionGenerator generator, AiRepository repo, QuizRepository quizzes, RateLimiter limiter,
-                     TransactionTemplate tx, Clock clock, AiProperties props) {
+                     TransactionTemplate tx, Clock clock, AiProperties props, CourseAccess access) {
+        this.access = access;
         this.generator = generator;
         this.repo = repo;
         this.quizzes = quizzes;
@@ -165,7 +169,7 @@ public class AiService {
             throw quizNotFound();
         }
         QuizCourse quiz = repo.quizCourse(id).orElseThrow(AiService::quizNotFound);
-        if (!me.admin() && quiz.lecturerId() != me.id()) {
+        if (!access.canManage(me.admin(), me.id(), quiz.courseId())) {
             throw quizNotFound();
         }
         return quiz;

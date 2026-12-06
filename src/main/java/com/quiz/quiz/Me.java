@@ -1,6 +1,7 @@
 package com.quiz.quiz;
 
 import com.quiz.common.ApiException;
+import com.quiz.course.CourseAccess;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 /** The caller, from the access token: staff (lecturer or admin) or a student. */
@@ -19,9 +20,9 @@ record Me(long id, boolean student, boolean admin) {
         }
     }
 
-    /** Staff who may manage something owned by {@code lecturerId}. */
-    boolean manages(long lecturerId) {
-        return !student && (admin || id == lecturerId);
+    /** Staff who may manage something in this course: an admin, or one of its lecturers (B14). */
+    boolean manages(CourseAccess access, long courseId) {
+        return !student && access.canManage(admin, id, courseId);
     }
 
     static long parse(String value, String code, String message) {

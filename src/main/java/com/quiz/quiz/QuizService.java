@@ -1,5 +1,7 @@
 package com.quiz.quiz;
 
+import com.quiz.course.CourseAccess;
+
 import com.quiz.common.ApiException;
 import com.quiz.quiz.QuizDtos.ApproveRequest;
 import com.quiz.quiz.QuizDtos.LapSetting;
@@ -24,9 +26,11 @@ import java.util.Set;
 public class QuizService {
 
     private final QuizRepository quizzes;
+    private final CourseAccess access;
 
-    public QuizService(QuizRepository quizzes) {
+    public QuizService(QuizRepository quizzes, CourseAccess access) {
         this.quizzes = quizzes;
+        this.access = access;
     }
 
     public List<QuizSummary> list(Me me, String courseId) {
@@ -175,7 +179,7 @@ public class QuizService {
     QuizOwner owned(Me me, String quizId) {
         long id = Me.parse(quizId, "quiz_not_found", "No such quiz.");
         QuizOwner owner = quizzes.owner(id).orElseThrow(QuizService::notFound);
-        if (!me.manages(owner.lecturerId())) {
+        if (!me.manages(access, owner.courseId())) {
             throw notFound();
         }
         return owner;
@@ -183,8 +187,7 @@ public class QuizService {
 
     private long ownCourse(Me me, String courseId) {
         long id = Me.parse(courseId, "course_not_found", "No such course.");
-        Long lecturer = quizzes.courseLecturer(id).orElse(null);
-        if (lecturer == null || !me.manages(lecturer)) {
+        if (!quizzes.courseExists(id) || !me.manages(access, id)) {
             throw ApiException.notFound("course_not_found", "No such course.");
         }
         return id;

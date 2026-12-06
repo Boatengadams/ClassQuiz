@@ -76,8 +76,9 @@ class AttendanceApiTest extends MariaDbTestBase {
         otherLecturer = TestAuth.bearer(jwt, TestAuth.createLecturer(jdbc, TestAuth.uniqueEmail("b7o"),
                 "pw-123456789"), "LECTURER");
         prefix = UUID.randomUUID().toString().substring(0, 6).toUpperCase();
-        jdbc.update("INSERT INTO courses (code, title, term, lecturer_id) VALUES (?, 'Business Strategy', '2026/27', ?)",
+        jdbc.update("INSERT INTO courses (code, title, term, created_by) VALUES (?, 'Business Strategy', '2026/27', ?)",
                 "BS" + prefix, lecturerId);
+        TestAuth.teach(jdbc, "BS" + prefix);
         courseId = jdbc.queryForObject("SELECT id FROM courses WHERE code = ?", Long.class, "BS" + prefix);
         JsonNode venue = json(send(post("/venues"), admin, Map.of("name", "Hall " + prefix,
                 "area", Map.of("type", "Polygon", "coordinates", List.of(HALL)))).andExpect(status().isCreated()));

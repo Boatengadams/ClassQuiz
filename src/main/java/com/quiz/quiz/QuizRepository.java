@@ -1,5 +1,7 @@
 package com.quiz.quiz;
 
+import com.quiz.course.CourseAccess;
+
 import com.quiz.quiz.QuizDtos.LapSetting;
 import com.quiz.quiz.QuizDtos.LapSummary;
 import com.quiz.quiz.QuizDtos.QuizQuestion;
@@ -24,7 +26,7 @@ import java.util.stream.Collectors;
 public class QuizRepository {
 
     /** Who owns a quiz, through its course. */
-    public record QuizOwner(long quizId, long courseId, long lecturerId, String status, int version) {
+    public record QuizOwner(long quizId, long courseId, String status, int version) {
     }
 
     /** Question columns as stored. Options are kept as a JSON object {"A": …, "D": …}. */
@@ -50,16 +52,15 @@ public class QuizRepository {
         this.jdbc = jdbc;
     }
 
-    public Optional<Long> courseLecturer(long courseId) {
-        return jdbc.queryForList("SELECT lecturer_id FROM courses WHERE id = ?", Long.class, courseId).stream()
-                .findFirst();
+    public boolean courseExists(long courseId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM courses WHERE id = ?)",
+                Boolean.class, courseId));
     }
 
     public Optional<QuizOwner> owner(long quizId) {
         return jdbc.query("""
-                SELECT q.id, q.course_id, c.lecturer_id, q.status, q.version FROM quizzes q
-                JOIN courses c ON c.id = q.course_id WHERE q.id = ?""",
-                (rs, n) -> new QuizOwner(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getString(4), rs.getInt(5)),
+                SELECT q.id, q.course_id, q.status, q.version FROM quizzes q WHERE q.id = ?""",
+                (rs, n) -> new QuizOwner(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getInt(4)),
                 quizId).stream().findFirst();
     }
 
@@ -82,12 +83,12 @@ public class QuizRepository {
             rs.getString("course_code"), rs.getString("title"), rs.getString("status"), rs.getBoolean("randomise"),
             rs.getInt("default_seconds"), rs.getInt("version"), rs.getTimestamp("updated_at").toInstant().toString());
 
-    /** {@code lecturerId} null for an admin. Most recently updated first. */
+    /** {@code lecturerId} null for an admin, else the courses that lecturer teaches. Most recently updated first. */
     public List<QuizSummary> list(Long lecturerId, Long courseId) {
         StringBuilder sql = new StringBuilder(SUMMARY_SELECT).append(" WHERE 1 = 1");
         List<Object> args = new ArrayList<>();
         if (lecturerId != null) {
-            sql.append(" AND c.lecturer_id = ?");
+            sql.append(" AND ").append(CourseAccess.teachesClause("q.course_id"));
             args.add(lecturerId);
         }
         if (courseId != null) {

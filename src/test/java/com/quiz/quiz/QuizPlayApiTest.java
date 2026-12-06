@@ -67,8 +67,9 @@ class QuizPlayApiTest extends MariaDbTestBase {
         otherLecturer = TestAuth.bearer(jwt, TestAuth.createLecturer(jdbc, TestAuth.uniqueEmail("b8o"),
                 "pw-123456789"), "LECTURER");
         prefix = UUID.randomUUID().toString().substring(0, 6).toUpperCase();
-        jdbc.update("INSERT INTO courses (code, title, term, lecturer_id) VALUES (?, 'Marketing', '2026/27', ?)",
+        jdbc.update("INSERT INTO courses (code, title, term, created_by) VALUES (?, 'Marketing', '2026/27', ?)",
                 "MK" + prefix, lecturerId);
+        TestAuth.teach(jdbc, "MK" + prefix);
         courseId = jdbc.queryForObject("SELECT id FROM courses WHERE code = ?", Long.class, "MK" + prefix);
         venueId = json(send(post("/venues"), admin, Map.of("name", "Hall " + prefix,
                 "area", Map.of("type", "Polygon", "coordinates", List.of(HALL)))).andExpect(status().isCreated()))
@@ -305,8 +306,9 @@ class QuizPlayApiTest extends MariaDbTestBase {
                 .andExpect(jsonPath("$.code").value("quiz_not_ready"));
 
         // a quiz of the same lecturer's other course
-        jdbc.update("INSERT INTO courses (code, title, term, lecturer_id) SELECT ?, 'Other', '2026/27', lecturer_id "
+        jdbc.update("INSERT INTO courses (code, title, term, created_by) SELECT ?, 'Other', '2026/27', created_by "
                 + "FROM courses WHERE id = ?", "OT" + prefix, courseId);
+        TestAuth.teach(jdbc, "OT" + prefix);
         long other = jdbc.queryForObject("SELECT id FROM courses WHERE code = ?", Long.class, "OT" + prefix);
         Map<String, Object> body = quizBody(false, null, 1, 0, "ready");
         body.put("courseId", String.valueOf(other));

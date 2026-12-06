@@ -2,6 +2,7 @@ package com.quiz.quiz;
 
 import com.quiz.attendance.LectureQuizzes;
 import com.quiz.common.ApiException;
+import com.quiz.course.CourseAccess;
 import com.quiz.quiz.QuizDtos.LapSummary;
 import com.quiz.quiz.RunRepository.Run;
 import org.springframework.context.annotation.Primary;
@@ -16,12 +17,15 @@ import java.util.List;
 public class QuizLectureHooks implements LectureQuizzes {
 
     private final QuizRepository quizzes;
+    private final CourseAccess access;
     private final RunRepository runs;
     private final RunControlService control;
     private final Clock clock;
 
-    public QuizLectureHooks(QuizRepository quizzes, RunRepository runs, RunControlService control, Clock clock) {
+    public QuizLectureHooks(QuizRepository quizzes, RunRepository runs, RunControlService control, Clock clock,
+                            CourseAccess access) {
         this.quizzes = quizzes;
+        this.access = access;
         this.runs = runs;
         this.control = control;
         this.clock = clock;
@@ -31,8 +35,8 @@ public class QuizLectureHooks implements LectureQuizzes {
     public QuizRef prepare(long courseId, long quizId) {
         QuizRepository.QuizOwner quiz = quizzes.owner(quizId).orElseThrow(QuizService::notFound);
         if (quiz.courseId() != courseId) {
-            Long courseLecturer = quizzes.courseLecturer(courseId).orElse(null);
-            if (courseLecturer == null || courseLecturer != quiz.lecturerId()) {
+            // Same lecturer on both courses: say it's the wrong course. Otherwise give no hint that the quiz exists.
+            if (!access.shareALecturer(courseId, quiz.courseId())) {
                 throw QuizService.notFound();
             }
             throw ApiException.badRequest("quiz_course_mismatch", "This quiz belongs to another course.");

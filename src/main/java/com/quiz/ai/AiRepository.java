@@ -15,7 +15,7 @@ import java.util.Optional;
 class AiRepository {
 
     /** The quiz's course offering and the lecturer who owns it. */
-    record QuizCourse(long quizId, long lecturerId, String code, String title, String description) {
+    record QuizCourse(long quizId, long courseId, String code, String title, String description) {
     }
 
     private final JdbcTemplate jdbc;
@@ -26,7 +26,7 @@ class AiRepository {
 
     Optional<QuizCourse> quizCourse(long quizId) {
         return jdbc.query("""
-                SELECT q.id, c.lecturer_id, c.code, c.title, c.description
+                SELECT q.id, c.id, c.code, c.title, c.description
                 FROM quizzes q JOIN courses c ON c.id = q.course_id WHERE q.id = ?""",
                 (rs, n) -> new QuizCourse(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4),
                         rs.getString(5)), quizId).stream().findFirst();

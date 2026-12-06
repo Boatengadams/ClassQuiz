@@ -38,6 +38,12 @@ public final class TestAuth {
         return jdbc.queryForObject("SELECT id FROM lecturers WHERE email = ?", Long.class, email);
     }
 
+    /** B14: makes the course's creator its lecturer (who teaches a course is in course_lecturers). */
+    public static void teach(JdbcTemplate jdbc, String courseCode) {
+        jdbc.update("INSERT IGNORE INTO course_lecturers (course_id, lecturer_id) "
+                + "SELECT id, created_by FROM courses WHERE code = ?", courseCode);
+    }
+
     public static String uniqueEmail(String prefix) {
         return prefix + "-" + UUID.randomUUID().toString().substring(0, 8) + "@uni.test";
     }

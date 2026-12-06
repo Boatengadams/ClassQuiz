@@ -21,10 +21,10 @@ import java.util.stream.Collectors;
 @Repository
 class ReportRepository {
 
-    record CourseRef(long id, String code, long lecturerId) {
+    record CourseRef(long id, String code) {
     }
 
-    record RunRef(long id, long lectureSessionId, long courseId, long lecturerId, String title, String courseCode,
+    record RunRef(long id, long lectureSessionId, long courseId, String title, String courseCode,
                   Instant startedAt, Instant endedAt) {
     }
 
@@ -46,8 +46,8 @@ class ReportRepository {
     }
 
     Optional<CourseRef> course(long id) {
-        return jdbc.query("SELECT id, code, lecturer_id FROM courses WHERE id = ?",
-                (rs, n) -> new CourseRef(rs.getLong(1), rs.getString(2), rs.getLong(3)), id).stream().findFirst();
+        return jdbc.query("SELECT id, code FROM courses WHERE id = ?",
+                (rs, n) -> new CourseRef(rs.getLong(1), rs.getString(2)), id).stream().findFirst();
     }
 
     /** The course's lecture sessions opened in [from, to), oldest first. */
@@ -88,7 +88,7 @@ class ReportRepository {
 
     Optional<RunRef> run(long runId) {
         return jdbc.query("""
-                SELECT r.id, r.lecture_session_id, c.id AS course_id, c.lecturer_id, q.title, c.code,
+                SELECT r.id, r.lecture_session_id, c.id AS course_id, q.title, c.code,
                        r.created_at, r.ended_at
                 FROM quiz_runs r
                 JOIN lecture_sessions ls ON ls.id = r.lecture_session_id
@@ -96,7 +96,7 @@ class ReportRepository {
                 JOIN quizzes q ON q.id = r.quiz_id
                 WHERE r.id = ?""",
                 (rs, n) -> new RunRef(rs.getLong("id"), rs.getLong("lecture_session_id"), rs.getLong("course_id"),
-                        rs.getLong("lecturer_id"), rs.getString("title"), rs.getString("code"),
+                        rs.getString("title"), rs.getString("code"),
                         rs.getTimestamp("created_at").toInstant(),
                         rs.getTimestamp("ended_at") == null ? null : rs.getTimestamp("ended_at").toInstant()),
                 runId).stream().findFirst();

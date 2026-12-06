@@ -14,12 +14,16 @@ ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash);
 
 -- A dev course for the dev lecturer, with the sample quiz (ready, 2 laps of 3, randomise off). The quiz is found
 -- through the course, never by a fixed id. A database seeded before B8 already has it without a course: link it.
-INSERT IGNORE INTO courses (code, title, description, term, lecturer_id)
+INSERT IGNORE INTO courses (code, title, description, term, created_by)
 SELECT 'DEV101', 'Introduction to Operating Systems', 'Linux basics, permissions, processes and packages.',
        '2026/27', id
 FROM lecturers WHERE email = 'lecturer@classquiz.local';
 
 SET @dev_course = (SELECT id FROM courses WHERE code = 'DEV101' AND term = '2026/27');
+
+-- The dev lecturer teaches it (B14: who teaches a course is in course_lecturers).
+INSERT IGNORE INTO course_lecturers (course_id, lecturer_id)
+SELECT @dev_course, id FROM lecturers WHERE email = 'lecturer@classquiz.local' AND @dev_course IS NOT NULL;
 
 UPDATE quizzes SET course_id = @dev_course, status = 'ready'
 WHERE title = 'Intro to Operating Systems' AND course_id IS NULL AND @dev_course IS NOT NULL;

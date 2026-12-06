@@ -1,5 +1,7 @@
 package com.quiz.quiz;
 
+import com.quiz.course.CourseAccess;
+
 import com.quiz.common.ApiException;
 import com.quiz.common.AuditService;
 import com.quiz.common.AuditService.Actor;
@@ -20,9 +22,11 @@ public class RunControlService {
     private final PlayEvents events;
     private final AuditService audit;
     private final Clock clock;
+    private final CourseAccess access;
 
     public RunControlService(RunRepository runs, RankingService ranking, PlayEvents events, AuditService audit,
-                             Clock clock) {
+                             Clock clock, CourseAccess access) {
+        this.access = access;
         this.runs = runs;
         this.ranking = ranking;
         this.events = events;
@@ -34,7 +38,7 @@ public class RunControlService {
     Run managed(Me me, String runId) {
         long id = Me.parse(runId, "run_not_found", "No such quiz run.");
         Run run = runs.find(id).orElseThrow(PlayService::runNotFound);
-        if (!me.manages(run.lecturerId())) {
+        if (!me.manages(access, run.courseId())) {
             throw PlayService.runNotFound();
         }
         return run;

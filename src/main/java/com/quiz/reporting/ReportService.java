@@ -1,5 +1,7 @@
 package com.quiz.reporting;
 
+import com.quiz.course.CourseAccess;
+
 import com.quiz.common.ApiException;
 import com.quiz.common.AuditService;
 import com.quiz.common.AuditService.Actor;
@@ -18,8 +20,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The attendance export for the allowance office and the quiz report. A lecturer reaches only their own courses
- * and runs, an admin any; anything else is a 404 that gives no hint it exists. Every export is audited.
+ * The attendance export for the allowance office and the quiz report. A lecturer reaches only the courses they
+ * teach and their runs, an admin any; anything else is a 404 that gives no hint it exists. Every export is audited.
  */
 @Service
 class ReportService {
@@ -28,10 +30,6 @@ class ReportService {
 
     /** The caller: a lecturer or admin id from the access token. */
     record Staff(long id, boolean admin) {
-
-        boolean manages(long lecturerId) {
-            return admin || id == lecturerId;
-        }
 
         Actor actor() {
             return new Actor(admin ? "ADMIN" : "LECTURER", String.valueOf(id));
@@ -46,10 +44,12 @@ class ReportService {
 
     private final ReportRepository repo;
     private final AuditService audit;
+    private final CourseAccess access;
 
-    ReportService(ReportRepository repo, AuditService audit) {
+    ReportService(ReportRepository repo, AuditService audit, CourseAccess access) {
         this.repo = repo;
         this.audit = audit;
+        this.access = access;
     }
 
     Export attendance(Staff me, String courseId, LocalDate from, LocalDate to, String format) {
@@ -85,7 +85,7 @@ class ReportService {
             throw runNotFound();
         }
         RunRef run = repo.run(id).orElseThrow(ReportService::runNotFound);
-        if (!me.manages(run.lecturerId())) {
+        if (!access.canManage(me.admin(), me.id(), run.courseId())) {
             throw runNotFound();
         }
         List<Served> served = repo.served(run.id());
@@ -106,7 +106,7 @@ class ReportService {
             throw courseNotFound();
         }
         CourseRef course = repo.course(id).orElseThrow(ReportService::courseNotFound);
-        if (!me.manages(course.lecturerId())) {
+        if (!access.canManage(me.admin(), me.id(), course.id())) {
             throw courseNotFound();
         }
         return course;

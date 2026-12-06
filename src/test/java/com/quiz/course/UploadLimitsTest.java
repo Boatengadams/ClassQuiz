@@ -52,8 +52,9 @@ class UploadLimitsTest extends MariaDbTestBase {
         long lecturerId = TestAuth.createLecturer(jdbc, TestAuth.uniqueEmail("up"), "pw-123456789");
         lecturer = TestAuth.bearer(jwt, lecturerId, "LECTURER");
         String code = "UP" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
-        jdbc.update("INSERT INTO courses (code, title, term, lecturer_id) VALUES (?, 'Uploads', '2026/27', ?)",
+        jdbc.update("INSERT INTO courses (code, title, term, created_by) VALUES (?, 'Uploads', '2026/27', ?)",
                 code, lecturerId);
+        TestAuth.teach(jdbc, code);
         courseId = jdbc.queryForObject("SELECT id FROM courses WHERE code = ?", Long.class, code);
         jdbc.update("INSERT INTO quizzes (title, owner, course_id, status, updated_at) "
                 + "VALUES ('Q', '', ?, 'draft', CURRENT_TIMESTAMP(3))", courseId);

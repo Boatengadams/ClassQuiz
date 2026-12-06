@@ -188,7 +188,8 @@ class PasskeyAndAdminApiTest extends MariaDbTestBase {
         long lecturer = TestAuth.createLecturer(jdbc, TestAuth.uniqueEmail("b5"), "pw-123456789");
         for (String ref : new String[] {"R-1", "R-2"}) {
             String code = "C" + UUID.randomUUID().toString().substring(0, 7);
-            jdbc.update("INSERT INTO courses (code, title, term, lecturer_id) VALUES (?, 'T', '2026/27 S1', ?)", code, lecturer);
+            jdbc.update("INSERT INTO courses (code, title, term, created_by) VALUES (?, 'T', '2026/27 S1', ?)", code, lecturer);
+            TestAuth.teach(jdbc, code);
             jdbc.update("INSERT INTO register_rows (course_id, name, ref_id, index_number) "
                     + "SELECT id, 'Ama Boateng', ?, ? FROM courses WHERE code = ?", ref, other, code);
         }

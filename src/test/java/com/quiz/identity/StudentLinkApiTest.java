@@ -48,8 +48,9 @@ class StudentLinkApiTest extends MariaDbTestBase {
 
     private long course() {
         String code = "B5" + UUID.randomUUID().toString().substring(0, 6);
-        jdbc.update("INSERT INTO courses (code, title, term, lecturer_id) VALUES (?, 'Finance', '2026/27 S1', ?)",
+        jdbc.update("INSERT INTO courses (code, title, term, created_by) VALUES (?, 'Finance', '2026/27 S1', ?)",
                 code, lecturer);
+        TestAuth.teach(jdbc, code);
         return jdbc.queryForObject("SELECT id FROM courses WHERE code = ?", Long.class, code);
     }
 

@@ -73,8 +73,9 @@ class ReportApiTest extends MariaDbTestBase {
         other = TestAuth.bearer(jwt, TestAuth.createLecturer(jdbc, TestAuth.uniqueEmail("b10o"), "pw-123456789"),
                 "LECTURER");
         code = "RP " + UUID.randomUUID().toString().substring(0, 5).toUpperCase();
-        jdbc.update("INSERT INTO courses (code, title, term, lecturer_id) VALUES (?, 'Reports', '2026/27', ?)", code,
+        jdbc.update("INSERT INTO courses (code, title, term, created_by) VALUES (?, 'Reports', '2026/27', ?)", code,
                 lecturerId);
+        TestAuth.teach(jdbc, code);
         courseId = jdbc.queryForObject("SELECT id FROM courses WHERE code = ?", Long.class, code);
         String suffix = UUID.randomUUID().toString().substring(0, 6);
         jdbc.update("INSERT INTO venues (name, area) VALUES (?, ST_GeomFromText('POLYGON((0 0,0 1,1 1,1 0,0 0))', 4326))",
