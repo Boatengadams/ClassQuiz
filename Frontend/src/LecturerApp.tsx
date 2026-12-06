@@ -5,6 +5,8 @@ import type { AiUsage, Course, QuizDetail, QuizStatus, QuizSummary } from "./api
 import { ReportsScreen, SessionsScreen } from "./LecturerOperations";
 import ClassQuizLogo from "./components/ClassQuizLogo";
 import UserProfileDialog from "./components/UserProfileDialog";
+import ChangePasswordDialog from "./components/ChangePasswordDialog";
+import { ToastItem, ToastRegion } from "./components/Toast";
 import { clearStoredUser, getUserInitials, type AppUser } from "./auth";
 import { login } from "./api/auth";
 import {
@@ -182,6 +184,8 @@ export function LecturerAppShell({
   onSignOut: () => void;
 }) {
   const [profileOpen, setProfileOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [passwordChanged, setPasswordChanged] = useState(false);
   return (
     <div className="lecturer-shell">
       <LecturerNavigation page={page} onNavigate={onNavigate} />
@@ -213,7 +217,28 @@ export function LecturerAppShell({
           }}
           onClose={() => setProfileOpen(false)}
           onSignOut={onSignOut}
+          onChangePassword={() => {
+            setProfileOpen(false);
+            setPasswordOpen(true);
+          }}
         />
+      )}
+      <ChangePasswordDialog
+        open={passwordOpen}
+        onClose={() => setPasswordOpen(false)}
+        onChanged={() => {
+          setPasswordOpen(false);
+          setPasswordChanged(true);
+        }}
+      />
+      {passwordChanged && (
+        <ToastRegion>
+          <ToastItem
+            title="Password changed"
+            description="Your other devices are signed out."
+            onClose={() => setPasswordChanged(false)}
+          />
+        </ToastRegion>
       )}
     </div>
   );

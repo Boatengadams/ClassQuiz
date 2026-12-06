@@ -1,6 +1,13 @@
 import { endpoints } from "./endpoints";
 import { ApiError, refreshSession, request, tokenStore } from "./client";
-import type { AuthRequest, AuthResponse, ProfileUpdate, SignupRequest, User } from "./types";
+import type {
+  AuthRequest,
+  AuthResponse,
+  PasswordChange,
+  ProfileUpdate,
+  SignupRequest,
+  User,
+} from "./types";
 
 /** A signed-in lecturer or admin. The contract makes `email` optional only because students have none. */
 export type StaffUser = User & { email: string };
@@ -74,6 +81,37 @@ export const currentUser = async (): Promise<StaffUser> =>
 export const updateProfile = async (body: ProfileUpdate): Promise<StaffUser> =>
   asStaff(await request<User>(endpoints.profile, { method: "PUT", body: JSON.stringify(body) }));
 
+/**
+ * Changes the signed-in lecturer's or admin's password (B13). The server signs out every other device and starts a
+ * new session here, so the new access token replaces the old one.
+ */
+export async function changePassword(body: PasswordChange): Promise<StaffUser> {
+  const result = await request<AuthResponse>(endpoints.password, {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+  return signedIn(result);
+}
+
+export type PasswordField = "currentPassword" | "newPassword" | "confirmPassword";
+
+/** Quick checks before sending (the server checks again): the sign-up rule of 10–128 characters. */
+export function passwordChangeErrors(
+  currentPassword: string,
+  newPassword: string,
+  confirmPassword: string,
+): Partial<Record<PasswordField, string>> {
+  const errors: Partial<Record<PasswordField, string>> = {};
+  if (!currentPassword) errors.currentPassword = "Enter your current password.";
+  if (newPassword.length < 10) errors.newPassword = "Use at least 10 characters.";
+  else if (newPassword.length > 128) errors.newPassword = "Use at most 128 characters.";
+  else if (newPassword === currentPassword)
+    errors.newPassword = "Choose a password you aren't using now.";
+  if (!errors.newPassword && confirmPassword !== newPassword)
+    errors.confirmPassword = "The two new passwords don't match.";
+  return errors;
+}
+
 /** A message for a sign-in or sign-up error, by the contract's error code. */
 export function authErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return "Something went wrong. Try again.";
@@ -84,6 +122,10 @@ export function authErrorMessage(error: unknown): string {
       return `Too many failed attempts from this device. Try again${waitText(error)}.`;
     case "rate_limited":
       return `Too many requests. Try again${waitText(error)}.`;
+    case "current_password_wrong":
+      return "Your current password is wrong.";
+    case "password_unchanged":
+      return "Choose a password you aren't using now.";
     case "invite_invalid":
       return "This invite link is invalid, used or expired, or it was made for another email. Ask your admin for a new one.";
     case "email_taken":

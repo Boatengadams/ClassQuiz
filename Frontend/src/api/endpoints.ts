@@ -1,5 +1,5 @@
 export const endpoints = {
-  signup: "/auth/signup", login: "/auth/login", refresh: "/auth/refresh", logout: "/auth/logout", me: "/auth/me", profile: "/auth/profile",
+  signup: "/auth/signup", login: "/auth/login", refresh: "/auth/refresh", logout: "/auth/logout", me: "/auth/me", profile: "/auth/profile", password: "/auth/password",
   quizzes: "/quizzes", quiz: (id: string) => `/quizzes/${encodeURIComponent(id)}`,
   quizApprove: (id: string) => `/quizzes/${encodeURIComponent(id)}/questions/approve`,
   sessions: "/sessions", session: (pin: string) => `/sessions/${encodeURIComponent(pin)}`,

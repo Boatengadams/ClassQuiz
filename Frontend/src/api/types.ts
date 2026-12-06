@@ -9,6 +9,7 @@ export type AuthResponse = Schemas["AuthResponse"];
 export type AuthRequest = Schemas["LoginRequest"];
 export type SignupRequest = Schemas["SignupRequest"];
 export type ProfileUpdate = Schemas["ProfileUpdate"];
+export type PasswordChange = Schemas["PasswordChange"];
 export type InviteStatus = Schemas["InviteStatus"];
 export type Invite = Schemas["Invite"];
 export type InviteCreated = Schemas["InviteCreated"];

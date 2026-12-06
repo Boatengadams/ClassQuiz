@@ -1,17 +1,20 @@
 import { useState } from "react";
 import { type AppUser, getUserInitials } from "../auth";
 import { Button } from "./Foundation";
+import "../student-flow.css";
 
 export default function UserProfileDialog({
   user,
   onUpdate,
   onClose,
   onSignOut,
+  onChangePassword,
 }: {
   user: AppUser;
   onUpdate: (user: AppUser) => void;
   onClose: () => void;
   onSignOut: () => void;
+  onChangePassword?: () => void;
 }) {
   const [name, setName] = useState(user.name);
   const valid = name.trim().length >= 2 && name.trim().length <= 30;
@@ -24,6 +27,11 @@ export default function UserProfileDialog({
         <p className="profile-helper">This name appears on quiz rankings.</p>
         <div className="profile-dialog-actions"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={!valid} onClick={() => onUpdate({ ...user, name: name.trim() })}>Save username</Button></div>
         <a href="/lecturer/quizzes">Create quiz</a>
+        {onChangePassword && (
+          <button className="profile-signout profile-change-password" onClick={onChangePassword}>
+            Change password
+          </button>
+        )}
         <button className="profile-signout" onClick={onSignOut}>Sign out</button>
       </div>
     </div>

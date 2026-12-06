@@ -117,6 +117,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the signed-in lecturer's or admin's password
+         * @description Needs the current password. On success the new password is stored (BCrypt), every sign-in of this account
+         *     ends (all its refresh tokens are revoked, so other devices must sign in again), and this browser gets a new
+         *     session: a new access token in the body and a new refresh cookie. At most 5 attempts per account within
+         *     15 minutes. Audited, without any password.
+         */
+        put: operations["changePassword"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/oauth2/authorization/google": {
         parameters: {
             query?: never;
@@ -1244,6 +1267,11 @@ export interface components {
         ProfileUpdate: {
             name: string;
         };
+        PasswordChange: {
+            currentPassword: string;
+            /** @description The sign-up rule: 10–128 characters. */
+            newPassword: string;
+        };
         User: {
             id: string;
             name: string;
@@ -2339,6 +2367,43 @@ export interface operations {
             400: components["responses"]["ValidationFailed"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    changePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChange"];
+            };
+        };
+        responses: {
+            /** @description Changed. The other sessions are signed out; this one continues with the new token. */
+            200: {
+                headers: {
+                    "Set-Cookie": components["headers"]["SetRefreshCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthResponse"];
+                };
+            };
+            /** @description `validation_failed`, `current_password_wrong` (the current password doesn't match) or `password_unchanged` (the new password is the current one) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
         };
     };
     startGoogleSignIn: {

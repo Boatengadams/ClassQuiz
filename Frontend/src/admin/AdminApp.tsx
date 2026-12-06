@@ -1,9 +1,11 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { authErrorMessage, login, logout, restoreSession, type StaffUser } from "../api/auth";
 import { onSignedOut } from "../api/client";
+import ChangePasswordDialog from "../components/ChangePasswordDialog";
 import ClassQuizLogo from "../components/ClassQuizLogo";
 import { Button, EmptyState, Icon, OfflineBanner, TextInput } from "../components/Foundation";
 import { SkeletonList } from "../components/Skeleton";
+import { ToastItem, ToastRegion } from "../components/Toast";
 import { useOnline } from "../lecturer/CourseOnline";
 import {
   adminPath,
@@ -40,6 +42,8 @@ export default function AdminApp() {
   const [gate, setGate] = useState<Gate>({ state: "checking" });
   const [route, setRoute] = useState<AdminRoute>(() => parseAdminRoute(window.location.pathname));
   const online = useOnline();
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [passwordChanged, setPasswordChanged] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -120,7 +124,12 @@ export default function AdminApp() {
   else content = <AdminVenues offline={!online} />;
 
   return (
-    <PortalFrame offline={!online} user={gate.user} onSignOut={() => void signOut()}>
+    <PortalFrame
+      offline={!online}
+      user={gate.user}
+      onSignOut={() => void signOut()}
+      onChangePassword={() => setPasswordOpen(true)}
+    >
       <nav className="admin-nav" aria-label="Admin">
         {SECTIONS.map((item) => (
           <a
@@ -139,6 +148,24 @@ export default function AdminApp() {
         ))}
       </nav>
       <Suspense fallback={<SkeletonList rows={4} label="Loading" />}>{content}</Suspense>
+      <ChangePasswordDialog
+        open={passwordOpen}
+        onClose={() => setPasswordOpen(false)}
+        onChanged={(user) => {
+          setPasswordOpen(false);
+          setPasswordChanged(true);
+          setGate({ state: "admin", user });
+        }}
+      />
+      {passwordChanged && (
+        <ToastRegion>
+          <ToastItem
+            title="Password changed"
+            description="Your other devices are signed out."
+            onClose={() => setPasswordChanged(false)}
+          />
+        </ToastRegion>
+      )}
     </PortalFrame>
   );
 }
@@ -153,11 +180,13 @@ function PortalFrame({
   offline,
   user,
   onSignOut,
+  onChangePassword,
 }: {
   children: ReactNode;
   offline: boolean;
   user?: StaffUser;
   onSignOut?: () => void;
+  onChangePassword?: () => void;
 }) {
   return (
     <div className="admin-shell">
@@ -173,6 +202,11 @@ function PortalFrame({
         {user && onSignOut && (
           <div className="admin-account">
             <span className="admin-user">{user.name}</span>
+            {onChangePassword && (
+              <Button variant="ghost" size="sm" onClick={onChangePassword}>
+                Change password
+              </Button>
+            )}
             <Button variant="ghost" size="sm" onClick={onSignOut}>
               Sign out
             </Button>
