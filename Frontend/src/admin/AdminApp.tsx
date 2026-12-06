@@ -1,0 +1,248 @@
+import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { authErrorMessage, login, logout, restoreSession, type StaffUser } from "../api/auth";
+import { onSignedOut } from "../api/client";
+import ClassQuizLogo from "../components/ClassQuizLogo";
+import { Button, EmptyState, Icon, OfflineBanner, TextInput } from "../components/Foundation";
+import { SkeletonList } from "../components/Skeleton";
+import { useOnline } from "../lecturer/CourseOnline";
+import {
+  adminPath,
+  parseAdminRoute,
+  sectionOf,
+  type AdminRoute,
+  type AdminSection,
+} from "./adminRoutes";
+import "./admin.css";
+
+const AdminVenues = lazy(() => import("./AdminVenues"));
+const AdminInvites = lazy(() => import("./AdminInvites"));
+const AdminCourses = lazy(() => import("./AdminCourses"));
+const AdminStudents = lazy(() => import("./AdminStudents"));
+
+type Gate =
+  | { state: "checking" }
+  | { state: "signed-out" }
+  | { state: "not-admin"; user: StaffUser }
+  | { state: "admin"; user: StaffUser };
+
+const SECTIONS: { section: AdminSection; label: string }[] = [
+  { section: "venues", label: "Venues" },
+  { section: "invites", label: "Invites" },
+  { section: "courses", label: "Courses" },
+  { section: "students", label: "Students" },
+];
+
+/**
+ * The admin portal (/admin/**): its own sign-in, menu and sign-out, separate from the lecturer area.
+ * The server checks the ADMIN role on every admin call; this screen only keeps the two areas apart.
+ */
+export default function AdminApp() {
+  const [gate, setGate] = useState<Gate>({ state: "checking" });
+  const [route, setRoute] = useState<AdminRoute>(() => parseAdminRoute(window.location.pathname));
+  const online = useOnline();
+
+  useEffect(() => {
+    let alive = true;
+    void restoreSession().then((user) => {
+      if (alive) setGate(gateFor(user));
+    });
+    const stop = onSignedOut(() => setGate({ state: "signed-out" }));
+    const onPop = () => setRoute(parseAdminRoute(window.location.pathname));
+    window.addEventListener("popstate", onPop);
+    return () => {
+      alive = false;
+      stop();
+      window.removeEventListener("popstate", onPop);
+    };
+  }, []);
+
+  function go(next: AdminRoute) {
+    window.history.pushState({}, "", adminPath(next));
+    setRoute(next);
+    window.scrollTo(0, 0);
+  }
+
+  async function signOut() {
+    await logout().catch(() => undefined);
+    setGate({ state: "signed-out" });
+  }
+
+  if (gate.state === "checking") {
+    return (
+      <PortalFrame offline={!online}>
+        <SkeletonList rows={4} label="Checking your account" />
+      </PortalFrame>
+    );
+  }
+  if (gate.state === "signed-out") {
+    return (
+      <PortalFrame offline={!online}>
+        <AdminSignIn onAdmin={(user) => setGate({ state: "admin", user })} />
+      </PortalFrame>
+    );
+  }
+  if (gate.state === "not-admin") {
+    return (
+      <PortalFrame offline={!online}>
+        <div className="admin-refused">
+          <EmptyState
+            icon="warning"
+            title="This is the admin portal"
+            description={`You're signed in as ${gate.user.name}, a lecturer. Lecturers use the lecturer area.`}
+            action={
+              <div className="admin-refused__actions">
+                <Button onClick={() => window.location.assign("/lecturer")}>
+                  Go to the lecturer area
+                </Button>
+                <Button variant="secondary" onClick={() => void signOut()}>
+                  Sign out
+                </Button>
+              </div>
+            }
+          />
+        </div>
+      </PortalFrame>
+    );
+  }
+
+  const section = sectionOf(route);
+  let content: ReactNode;
+  if (route.page === "invites") content = <AdminInvites />;
+  else if (route.page === "students") content = <AdminStudents />;
+  else if (route.page === "courses" || route.page === "course")
+    content = (
+      <AdminCourses
+        courseId={route.page === "course" ? route.id : null}
+        onOpen={(id) => go({ page: "course", id })}
+        onBack={() => go({ page: "courses" })}
+      />
+    );
+  else content = <AdminVenues offline={!online} />;
+
+  return (
+    <PortalFrame offline={!online} user={gate.user} onSignOut={() => void signOut()}>
+      <nav className="admin-nav" aria-label="Admin">
+        {SECTIONS.map((item) => (
+          <a
+            key={item.section}
+            href={adminPath({ page: item.section })}
+            className={item.section === section ? "is-active" : ""}
+            aria-current={item.section === section ? "page" : undefined}
+            onClick={(event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+              event.preventDefault();
+              go({ page: item.section });
+            }}
+          >
+            {item.label}
+          </a>
+        ))}
+      </nav>
+      <Suspense fallback={<SkeletonList rows={4} label="Loading" />}>{content}</Suspense>
+    </PortalFrame>
+  );
+}
+
+function gateFor(user: StaffUser | null): Gate {
+  if (!user) return { state: "signed-out" };
+  return user.role === "ADMIN" ? { state: "admin", user } : { state: "not-admin", user };
+}
+
+function PortalFrame({
+  children,
+  offline,
+  user,
+  onSignOut,
+}: {
+  children: ReactNode;
+  offline: boolean;
+  user?: StaffUser;
+  onSignOut?: () => void;
+}) {
+  return (
+    <div className="admin-shell">
+      {offline && <OfflineBanner />}
+      <header className="admin-header">
+        <a className="admin-brand" href="/admin">
+          <span className="app-mark app-mark--small">
+            <ClassQuizLogo />
+          </span>
+          <strong>Class Quiz</strong>
+          <span className="admin-badge">Admin</span>
+        </a>
+        {user && onSignOut && (
+          <div className="admin-account">
+            <span className="admin-user">{user.name}</span>
+            <Button variant="ghost" size="sm" onClick={onSignOut}>
+              Sign out
+            </Button>
+          </div>
+        )}
+      </header>
+      <main className="admin-main">{children}</main>
+    </div>
+  );
+}
+
+/** The admin's own sign-in. A lecturer account is refused here and signed out again at once. */
+function AdminSignIn({ onAdmin }: { onAdmin: (user: StaffUser) => void }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setLoading(true);
+    setError("");
+    try {
+      const user = await login({ email: email.trim(), password });
+      if (user.role === "ADMIN") {
+        onAdmin(user);
+        return;
+      }
+      await logout().catch(() => undefined);
+      setError("This isn't an admin account. Lecturers sign in at /login.");
+    } catch (failure) {
+      setError(authErrorMessage(failure));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <section className="admin-signin" aria-labelledby="admin-signin-title">
+      <span className="admin-signin__kicker">ClassQuiz admin portal</span>
+      <h1 id="admin-signin-title">Admin sign in</h1>
+      <p>
+        For ClassQuiz admins only. Lecturers sign in at <a href="/login">the lecturer sign-in</a>.
+      </p>
+      {error && (
+        <p className="venue-alert" role="alert">
+          <Icon name="warning" size={20} /> {error}
+        </p>
+      )}
+      <form onSubmit={(event) => void submit(event)}>
+        <TextInput
+          label="Admin email"
+          type="email"
+          autoComplete="username"
+          required
+          value={email}
+          onInput={(event) => setEmail(event.currentTarget.value)}
+        />
+        <TextInput
+          label="Password"
+          type="password"
+          autoComplete="current-password"
+          required
+          value={password}
+          onInput={(event) => setPassword(event.currentTarget.value)}
+        />
+        <Button type="submit" loading={loading} disabled={loading}>
+          Sign in
+        </Button>
+      </form>
+    </section>
+  );
+}

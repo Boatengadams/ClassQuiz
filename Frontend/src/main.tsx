@@ -9,7 +9,7 @@ const StudentEntryFlow = lazy(() => import("./StudentEntryFlow"));
 const LecturerApp = lazy(() => import("./LecturerApp"));
 const SignUpScreen = lazy(() => import("./SignUpScreen"));
 const StudentSignIn = lazy(() => import("./student/SignIn"));
-const AdminVenues = lazy(() => import("./admin/AdminVenues"));
+const AdminApp = lazy(() => import("./admin/AdminApp"));
 
 const pathname = window.location.pathname;
 const Root = prototypeBuild && pathname === "/design-system" && DesignSystem
@@ -21,7 +21,7 @@ const Root = prototypeBuild && pathname === "/design-system" && DesignSystem
       : pathname === "/student" || pathname.startsWith("/student/")
         ? StudentSignIn
         : pathname === "/admin" || pathname.startsWith("/admin/")
-          ? AdminVenues
+          ? AdminApp
           : StudentEntryFlow;
 
 createRoot(document.getElementById("root")!).render(

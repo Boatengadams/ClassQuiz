@@ -494,3 +494,55 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - 196 unit tests pass; `tsc --noEmit` is clean.
   - Found, not changed: `Frontend/public/.gitattributes` has an LFS exception for a `favicon.png` that doesn't
     exist. It's harmless and is now covered by the new root rule.
+
+## F16 – Admin portal, separate from the lecturer area
+- **Depends on:** F9 (venues), F7 (courses and registers)
+- **May change:** `src/main.tsx`, `src/admin/**` (new screens `AdminApp`, `AdminInvites`, `AdminStudents`,
+  `AdminCourses`, `adminRoutes`), `src/api/admin.ts` (new), `src/api/admin.test.ts` (new), `src/api/endpoints.ts`
+  (admin paths only), `src/api/types.ts` (admin types only), `src/LecturerApp.tsx` (only: admins are sent to the admin
+  portal, and the sign-in screen says it is for lecturers), this task's Status/Notes (approved by the user on
+  6 Dec 2026: same app, own admin portal, admin portal only for the admin account, lecturers create courses)
+- **Done when:**
+  - `/admin` has its own "Admin sign in". A non-admin account is refused there and signed out again; a signed-in
+    lecturer sees that this portal is for admins, with a way to the lecturer area or to sign out.
+  - The admin portal has its own menu and sign-out: Venues (the F9 map), Invites (invite a lecturer by email, copy
+    the one-time sign-up link, list and revoke invites), Courses (all courses with their lecturer; open one to manage
+    its register), Students (search by name or index, filters for ref conflicts, locked and alerts; unlink Google and
+    reset passkeys with a reason).
+  - `/login` and `/lecturer/**` are for lecturers: an admin account is sent to `/admin`.
+  - No API change. Unit tests for the admin API calls, error messages, invite link and routes. `pnpm test` and
+    `pnpm build` pass.
+- **Status:** done
+- **Notes:**
+  - `src/admin/AdminApp.tsx` is the portal: its own sign-in, menu (Venues, Invites, Courses, Students) and sign-out.
+    `main.tsx` sends every `/admin/**` path to it. Paths: `/admin` and `/admin/venues`, `/admin/invites`,
+    `/admin/courses`, `/admin/courses/:id`, `/admin/students` (`adminRoutes.ts`; unknown paths open Venues).
+  - Sign-in rules (screens only; the server checks the role on every admin call as before):
+    - The admin sign-in refuses a lecturer account and signs it out again at once.
+    - A lecturer already signed in sees "This is the admin portal", with buttons to the lecturer area and to sign out.
+    - `LecturerApp`: an admin who signs in at `/login`, or opens `/lecturer/**` with a session, is sent to `/admin`.
+      The sign-in screen now says "Lecturer sign in" and links to the admin portal.
+  - Both areas share the one refresh cookie, so one browser holds one session at a time. Signing in to one area
+    signs the other out.
+  - `AdminVenues.tsx` lost its own gate and header (now in `AdminApp`); the map editor is unchanged.
+  - Invites: the token is shown once, as a `/signup#invite=…` link with Copy; the list shows Waiting/Used/Revoked/
+    Expired, with Revoke for waiting invites and "Load more" paging.
+  - Courses: all courses with their lecturer and a filter; opening one uses the lecturers' `CourseScreen`
+    (register import, add, edit, remove). There is no "New course" for the admin, as agreed.
+  - Students: search by name/index (2+ characters) or the ref-conflict / locked / alerts filters. "Unlink Google"
+    (or "Clear locks" when only locked) and "Reset passkeys" ask for a reason of 5–500 characters (the server's
+    rule), which goes into the audit log.
+  - New `src/api/admin.ts` (+ 20 tests: paths, query, reason, error texts, invite link read back by the sign-up
+    screen, routes). 216 unit tests pass; `tsc --noEmit` and `pnpm build` are clean.
+  - Checked in Chrome against the dev backend on a throwaway MariaDB with test credentials, then removed:
+    - Admin sign-in, then every menu page.
+    - An invite created and used by a new lecturer through the link; the list then shows Used.
+    - The lecturer is refused at `/admin`, and refused and signed out at the admin sign-in.
+    - The admin is sent from `/lecturer/courses` to `/admin`.
+    - The admin opens the lecturer's course and its register.
+    - Student search and its "need 2 characters" hint, then sign out.
+    - 360 px wide without horizontal scroll, and no page errors.
+  - Found, not changed:
+    - There is still no way to change a password (no route in `openapi.yaml`). The first admin keeps
+      `ADMIN_INITIAL_PASSWORD`. Fixing this needs a backend task first.
+    - The e2e suite wasn't run for this task. It signs in through `/dev/test-login`, not the screens changed here.

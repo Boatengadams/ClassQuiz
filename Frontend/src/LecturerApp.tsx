@@ -231,7 +231,11 @@ export function LoginScreen({ onSuccess }: { onSuccess: (user: AppUser) => void 
     setLoading(true);
     setError("");
     void login({ email: email.trim(), password })
-      .then((user) => onSuccess(user))
+      .then((user) => {
+        // Admins have their own portal (F16).
+        if (user.role === "ADMIN") window.location.replace("/admin");
+        else onSuccess(user);
+      })
       .catch((failure: unknown) => setError(authErrorMessage(failure)))
       .finally(() => setLoading(false));
   }
@@ -245,7 +249,7 @@ export function LoginScreen({ onSuccess }: { onSuccess: (user: AppUser) => void 
         <span className="lecturer-brand-mark login-mark">
           <ClassQuizLogo />
         </span>
-        <span className="screen-kicker">Your Class Quiz account</span>
+        <span className="screen-kicker">Lecturer sign in</span>
         <h1>Sign in to Class Quiz</h1>
         <p>Join classes, revisit results and create quizzes with one account.</p>
         <div className="auth-divider">
@@ -287,6 +291,9 @@ export function LoginScreen({ onSuccess }: { onSuccess: (user: AppUser) => void 
           </Button>
         </form>
         <p className="account-link">Have an invite link? Check your email from the admin.</p>
+        <p className="account-link">
+          Admin? Use the <a href="/admin">admin portal</a>.
+        </p>
       </div>
     </main>
   );
@@ -1808,6 +1815,12 @@ export default function LecturerPrototype() {
     let alive = true;
     void restoreSession()
       .then((restored) => {
+        // Admins have their own portal (F16): keep showing "Loading" while the browser moves there.
+        if (restored?.role === "ADMIN") {
+          alive = false;
+          window.location.replace("/admin");
+          return;
+        }
         if (alive && restored) setUser((current) => current ?? restored);
       })
       .finally(() => {

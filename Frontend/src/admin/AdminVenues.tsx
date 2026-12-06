@@ -1,10 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
-import { Button, EmptyState, Icon, OfflineBanner, TextInput } from "../components/Foundation";
+import { Button, Icon, TextInput } from "../components/Foundation";
 import Modal from "../components/Modal";
 import { SkeletonList } from "../components/Skeleton";
 import { ToastItem, ToastRegion } from "../components/Toast";
-import ClassQuizLogo from "../components/ClassQuizLogo";
-import { restoreSession, type StaffUser } from "../api/auth";
 import { createVenue, deleteVenue, listVenues, updateVenue } from "./venueApi";
 import {
   cornersToPolygon,
@@ -16,113 +14,18 @@ import {
   type Venue,
   type VenueFormErrors,
 } from "./venueGeo";
-import "./admin.css";
 
 const VenueMap = lazy(() => import("./VenueMap"));
-
-function useOnline(): boolean {
-  const [online, setOnline] = useState(() => navigator.onLine);
-  useEffect(() => {
-    const on = () => setOnline(true);
-    const off = () => setOnline(false);
-    window.addEventListener("online", on);
-    window.addEventListener("offline", off);
-    return () => {
-      window.removeEventListener("online", on);
-      window.removeEventListener("offline", off);
-    };
-  }, []);
-  return online;
-}
-
-type Gate =
-  | { state: "checking" }
-  | { state: "signed-out" }
-  | { state: "not-admin"; user: StaffUser }
-  | { state: "admin"; user: StaffUser };
-
-/** /admin/venues: admins draw and edit venue outlines. Everyone else is refused (the server checks again). */
-export default function AdminVenues() {
-  const [gate, setGate] = useState<Gate>({ state: "checking" });
-  const offline = !useOnline();
-
-  useEffect(() => {
-    void restoreSession().then((user) => {
-      if (!user) setGate({ state: "signed-out" });
-      else setGate(user.role === "ADMIN" ? { state: "admin", user } : { state: "not-admin", user });
-    });
-  }, []);
-
-  if (gate.state === "checking") {
-    return (
-      <AdminShell offline={offline}>
-        <SkeletonList rows={4} label="Checking your account" />
-      </AdminShell>
-    );
-  }
-  if (gate.state !== "admin") {
-    return (
-      <AdminShell offline={offline}>
-        <div className="admin-refused">
-          <EmptyState
-            icon="warning"
-            title={
-              gate.state === "signed-out" ? "Sign in as an admin" : "Only admins can manage venues"
-            }
-            description={
-              gate.state === "signed-out"
-                ? "Venues are managed by ClassQuiz admins. Sign in with your admin account."
-                : "Your account is a lecturer account. Ask an admin to add or change a venue."
-            }
-            action={
-              <Button
-                onClick={() =>
-                  window.location.assign(gate.state === "signed-out" ? "/login" : "/lecturer")
-                }
-              >
-                {gate.state === "signed-out" ? "Sign in" : "Back to my courses"}
-              </Button>
-            }
-          />
-        </div>
-      </AdminShell>
-    );
-  }
-  return <VenueManager offline={offline} user={gate.user} />;
-}
-
-function AdminShell({
-  children,
-  offline,
-  user,
-}: {
-  children: React.ReactNode;
-  offline: boolean;
-  user?: StaffUser;
-}) {
-  return (
-    <div className="admin-shell">
-      {offline && <OfflineBanner />}
-      <header className="admin-header">
-        <a className="admin-brand" href="/lecturer">
-          <span className="app-mark app-mark--small">
-            <ClassQuizLogo />
-          </span>
-          <strong>Class Quiz</strong>
-          <span className="admin-badge">Admin</span>
-        </a>
-        {user && <span className="admin-user">{user.name}</span>}
-      </header>
-      <main className="admin-main">{children}</main>
-    </div>
-  );
-}
 
 type Draft = { id: string | null; name: string; corners: Corner[] | null; key: string };
 
 const NEW_DRAFT = (): Draft => ({ id: null, name: "", corners: null, key: `new-${Date.now()}` });
 
-function VenueManager({ offline, user }: { offline: boolean; user: StaffUser }) {
+/**
+ * /admin/venues: admins draw and edit venue outlines. Shown inside the admin portal (AdminApp), which signs the
+ * admin in; the server checks the ADMIN role again on every change.
+ */
+export default function AdminVenues({ offline }: { offline: boolean }) {
   const [venues, setVenues] = useState<Venue[] | null>(null);
   const [loadError, setLoadError] = useState("");
   const [draft, setDraft] = useState<Draft>(NEW_DRAFT);
@@ -226,7 +129,7 @@ function VenueManager({ offline, user }: { offline: boolean; user: StaffUser }) 
   const cornerCount = draft.corners ? cornersToPolygon(draft.corners).coordinates[0].length - 1 : 0;
 
   return (
-    <AdminShell offline={offline} user={user}>
+    <>
       <div className="venue-layout">
         <aside className="venue-list" aria-label="Venues">
           <div className="venue-list__head">
@@ -377,6 +280,6 @@ function VenueManager({ offline, user }: { offline: boolean; user: StaffUser }) 
           <ToastItem title={toast} onClose={() => setToast("")} />
         </ToastRegion>
       )}
-    </AdminShell>
+    </>
   );
 }

@@ -256,3 +256,226 @@
     display: none;
   }
 }
+
+/* F16 admin portal: sign-in, menu and the Invites / Courses / Students pages. */
+.admin-account {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.admin-nav {
+  display: flex;
+  gap: var(--space-2);
+  max-width: 1280px;
+  margin: 0 auto var(--space-4);
+  overflow-x: auto;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.admin-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  padding: 0 var(--space-3);
+  border-bottom: 2px solid transparent;
+  color: var(--color-text-muted);
+  font: var(--type-label);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.admin-nav a:hover {
+  color: var(--color-text);
+}
+
+.admin-nav a.is-active {
+  border-bottom-color: var(--color-primary);
+  color: var(--color-text);
+}
+
+.admin-signin {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 420px;
+  margin: var(--space-7) auto 0;
+}
+
+.admin-signin__kicker {
+  color: var(--color-primary);
+  font: var(--type-caption);
+}
+
+.admin-signin h1 {
+  margin: 0;
+  font: var(--type-title);
+}
+
+.admin-signin p {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.admin-signin a {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.admin-signin form {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-3);
+}
+
+.admin-refused__actions,
+.admin-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.admin-page {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.admin-page__head h1 {
+  margin: 0 0 var(--space-2);
+  font: var(--type-title);
+}
+
+.admin-page__head p,
+.admin-muted {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.admin-card {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.admin-card h2,
+.admin-section-head h2 {
+  margin: 0;
+  font: var(--type-label);
+}
+
+.admin-card p {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.admin-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.admin-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.admin-list__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.admin-list__item > div:first-child {
+  display: grid;
+  flex: 1 1 240px;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.admin-list__item small {
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+  overflow-wrap: anywhere;
+}
+
+.admin-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.admin-status {
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-raised);
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.admin-status--pending {
+  color: var(--color-primary);
+}
+
+.admin-status--used {
+  color: var(--color-success);
+}
+
+.admin-status--revoked,
+.admin-status--expired {
+  color: var(--color-error);
+}
+
+.admin-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.admin-filters legend {
+  margin-bottom: var(--space-2);
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.admin-filters label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch-target);
+}
+
+.admin-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text);
+}
+
+.admin-filter {
+  max-width: 420px;
+}
+
+@media (min-width: 640px) {
+  .admin-invite-form {
+    grid-template-columns: 1fr auto;
+    align-items: end;
+  }
+}
