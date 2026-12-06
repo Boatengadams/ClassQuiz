@@ -546,3 +546,40 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     - There is still no way to change a password (no route in `openapi.yaml`). The first admin keeps
       `ADMIN_INITIAL_PASSWORD`. Fixing this needs a backend task first.
     - The e2e suite wasn't run for this task. It signs in through `/dev/test-login`, not the screens changed here.
+
+## F17 – Front page: students first, a clear lecturer/admin sign-in
+- **Depends on:** F16
+- **May change:** `src/StudentEntryFlow.tsx` (the signed-out screen only), `src/student-flow.css`, this task's
+  Status/Notes (offered on 6 Dec 2026; the user asked to "continue till the end")
+- **Done when:** a signed-out visitor to `/` sees "Join your lecture" with the three steps (sign in with Google,
+  enter the lecture code and index number, play the quiz), a "Student sign in" button and a "Lecturer or admin?
+  Sign in here" link to `/login`. The passkey and expired-sign-in screens are unchanged.
+- **Status:** done
+- **Notes:**
+  - The code box can't come before sign-in: check-in needs a passkey-verified student, so the front page explains
+    the order instead. After signing in, students land on the code screen as before.
+  - Checked in Chrome at 360–390 px: both links go where they should, with no page errors.
+
+## F18 – Change password screens (lecturers and admins)
+- **Depends on:** B13 (on `backend`), F16
+- **May change:** `src/api/schema.d.ts` (regenerated), `src/api/types.ts`, `src/api/endpoints.ts`,
+  `src/api/auth.ts`, `src/api/password.test.ts` (new), `src/components/ChangePasswordDialog.tsx` (new),
+  `src/components/UserProfileDialog.tsx`, `src/LecturerApp.tsx` (the profile dialog wiring only),
+  `src/admin/AdminApp.tsx`, `src/index.css` (the dialog's styles), this task's Status/Notes
+- **Done when:** lecturers (profile dialog) and the admin (portal header) can change their password: current,
+  new (10–128) and repeat, with the server's errors shown on the right field, a "Password changed" toast, and this
+  browser staying signed in while other devices are signed out. Unit tests; `pnpm test` and `pnpm build` pass.
+- **Status:** done
+- **Notes:**
+  - `changePassword()` stores the new session's access token. `passwordChangeErrors()` mirrors the server's rules.
+    `current_password_wrong` and `password_unchanged` have messages in `authErrorMessage`.
+  - Fixed on the way, because the button lives there: the lecturer profile dialog took its styles from
+    `student-flow.css`, which loads only on student pages. On a fresh lecturer page the dialog showed unstyled below
+    the page (and with it Sign out). `UserProfileDialog` now imports that stylesheet. It has no global selectors.
+  - Checked in Chrome against the dev backend on a throwaway MariaDB with test credentials, then removed:
+    - The admin's wrong current password is shown on the field, and a mismatched repeat is caught.
+    - After the change, this browser stays signed in after a reload.
+    - A second admin session is signed out. The old password is refused and the new one works.
+    - A new lecturer changes their password from the profile dialog, and the new password signs in.
+    - No page errors.
+  - 220 unit tests pass (4 new); `tsc --noEmit` and `pnpm build` are clean.

@@ -1521,3 +1521,56 @@
     grid-column: auto;
   }
 }
+
+/* F17: the front page's steps and the lecturer/admin sign-in link. */
+.landing-steps {
+  display: grid;
+  gap: var(--space-4);
+  margin: var(--space-5) 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: landing-step;
+}
+
+.landing-steps li {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
+  counter-increment: landing-step;
+}
+
+.landing-steps li::before {
+  content: counter(landing-step);
+  display: grid;
+  grid-row: span 2;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-raised);
+  color: var(--color-primary);
+  font: var(--type-label);
+}
+
+.landing-steps strong {
+  color: var(--color-text);
+  font: var(--type-label);
+}
+
+.landing-steps span {
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.staff-signin-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch-target);
+  margin-top: var(--space-2);
+  color: var(--color-primary);
+  font: var(--type-label);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
