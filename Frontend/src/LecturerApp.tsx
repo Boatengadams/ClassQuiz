@@ -32,6 +32,7 @@ import {
   poolProblems,
   quizErrorMessage,
   readyProblems,
+  rebaseOnLatest,
   setLapCount,
   toInput,
   updateQuiz,
@@ -682,11 +683,13 @@ function SaveIndicator({
   message,
   onRetry,
   onReload,
+  onKeepMine,
 }: {
   state: SaveState;
   message: string;
   onRetry: () => void;
   onReload: () => void;
+  onKeepMine: () => void;
 }) {
   const content = {
     saved: { icon: "check" as const, text: "Saved" },
@@ -706,7 +709,12 @@ function SaveIndicator({
       <span>{content.text}</span>
       {alert && message && <span className="save-message">{message}</span>}
       {state === "failed" && <button onClick={onRetry}>Retry</button>}
-      {state === "conflict" && <button onClick={onReload}>Reload</button>}
+      {state === "conflict" && (
+        <>
+          <button onClick={onKeepMine}>Keep my changes</button>
+          <button onClick={onReload}>Load latest</button>
+        </>
+      )}
     </div>
   );
 }
@@ -1365,6 +1373,28 @@ export function QuizEditorScreen({
 
   const ready = saveState === "saved" && !working;
 
+  /** After a conflict: load the latest version, put my edits on top of it and save them over it. */
+  async function keepMine() {
+    if (busy.current) return;
+    busy.current = true;
+    setWorking(true);
+    setSaveState("saving");
+    setSaveMessage("");
+    try {
+      const latest = fromDetail(await getQuiz(quizRef.current.id));
+      setQuiz(rebaseOnLatest(quizRef.current, latest));
+    } catch (error) {
+      setSaveMessage(quizErrorMessage(error));
+      setSaveState("conflict");
+      return;
+    } finally {
+      busy.current = false;
+      setWorking(false);
+    }
+    dirty.current = true;
+    await flush();
+  }
+
   async function approve(ids: string[]) {
     if (!ready || ids.length === 0) return;
     busy.current = true;
@@ -1512,6 +1542,7 @@ export function QuizEditorScreen({
           message={saveMessage}
           onRetry={() => void flush()}
           onReload={onReload}
+          onKeepMine={() => void keepMine()}
         />
       </header>
       <Card className="quiz-settings">
@@ -1757,7 +1788,7 @@ export function QuizEditorScreen({
   );
 }
 
-/** Loads a quiz for the editor; "Reload" after a conflict loads it again. */
+/** Loads a quiz for the editor; "Load latest" after a conflict loads it again. */
 function QuizEditorRoute({ id, onBack }: { id: string; onBack: () => void }) {
   const [state, setState] = useState<
     | { kind: "loading" }

@@ -607,3 +607,20 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     MariaDB with test credentials, with no page errors. 220 unit tests pass; `tsc --noEmit` and `pnpm build` are clean.
   - Not bugs: in full-page screenshots the lecturer sidebar stops at one screen height and the phone bottom nav sits
     mid-page. That is how a stitched capture draws a sticky 100dvh sidebar and a fixed nav; on screen both are fine.
+
+## F20 – Quiz editor: keep my changes after an edit conflict
+- **Depends on:** F6 (quiz editor)
+- **May change:** `src/api/quizzes.ts`, `src/api/quizzes.test.ts`, `src/LecturerApp.tsx` (the editor's save
+  conflict only), `src/lecturer.css` (the save indicator), this task's Status/Notes
+- **Done when:** after "Changed elsewhere" (`quiz_edit_conflict`) the lecturer can choose **Keep my changes**
+  (load the latest version, put their edits on top and save over it) or **Load latest** (the old Reload, which
+  drops their unsaved edits). No contract change. Unit tests; `pnpm test` and `pnpm build` pass.
+- **Status:** done
+- **Notes:**
+  - `rebaseOnLatest()` takes the latest `version` and keeps everything else from this tab. A question deleted
+    elsewhere is sent again as a new question, because the server refuses ids no longer in the quiz
+    (`question_not_in_quiz`). Questions added elsewhere are replaced, as the button says.
+  - Only the quiz's owner can edit it, so a conflict is always the same lecturer in another tab or device.
+  - Checked in Chrome with two tabs on the dev backend (throwaway MariaDB, test credentials): tab A saves, tab B
+    gets "Changed elsewhere", Keep my changes saves B's title, and a fresh load shows it. No page errors.
+  - 222 unit tests pass (2 new); `tsc --noEmit` and `pnpm build` are clean.

@@ -12,6 +12,7 @@ import {
   normalise,
   poolProblems,
   quizErrorMessage,
+  rebaseOnLatest,
   readyProblems,
   savedByKey,
   sendOrder,
@@ -363,7 +364,9 @@ describe("new and duplicated quizzes", () => {
 describe("quizErrorMessage", () => {
   it("explains every quiz error code", () => {
     const msg = (code: string, message = "") => quizErrorMessage(new ApiError(message, 409, code));
-    expect(msg("quiz_edit_conflict")).toContain("changed somewhere else");
+    expect(msg("quiz_edit_conflict")).toBe(
+      "This quiz was changed somewhere else. Keep your changes to save them over it, or load the latest version.",
+    );
     expect(msg("quiz_in_use")).toContain("running in a lecture");
     expect(msg("invalid_lap_settings", "Lap 1 gives each student 3 questions but has 2.")).toBe(
       "Lap 1 gives each student 3 questions but has 2.",
@@ -382,5 +385,32 @@ describe("paths", () => {
     expect(endpoints.quizApprove("7")).toBe("/quizzes/7/questions/approve");
     expect(endpoints.aiUsage).toBe("/ai/usage");
     expect(endpoints.aiQuestions).toBe("/ai/questions");
+  });
+});
+
+describe("keeping my changes after an edit conflict", () => {
+  it("takes the latest version and keeps everything the lecturer wrote here", () => {
+    const mine = quiz(
+      [question(1, { key: "a", id: "10", text: "My wording" }), question(2, { key: "b" })],
+      { title: "My title", version: 4 },
+    );
+    const latest = fromDetail(detail([record("10", 1, 1)], { version: 9, title: "Their title" }));
+
+    const rebased = rebaseOnLatest(mine, latest);
+    expect(rebased.version).toBe(9);
+    expect(rebased.title).toBe("My title");
+    expect(rebased.questions.map((q) => [q.key, q.id, q.text])).toEqual([
+      ["a", "10", "My wording"],
+      ["b", null, "Which costs are fixed?"],
+    ]);
+  });
+
+  it("sends a question deleted elsewhere as a new one, so the save isn't refused", () => {
+    const mine = quiz([question(1, { key: "a", id: "10" }), question(1, { key: "c", id: "11" })]);
+    const latest = fromDetail(detail([record("10", 1, 1)], { version: 5 }));
+
+    const rebased = rebaseOnLatest(mine, latest);
+    expect(rebased.questions.map((q) => q.id)).toEqual(["10", null]);
+    expect(toInput(rebased).version).toBe(5);
   });
 });

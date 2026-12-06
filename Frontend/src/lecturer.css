@@ -3862,3 +3862,11 @@
 .live-flags li {
   animation: cq-rise-in var(--duration-base) var(--ease-standard);
 }
+
+/* F20: "Keep my changes" and "Load latest" after an edit conflict. */
+.save-indicator.is-failed {
+  flex-wrap: wrap;
+}
+.save-indicator button + button {
+  margin-left: var(--space-2);
+}

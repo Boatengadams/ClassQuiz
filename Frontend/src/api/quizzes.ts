@@ -220,6 +220,21 @@ export function mergeSaved(
   };
 }
 
+/**
+ * "Keep my changes" after a `quiz_edit_conflict`: my edits on top of the latest version, so the next save
+ * replaces what was saved elsewhere. A question deleted elsewhere goes back as a new one; the server refuses
+ * ids that are no longer in the quiz.
+ */
+export function rebaseOnLatest(mine: EditableQuiz, latest: EditableQuiz): EditableQuiz {
+  const stillThere = new Set(latest.questions.map((q) => q.id));
+  return {
+    ...mine,
+    version: latest.version,
+    courseCode: latest.courseCode,
+    questions: mine.questions.map((q) => (q.id && !stillThere.has(q.id) ? { ...q, id: null } : q)),
+  };
+}
+
 // ── the rules the editor checks ──
 
 export type LapCount = { lap: number; total: number; approved: number };
@@ -347,7 +362,7 @@ export function quizErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return "Something went wrong. Try again.";
   switch (error.code) {
     case "quiz_edit_conflict":
-      return "This quiz was changed somewhere else. Reload it to see the latest version.";
+      return "This quiz was changed somewhere else. Keep your changes to save them over it, or load the latest version.";
     case "quiz_in_use":
       return "This quiz is running in a lecture, or has run before. End the run first; a quiz with past runs can't be deleted.";
     case "invalid_lap_settings":
