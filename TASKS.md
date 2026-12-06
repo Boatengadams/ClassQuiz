@@ -801,5 +801,11 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - `LectureLive.refused`: students with a failed check-in attempt who aren't checked in. From the existing attempt
     counter; no new data.
   - Tests for every rule above.
-- **Status:** in progress
+- **Status:** done
 - **Notes:**
+  - The lookup returns only the room name and outline (no session id or course), and only to a student on that
+    course's register, so it can't be used to learn about other courses. Rate-limited separately from check-in.
+  - `refused` counts students with `failures > 0` in `check_in_attempts` and no `present` record. It includes
+    every refusal reason that counts as an attempt (outside, GPS too rough, wrong index), not only "outside".
+  - 280 backend tests pass (4 new). The contract lint was blocked by a permission check on the second run; the
+    frontend's `gen:api` parses the new spec.

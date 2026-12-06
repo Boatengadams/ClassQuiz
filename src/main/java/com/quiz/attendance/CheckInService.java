@@ -1,5 +1,9 @@
 package com.quiz.attendance;
 
+import com.quiz.venue.VenueDtos.Venue;
+
+import com.quiz.attendance.AttendanceDtos.CheckInVenue;
+
 import com.quiz.attendance.AttendanceDtos.AttendanceOverride;
 import com.quiz.attendance.AttendanceDtos.CheckIn;
 import com.quiz.attendance.AttendanceDtos.CheckInRequest;
@@ -41,6 +45,7 @@ public class CheckInService {
     static final Duration LAST_MINUTE = Duration.ofMinutes(1);
     /** Per student, across sessions: enough for retries, not for guessing codes. */
     static final Limit CHECKIN = new Limit("checkin", 20, Duration.ofMinutes(10));
+    static final Limit VENUE_LOOKUP = new Limit("checkin-venue", 30, Duration.ofMinutes(10));
 
     private final LectureSessionService sessions;
     private final AttendanceRepository attendance;
@@ -62,6 +67,34 @@ public class CheckInService {
         this.limiter = limiter;
         this.audit = audit;
         this.clock = clock;
+    }
+
+    /**
+     * The room of the open lecture with this code, for the student's map (B15). The same code checks as check-in,
+     * but never an attempt and nothing stored: the server still decides inside/outside at check-in.
+     */
+    public CheckInVenue venue(Who caller, String rawCode) {
+        if (!caller.student()) {
+            throw ApiException.forbidden("forbidden", "Only students check in.");
+        }
+        if (!caller.passkeyVerified()) {
+            throw ApiException.forbidden("passkey_required", "Sign in with your passkey to check in.");
+        }
+        String code = rawCode == null ? "" : rawCode.trim().toUpperCase(Locale.ROOT);
+        if (code.length() != 6) {
+            throw ApiException.badRequest("validation_failed", "The lecture code has 6 characters.");
+        }
+        limiter.check(VENUE_LOOKUP, String.valueOf(caller.id()));
+        SessionRow session = sessions.openByCode(code).orElseThrow(() -> sessions.recentlyEnded(code).isPresent()
+                ? ApiException.conflict("session_closed", "Check-in for this lecture has closed.")
+                : ApiException.notFound("unknown_code", "No open lecture has this code. Check the code."));
+        String linked = attendance.linkedIndex(caller.id())
+                .orElseThrow(() -> ApiException.unauthorized("unauthenticated", "Please sign in."));
+        if (!attendance.onRegister(session.courseId(), linked)) {
+            throw ApiException.forbidden("not_enrolled", "You aren't on this course's register. Ask your lecturer.");
+        }
+        Venue room = venues.get(session.venueId());
+        return new CheckInVenue(room.name(), room.area());
     }
 
     /** Not transactional: a failed attempt is counted even though the check-in is refused. */

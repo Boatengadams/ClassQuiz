@@ -42,6 +42,17 @@ public class AttendanceRepository {
                 .stream().findFirst();
     }
 
+    /** Students with a failed attempt in this session who aren't present (B15: a count, no positions). */
+    public int refused(long sessionId) {
+        Integer n = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM check_in_attempts a
+                WHERE a.lecture_session_id = ? AND a.failures > 0
+                  AND NOT EXISTS (SELECT 1 FROM attendance t WHERE t.lecture_session_id = a.lecture_session_id
+                                  AND t.student_id = a.student_id AND t.status = 'present')""",
+                Integer.class, sessionId);
+        return n == null ? 0 : n;
+    }
+
     public int failures(long sessionId, long studentId) {
         return jdbc.queryForList("SELECT failures FROM check_in_attempts WHERE lecture_session_id = ? "
                 + "AND student_id = ?", Integer.class, sessionId, studentId).stream().findFirst().orElse(0);

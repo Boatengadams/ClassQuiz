@@ -4,6 +4,7 @@ import com.quiz.attendance.AttendanceDtos.AttendanceOverride;
 import com.quiz.attendance.AttendanceDtos.CheckIn;
 import com.quiz.attendance.AttendanceDtos.CheckInRequest;
 import com.quiz.attendance.AttendanceDtos.CheckInResult;
+import com.quiz.attendance.AttendanceDtos.CheckInVenue;
 import com.quiz.attendance.AttendanceDtos.LectureSession;
 import com.quiz.attendance.AttendanceDtos.ManualAttendanceRequest;
 import com.quiz.attendance.AttendanceDtos.OpenLectureSessionRequest;
@@ -115,6 +116,12 @@ public class AttendanceController {
             throw ApiException.forbidden("forbidden", "This ticket is for another stream.");
         }
         return live.watch(id);
+    }
+
+    @GetMapping("/checkin/venue")
+    @PreAuthorize("hasRole('STUDENT')")
+    public CheckInVenue checkInVenue(@RequestParam(required = false) String code, @AuthenticationPrincipal Jwt jwt) {
+        return checkIns.venue(Who.of(jwt), code);
     }
 
     @PostMapping("/checkin")

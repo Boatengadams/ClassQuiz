@@ -97,7 +97,8 @@ public class LectureLiveService {
         LectureSession s = sessions.view(id);
         Long runId = s.runId() == null ? null : Long.valueOf(s.runId());
         LectureLive live = new LectureLive(s.id(), s.status(), s.code(), s.closesAt(), s.checkedIn(),
-                s.registerSize(), s.flagged(), attendance.flagged(id, MAX_FLAGS), quizzes.live(runId));
+                s.registerSize(), s.flagged(), attendance.refused(id), attendance.flagged(id, MAX_FLAGS),
+                quizzes.live(runId));
         return new Frame(live, "closed".equals(s.status()) && (runId == null || quizzes.ended(runId)));
     }
 

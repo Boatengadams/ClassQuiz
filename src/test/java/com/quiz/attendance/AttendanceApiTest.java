@@ -58,6 +58,7 @@ class AttendanceApiTest extends MariaDbTestBase {
     @Autowired JdbcTemplate jdbc;
     @Autowired JwtService jwt;
     @Autowired ObjectMapper mapper;
+    @Autowired LectureLiveService liveService;
     @LocalServerPort int port;
 
     String admin;
@@ -285,6 +286,81 @@ class AttendanceApiTest extends MariaDbTestBase {
         checkIn(token, good, CAMPUS_IP).andExpect(status().isCreated());
         assertThat(jdbc.queryForObject("SELECT failures FROM check_in_attempts WHERE student_id = ?", Integer.class, sid))
                 .isEqualTo(3);
+    }
+
+    // ── the check-in map (B15) ──
+
+    private ResultActions venueLookup(String token, String code) throws Exception {
+        return mvc.perform(get("/checkin/venue").param("code", code).header("Authorization", token));
+    }
+
+    @Test
+    void aStudentOnTheRegisterGetsTheRoomOutlineForTheCodeWithoutUsingAnAttempt() throws Exception {
+        long sid = student(prefix + "41", "Ama Mensah");
+        String code = open(Map.of()).get("code").asString();
+        venueLookup(studentToken(sid, true), code.toLowerCase()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.venueName").value("Hall " + prefix))
+                .andExpect(jsonPath("$.area.type").value("Polygon"))
+                .andExpect(jsonPath("$.area.coordinates[0].length()").value(5))
+                .andExpect(jsonPath("$.lectureSessionId").doesNotExist());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM check_in_attempts WHERE student_id = ?", Integer.class,
+                sid)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM attendance WHERE student_id = ?", Integer.class, sid))
+                .isZero();
+    }
+
+    @Test
+    void theRoomLookupRunsTheSameCodeChecksAsCheckIn() throws Exception {
+        long sid = student(prefix + "42", "Kofi Boateng");
+        String code = open(Map.of()).get("code").asString();
+        venueLookup(studentToken(sid, false), code).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("passkey_required"));
+        venueLookup(studentToken(sid, true), "ZZZZZZ").andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("unknown_code"));
+        venueLookup(studentToken(sid, true), "ABC").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("validation_failed"));
+        venueLookup(lecturer, code).andExpect(status().isForbidden());
+
+        String stranger = prefix + "43";
+        jdbc.update("INSERT IGNORE INTO students (index_number) VALUES (?)", stranger);
+        jdbc.update("UPDATE students SET google_sub = ? WHERE index_number = ?", "sub-" + stranger, stranger);
+        long strangerId = jdbc.queryForObject("SELECT id FROM students WHERE index_number = ?", Long.class, stranger);
+        venueLookup(studentToken(strangerId, true), code).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("not_enrolled"));
+    }
+
+    @Test
+    void theRoomLookupIsRateLimitedPerStudent() throws Exception {
+        long sid = student(prefix + "44", "Efua Asante");
+        String code = open(Map.of()).get("code").asString();
+        String token = studentToken(sid, true);
+        for (int i = 0; i < 30; i++) {
+            venueLookup(token, code).andExpect(status().isOk());
+        }
+        venueLookup(token, code).andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("rate_limited"));
+        long other = student(prefix + "45", "Yaw Owusu");
+        venueLookup(studentToken(other, true), code).andExpect(status().isOk());
+    }
+
+    @Test
+    void theLiveViewCountsStudentsTurnedAwayUntilTheyCheckIn() throws Exception {
+        long outside = student(prefix + "46", "Akosua Darko");
+        long fixedLater = student(prefix + "47", "Kwame Asare");
+        JsonNode session = open(Map.of());
+        String code = session.get("code").asString();
+        long id = session.get("id").asLong();
+        assertThat(liveService.snapshot(id).live().refused()).isZero();
+
+        checkIn(studentToken(outside, true), checkInBody(code, prefix + "46", OUT_LAT, IN_LNG, 10), CAMPUS_IP)
+                .andExpect(status().is(422));
+        checkIn(studentToken(fixedLater, true), checkInBody(code, prefix + "47", OUT_LAT, IN_LNG, 10), CAMPUS_IP)
+                .andExpect(status().is(422));
+        assertThat(liveService.snapshot(id).live().refused()).isEqualTo(2);
+
+        checkIn(studentToken(fixedLater, true), checkInBody(code, prefix + "47", IN_LAT, IN_LNG, 10), CAMPUS_IP)
+                .andExpect(status().isCreated());
+        assertThat(liveService.snapshot(id).live().refused()).isEqualTo(1);
     }
 
     @Test

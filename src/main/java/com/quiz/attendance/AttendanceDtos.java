@@ -61,7 +61,11 @@ public final class AttendanceDtos {
     }
 
     public record LectureLive(String lectureSessionId, String status, String code, String closesAt, int checkedIn,
-                              int registerSize, int flagged, List<CheckIn> flags, Object quiz) {
+                              int registerSize, int flagged, int refused, List<CheckIn> flags, Object quiz) {
+    }
+
+    /** The room of a lecture, for the student's check-in map (B15). */
+    public record CheckInVenue(String venueName, com.quiz.venue.VenueDtos.GeoJsonPolygon area) {
     }
 
     public record StreamTicketRequest(@NotNull @Pattern(regexp = "lecture|play") String stream,
