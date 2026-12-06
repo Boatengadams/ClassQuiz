@@ -706,3 +706,8 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
       Workspace → Usage after the first weeks.
     - Railway's docs don't say whether `RAILWAY_DOCKERFILE_PATH` is relative to the root directory. The README
       gives the fallback path.
+  - Follow-up (6 Dec 2026): `mariadb` and `backend` already run on Railway, and `backend` builds the repo's
+    `Dockerfile` (no cache mounts since the B11 follow-up). `deploy/railway/backend.Dockerfile` was the same build,
+    so it was removed. The Railway README now points `backend` at `Dockerfile`, drops its
+    `RAILWAY_DOCKERFILE_PATH`, and sends existing setups straight to section 4 (web and custom domain) and
+    section 6 (startup check).

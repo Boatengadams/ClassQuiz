@@ -19,7 +19,7 @@ Railway runs three services in one project. Only "web" is public.
 | Service | Source | Public? |
 | --- | --- | --- |
 | `mariadb` | Docker image `mariadb:11.4` | no |
-| `backend` | GitHub `Boatengadams/ClassQuiz`, branch `backend`, `deploy/railway/backend.Dockerfile` | no |
+| `backend` | GitHub `Boatengadams/ClassQuiz`, branch `backend`, the repo's `Dockerfile` | no |
 | `web` | GitHub `Boatengadams/ClassQuiz`, branch `frontend`, root `Frontend/`, `deploy/railway/Dockerfile` | **yes**, custom domain |
 
 Railway facts this setup relies on (docs.railway.com, checked 6 Dec 2026):
@@ -29,10 +29,13 @@ Railway facts this setup relies on (docs.railway.com, checked 6 Dec 2026):
   streams (SSE) reconnect by themselves (see "Live streams" below).
 - Services reach each other at `<service-name>.railway.internal` over plain HTTP. Projects created after
   16 Oct 2025 get IPv4 and IPv6 on the private network.
-- Dockerfile cache mounts need a per-service id (`id=s/<service-id>-…`), which is why the backend has its own
-  `backend.Dockerfile` without them. It is otherwise the same as `../../Dockerfile`; keep the two in step.
+- Dockerfile cache mounts need a per-service id (`id=s/<service-id>-…`). The repo's `Dockerfile` uses none, so
+  Railway and Docker Compose build the same file.
 
 Never paste secret values into chat, tickets or commits. Type them into Railway's variable editor only.
+
+**Already running `mariadb` and `backend`?** Check them against sections 2 and 3 (private only, one replica, the
+variables), then go on with section 4 (the web service and the custom domain) and section 6 (the startup check).
 
 ---
 
@@ -64,12 +67,12 @@ Never paste secret values into chat, tickets or commits. Type them into Railway'
 ## 3. `backend` (private only)
 
 1. **+ Create → GitHub Repo** → `Boatengadams/ClassQuiz`. Rename the service to `backend`.
-2. **Settings → Source:** branch **`backend`**, root directory empty (the repo root).
+2. **Settings → Source:** branch **`backend`**, root directory empty (the repo root). Railway builds the
+   repo's `Dockerfile`; no `RAILWAY_DOCKERFILE_PATH` is needed.
 3. **Variables:**
 
    | Name | Value |
    | --- | --- |
-   | `RAILWAY_DOCKERFILE_PATH` | `deploy/railway/backend.Dockerfile` |
    | `SPRING_PROFILES_ACTIVE` | `prod` (**only** `prod`; never add `dev`) |
    | `SPRING_SQL_INIT_MODE` | `never` |
    | `DB_URL` | `jdbc:mariadb://${{mariadb.RAILWAY_PRIVATE_DOMAIN}}:3306/${{mariadb.MARIADB_DATABASE}}` |

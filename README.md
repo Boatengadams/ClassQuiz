@@ -112,7 +112,7 @@ To restore, stop the stack. Then extract an archive, run
 ## Deploying (Railway)
 
 The other option: three Railway services in EU West (Amsterdam). These are `mariadb` (private, with volume
-backups), `backend` (private, `deploy/railway/backend.Dockerfile`) and `web` (public: Caddy with the frontend build,
+backups), `backend` (private, the same `Dockerfile`) and `web` (public: Caddy with the frontend build,
 from branch `frontend`). The step-by-step setup, startup check, cost estimate and usage limit are in
 [`deploy/railway/README.md`](deploy/railway/README.md).
 
