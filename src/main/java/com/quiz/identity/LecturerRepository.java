@@ -70,4 +70,8 @@ public class LecturerRepository {
     public void updateDisplayName(long id, String displayName) {
         jdbc.update("UPDATE lecturers SET display_name = ? WHERE id = ?", displayName, id);
     }
+
+    public void updatePasswordHash(long id, String passwordHash) {
+        jdbc.update("UPDATE lecturers SET password_hash = ? WHERE id = ?", passwordHash, id);
+    }
 }

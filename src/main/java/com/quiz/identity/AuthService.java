@@ -34,6 +34,8 @@ import java.util.UUID;
 public class AuthService {
 
     static final Limit SIGNUP = new Limit("signup", 5, Duration.ofHours(1));
+    /** Attempts to change a password, per account (wrong current passwords included). */
+    static final Limit PASSWORD_CHANGE = new Limit("password_change", 5, Duration.ofMinutes(15));
 
     static final String OWNER_LECTURER = "LECTURER";
     static final String OWNER_STUDENT = "STUDENT";
@@ -167,6 +169,28 @@ public class AuthService {
         lecturers.findById(lecturerId).orElseThrow(() -> ApiException.unauthorized("unauthenticated", "Please sign in."));
         lecturers.updateDisplayName(lecturerId, name.trim());
         return me(lecturerId);
+    }
+
+    /**
+     * Changes a lecturer's or admin's password. Every refresh token of the account is revoked (other devices are
+     * signed out), and the caller gets a new session so this browser stays signed in.
+     */
+    @Transactional
+    public Session changePassword(long lecturerId, String currentPassword, String newPassword) {
+        rateLimiter.check(PASSWORD_CHANGE, String.valueOf(lecturerId));
+        Lecturer lecturer = lecturers.findById(lecturerId)
+                .orElseThrow(() -> ApiException.unauthorized("unauthenticated", "Please sign in."));
+        if (!passwords.matches(currentPassword, lecturer.passwordHash())) {
+            throw ApiException.badRequest("current_password_wrong", "The current password is wrong.");
+        }
+        if (passwords.matches(newPassword, lecturer.passwordHash())) {
+            throw ApiException.badRequest("password_unchanged", "Choose a password you aren't using now.");
+        }
+        lecturers.updatePasswordHash(lecturerId, passwords.encode(newPassword));
+        int revoked = refreshTokens.revokeOwner(OWNER_LECTURER, lecturerId, clock.instant());
+        audit.record(new Actor(lecturer.role(), String.valueOf(lecturerId)), "lecturer.password_changed",
+                "lecturer:" + lecturerId, null, Map.of("signedOutSessions", revoked));
+        return startSession(lecturers.findById(lecturerId).orElseThrow());
     }
 
     /** The response for a refresh token's owner. A student must still be linked (unlink ends their sessions). */

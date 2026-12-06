@@ -37,6 +37,17 @@ public final class AuthDtos {
     public record ProfileUpdate(@NotBlank @Size(min = 2, max = 120) String name) {
     }
 
+    /** PUT /auth/password. Neither password is ever logged. */
+    public record PasswordChange(
+            @NotNull @Size(min = 1, max = 128) String currentPassword,
+            @NotNull @Size(min = 10, max = 128) String newPassword) {
+
+        @Override
+        public String toString() {
+            return "PasswordChange[***]";
+        }
+    }
+
     /** The signed-in user. {@code email} for lecturers and admins; the student fields come with B5. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record User(String id, String name, String role, String email, String indexNumber,

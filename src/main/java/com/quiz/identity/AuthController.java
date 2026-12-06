@@ -4,6 +4,7 @@ import com.quiz.common.ApiException;
 import com.quiz.common.RefreshCookies;
 import com.quiz.identity.AuthDtos.AuthResponse;
 import com.quiz.identity.AuthDtos.LoginRequest;
+import com.quiz.identity.AuthDtos.PasswordChange;
 import com.quiz.identity.AuthDtos.ProfileUpdate;
 import com.quiz.identity.AuthDtos.SignupRequest;
 import com.quiz.identity.AuthDtos.User;
@@ -85,6 +86,13 @@ public class AuthController {
     @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
     public User updateProfile(@Valid @RequestBody ProfileUpdate body, @AuthenticationPrincipal Jwt jwt) {
         return auth.updateProfile(lecturerId(jwt), body.name());
+    }
+
+    @PutMapping("/password")
+    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
+    public AuthResponse changePassword(@Valid @RequestBody PasswordChange body, @AuthenticationPrincipal Jwt jwt,
+                                       HttpServletRequest req, HttpServletResponse res) {
+        return signedIn(auth.changePassword(lecturerId(jwt), body.currentPassword(), body.newPassword()), req, res);
     }
 
     private AuthResponse signedIn(AuthService.Session session, HttpServletRequest req, HttpServletResponse res) {

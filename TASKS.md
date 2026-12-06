@@ -711,3 +711,42 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     so it was removed. The Railway README now points `backend` at `Dockerfile`, drops its
     `RAILWAY_DOCKERFILE_PATH`, and sends existing setups straight to section 4 (web and custom domain) and
     section 6 (startup check).
+
+## B13 – Change password (lecturers and admins)
+- **Depends on:** B3 (lecturer auth)
+- **May change:** `api/openapi.yaml` (the new route and its schema only), `src/main/java/com/quiz/identity/**`
+  (`AuthController`, `AuthService`, `AuthDtos`, `LecturerRepository`), `src/test/java/com/quiz/identity/**`, this
+  task's Status/Notes (approved by the user on 6 Dec 2026: "continue till the end", after the change-password
+  item was offered as the fix for the admin keeping `ADMIN_INITIAL_PASSWORD`)
+- **Done when:**
+  - `PUT /auth/password` (LECTURER, ADMIN) takes the current and a new password (the sign-up rules: 10–128
+    characters). A wrong current password gives 400 `current_password_wrong`; the same password again gives 400
+    `password_unchanged`; 5 attempts per account per 15 minutes, then 429 `rate_limited`.
+  - On success: the new BCrypt hash is stored, every refresh token of the account is revoked (all other devices
+    are signed out), and this browser gets a new session (body + cookie). Audited without any password.
+  - Students get 403. Tests for each rule. The frontend part is F18 on `frontend`.
+- **Status:** done
+- **Notes:**
+  - Contract: `PUT /auth/password` with `PasswordChange {currentPassword, newPassword}` returns `AuthResponse` and
+    a new refresh cookie. The "First admin" text now points to this route.
+  - `AuthService.changePassword` follows the steps below. The audit row `lecturer.password_changed` stores only
+    the number of sessions signed out.
+    1. The rate limit (`password_change`, 5 per account per 15 minutes; every attempt counts).
+    2. The current password is checked with BCrypt, and the same password again is refused.
+    3. The new hash is stored.
+    4. `revokeOwner` revokes every refresh token of the account.
+    5. A new session starts for this browser.
+  - `PasswordChangeApiTest` (9 tests):
+    - the change, after which only the new password works and only a BCrypt hash is stored;
+    - two other sessions are signed out while the new cookie works;
+    - an admin can change their own password;
+    - a wrong current password changes nothing;
+    - the same password is refused;
+    - the 10–128 character rule;
+    - 5 attempts, then 429;
+    - the audit row has no password;
+    - a student gets 403 and no token gets 401.
+  - The full suite passes (270 tests).
+  - Found, not changed:
+    - The 5-attempt bucket is in memory, like the other limits (fine with 1 replica).
+    - An already-issued access token stays valid until it expires (15 minutes at most), as with logout.
