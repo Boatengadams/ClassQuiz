@@ -622,6 +622,38 @@ class QuizPlayApiTest extends MariaDbTestBase {
         assertThat(wrongKind.statusCode()).isEqualTo(401);
     }
 
+    /**
+     * B12: Railway closes HTTP responses after 15 minutes, so the client reconnects with a NEW ticket. Each new
+     * connection starts with a snapshot that carries whatever happened while the stream was down.
+     */
+    @Test
+    void aReconnectWithANewTicketStartsWithTheMissedState() throws Exception {
+        JsonNode session = openWithQuiz(createQuiz(quizBody(false, null, 1, 1, "ready")).get("id").asString());
+        String runId = session.get("runId").asString();
+        String s = checkedIn(session, prefix + "83", "Kofi Boateng");
+        String events = "/quiz-runs/" + runId + "/events?ticket=";
+
+        // firstData reads one event and closes the connection: the stream is down from here
+        JsonNode first = firstData(events + playTicket(s, runId));
+        assertThat(first.get("type").asString()).isEqualTo("snapshot");
+        assertThat(first.get("state").get("unlockedLap").asInt()).isEqualTo(1);
+
+        send(post("/quiz-runs/" + runId + "/unlock"), lecturer, Map.of("lap", 2)).andExpect(status().isOk());
+        JsonNode afterUnlock = firstData(events + playTicket(s, runId));
+        assertThat(afterUnlock.get("type").asString()).isEqualTo("snapshot");
+        assertThat(afterUnlock.get("state").get("unlockedLap").asInt()).isEqualTo(2);
+
+        call(post("/quiz-runs/" + runId + "/end"), lecturer).andExpect(status().isOk());
+        JsonNode afterEnd = firstData(events + playTicket(s, runId));
+        assertThat(afterEnd.get("type").asString()).isEqualTo("snapshot");
+        assertThat(afterEnd.get("state").get("status").asString()).isEqualTo("ended");
+    }
+
+    private String playTicket(String bearer, String runId) throws Exception {
+        return json(send(post("/stream-tickets"), bearer, Map.of("stream", "play", "id", runId))
+                .andExpect(status().isCreated())).get("ticket").asString();
+    }
+
     /** The first data line of an SSE stream. */
     private JsonNode firstData(String path) throws Exception {
         HttpResponse<java.io.InputStream> res = HttpClient.newHttpClient().send(HttpRequest.newBuilder(
