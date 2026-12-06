@@ -1491,6 +1491,48 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /checkin/venue:
+    get:
+      tags: [Check-in]
+      operationId: checkInVenue
+      summary: The room of the lecture with this code, to draw on the student's map
+      description: |
+        For the check-in screen: the open lecture's room name and outline, drawn under the student's own position.
+        The server still decides inside/outside at `POST /checkin`; this lookup never counts as an attempt and
+        stores nothing. The same code checks as check-in apply (passkey, open session, the student on that
+        course's register). 30 lookups per student per 10 minutes.
+      x-roles: [STUDENT]
+      parameters:
+        - name: code
+          in: query
+          required: true
+          schema: { type: string, minLength: 6, maxLength: 6 }
+          description: The lecture code. Case-insensitive.
+      responses:
+        "200":
+          description: The room.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CheckInVenue" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "`forbidden` (not a student), `passkey_required`, `not_enrolled`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: "`unknown_code`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "`session_closed`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
   # ───────────────────────────── Quizzes ─────────────────────────────
   /quizzes:
     get:
@@ -2820,9 +2862,15 @@ components:
         runId:
           type: [string, "null"]
           description: The quiz run to play next (lap 1 is already unlocked), or null when the lecture has no quiz.
+    CheckInVenue:
+      type: object
+      required: [venueName, area]
+      properties:
+        venueName: { type: string }
+        area: { $ref: "#/components/schemas/GeoJsonPolygon" }
     LectureLive:
       type: object
-      required: [lectureSessionId, status, code, closesAt, checkedIn, registerSize, flagged, flags, quiz]
+      required: [lectureSessionId, status, code, closesAt, checkedIn, registerSize, flagged, refused, flags, quiz]
       properties:
         lectureSessionId: { type: string }
         status: { $ref: "#/components/schemas/LectureSessionStatus" }
@@ -2831,6 +2879,12 @@ components:
         checkedIn: { type: integer, minimum: 0 }
         registerSize: { type: integer, minimum: 0 }
         flagged: { type: integer, minimum: 0 }
+        refused:
+          type: integer
+          minimum: 0
+          description: |
+            Students who tried and were turned away (outside the room, GPS too rough, wrong index…) and aren't
+            checked in. A count only; no positions are kept.
         flags:
           type: array
           description: Flagged check-ins, newest first (at most 100).

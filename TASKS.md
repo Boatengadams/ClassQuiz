@@ -786,3 +786,20 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     raised by the automated security review and tested).
   - 276 backend tests pass (8 new in `CourseLecturersApiTest`, plus the V11 check); the two migration-history
     tests now expect version 11.
+
+## B15 – Maps: the room outline for a check-in, and the turned-away count
+- **Depends on:** B5 (venues), B6 (check-in), B14
+- **May change:** `api/openapi.yaml` (the new `GET /checkin/venue` route, `CheckInVenue`, `LectureLive.refused`),
+  `src/main/java/com/quiz/attendance/**`, `src/test/java/com/quiz/attendance/**`, this task's Status/Notes
+  (asked for by the user on 6 Dec 2026: students, lecturers and the admin see the room on a map; lecturer/admin
+  maps show inside/outside counts only, no student positions; nothing new is stored)
+- **Done when:**
+  - `GET /checkin/venue?code=` (STUDENT, passkey-verified, on that course's register) returns the open lecture's
+    room name and outline, so the check-in screen can draw it under the student's own dot. Same errors as check-in
+    for the code (`unknown_code`, `session_closed`, `not_enrolled`, `passkey_required`); 30 lookups per student per
+    10 minutes, then 429 `rate_limited`. It never counts as a check-in attempt and stores nothing.
+  - `LectureLive.refused`: students with a failed check-in attempt who aren't checked in. From the existing attempt
+    counter; no new data.
+  - Tests for every rule above.
+- **Status:** in progress
+- **Notes:**
