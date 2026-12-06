@@ -220,6 +220,25 @@ describe("play events", () => {
     expect(connection).toEqual([true, false, false]);
   });
 
+  it("reconnects within 3 s with a new ticket each time, however often the stream drops (Railway: 15 min)", async () => {
+    let n = 0;
+    const { deps, timers } = harness(async () => ({ ticket: `t${++n}`, expiresAt: "" }));
+    openPlayEvents("9", { onEvent: () => undefined }, deps);
+    await tick();
+    for (let drop = 1; drop <= 10; drop++) {
+      const current = FakeSource.all.at(-1)!;
+      current.onerror?.(new Event("error"));
+      expect(current.closed).toBe(true);
+      expect(timers.at(-1)!.ms).toBeLessThanOrEqual(3_000);
+      timers.at(-1)!.fn();
+      await tick();
+    }
+    expect(FakeSource.all.map((s) => s.url.split("ticket=")[1])).toEqual(
+      Array.from({ length: 11 }, (_, i) => `t${i + 1}`),
+    );
+    expect(timers[0].ms).toBeLessThanOrEqual(500);
+  });
+
   it("retries when a ticket can't be had for now, and stops for good when the student may not watch", async () => {
     const ticket = vi
       .fn<PlayStreamDeps["ticket"]>()

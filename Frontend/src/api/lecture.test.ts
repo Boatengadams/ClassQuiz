@@ -232,6 +232,20 @@ describe("the live stream", () => {
     expect(states).toEqual(["live", "reconnecting"]);
   });
 
+  it("reconnects within 3 s even after many drops, with a new ticket each time", async () => {
+    let n = 0;
+    const { deps: d, timers } = deps(async () => ({ ticket: `t${++n}`, expiresAt: "" }));
+    openLectureLive("6", { onSnapshot: () => undefined }, d);
+    await tick();
+    for (let drop = 1; drop <= 10; drop++) {
+      FakeSource.all.at(-1)!.onerror?.(new Event("error"));
+      expect(timers.at(-1)!.ms).toBeLessThanOrEqual(3_000);
+      timers.at(-1)!.fn();
+      await tick();
+    }
+    expect(new Set(FakeSource.all.map((s) => s.url)).size).toBe(11);
+  });
+
   it("ends after the last snapshot and stops on a refusal", async () => {
     const { deps: d, timers } = deps(async () => ({ ticket: "t", expiresAt: "" }));
     const states: string[] = [];

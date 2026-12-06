@@ -218,8 +218,11 @@ export const PLAY_EVENT_TYPES = [
   "answers_released",
 ] as const;
 
-/** Waits between reconnects; the last one repeats. */
-export const RECONNECT_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 15_000];
+/**
+ * Waits between reconnects; the last one repeats. Railway closes every stream after 15 minutes, so a drop is
+ * routine: reconnect within 3 s at most (the snapshot on connect brings back anything missed).
+ */
+export const RECONNECT_DELAYS_MS = [500, 1_000, 2_000, 3_000];
 
 type EventSourceLike = Pick<EventSource, "addEventListener" | "close"> & {
   onopen: ((this: EventSource, ev: Event) => unknown) | null;
