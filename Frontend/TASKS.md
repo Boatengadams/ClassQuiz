@@ -435,3 +435,37 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     - There is no `Frontend/.dockerignore` (not in the list). Railway builds from Git, so `node_modules/` and
       `dist/` aren't there. A local `docker build` of `Frontend/` would copy them.
     - The two stream doc comments still say "growing" waits. That's still true (0.5 → 3 s).
+
+## F14 – Production bug: API and OAuth URLs without the /api prefix
+- **Depends on:** F13
+- **May change:** `src/api/client.ts`, `src/api/base.ts` (new), `src/api/base.test.ts` (new), `vite.config.ts`, this
+  task's Status/Notes (approved by the user on 6 Dec 2026)
+- **Done when:**
+  - Every API and OAuth URL (the client, both live streams, the Google sign-in link) uses "/api" when
+    `VITE_API_BASE_URL` is unset or empty; the env var still overrides it.
+  - A unit test: with no `VITE_API_BASE_URL`, refresh goes to `/api/auth/refresh` and the Google link is
+    `/api/oauth2/authorization/google`.
+  - `pnpm build` fails if the bundle fetches "/auth/…" or links to "/oauth2/…" without the /api prefix.
+  - `pnpm test` and `pnpm build` pass.
+- **Status:** done
+- **Notes:**
+  - Cause: `apiBase()` fell back to "" and the base came only from the git-ignored `.env.local`, so the Railway build
+    had none. Refresh went to Caddy's file server (405) and the Google link to the SPA document (sign-in loop).
+  - `src/api/base.ts` holds `resolveApiBase()`: env value trimmed, "/api" if empty, trailing slashes dropped.
+    `apiBase()` uses it, and every API/OAuth URL already went through `apiBase()` (`request`, the quiz and lecture
+    streams, `googleSignInUrl`).
+  - `base.test.ts`: unset, empty and blank env → `/api/auth/refresh` and `/api/oauth2/authorization/google`; an
+    override (`https://api.example.test/v2/`) is kept.
+  - The build check (`vite.config.ts`, plugin `classquiz:check-api-urls`) has two parts. A text scan alone can't
+    catch this bug, because the endpoint table holds "/auth/refresh" by design and the prefix is added at run time.
+    - Before the build it runs the app's own `resolveApiBase()` on this build's env and fails if the prefix is
+      empty (for example `VITE_API_BASE_URL=/`).
+    - After bundling it fails if any JS or HTML calls `fetch`/`EventSource`, or sets `href`/`src`/`action`/
+      `location.assign`, with a literal "/auth/…" or "/oauth2/…".
+  - Checked in a copy without `.env.local` (what Railway builds): the build passes and the bundle defaults to
+    `/api`. Put back on purpose, each fails: the old "" fallback (build and 4 unit tests fail), a
+    `fetch("/auth/refresh")` in the sign-in screen, and a direct `/oauth2/` link.
+  - 196 unit tests pass; `tsc --noEmit` is clean.
+  - Found, not changed: F13's local Docker check didn't catch this because there is no `Frontend/.dockerignore`, so
+    a local `docker build` copies `.env.local` into the image build. Adding one (with `.env*` and `!.env.example`)
+    would make local image builds match Railway's.

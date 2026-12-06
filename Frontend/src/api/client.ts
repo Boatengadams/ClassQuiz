@@ -1,3 +1,4 @@
+import { resolveApiBase } from "./base";
 import { endpoints } from "./endpoints";
 import type { ApiErrorBody, AuthResponse } from "./types";
 
@@ -74,8 +75,9 @@ function signOutLocally() {
   if (wasSignedIn) signedOutListeners.forEach((listener) => listener());
 }
 
+/** "/api" unless VITE_API_BASE_URL says otherwise (see ./base). */
 export function apiBase(): string {
-  return import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, "") ?? "";
+  return resolveApiBase(import.meta.env.VITE_API_BASE_URL);
 }
 
 /** Turns any failed response into an ApiError carrying the contract's {message, code, details}. */
