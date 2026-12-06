@@ -7,8 +7,11 @@
    checks in from about 5 km away and is refused.
 3. The lecturer's live screen shows a headcount of one and the flag.
 4. The student plays lap 1 (randomised order) and still sees the wait after a reload.
-5. The lecturer unlocks lap 2. The student plays it.
-6. The lecturer ends the quiz, and the student sees the final results.
+5. The student's live stream is dropped, as Railway does after 15 minutes. It must be back within 3 s with a new
+   ticket.
+6. The stream is dropped again with the student offline for about 9 s, and the lecturer unlocks lap 2 meanwhile.
+   Back online, the app reconnects within 3 s and lap 2 appears from the snapshot. The student plays it.
+7. The lecturer ends the quiz, and the student sees the final results.
 
 ## Before you run it
 

@@ -7,6 +7,9 @@ import { Api, devLogin, env, points, quizInput, type Course, type Venue } from "
  * so it is flagged), another outside (refused); the inside student plays lap 1 in their own order; the lecturer
  * sees the headcount and the flag, unlocks lap 2 and ends the quiz; the student sees the final results.
  *
+ * It also drops the student's live stream twice, as Railway does after 15 minutes (B12/F13): the app must come back
+ * within 3 s with a new ticket, and a lap unlocked while the stream was down must still arrive.
+ *
  * Side effects on the dev database: the dev lecturer's open lectures are closed first (the live screen always shows
  * an open lecture), and each run leaves one lecture and one quiz titled "E2E …".
  */
@@ -47,6 +50,52 @@ test.afterAll(async () => {
   await api.post(`/lecture-sessions/${session.id}/close`, undefined, [200, 409]);
 });
 
+/**
+ * Lets the test drop the page's live streams the way the browser sees Railway closing a response: the EventSource
+ * closes and fires `error`. Only in the test browser; the app is unchanged.
+ */
+async function trackStreams(context: BrowserContext) {
+  await context.addInitScript(() => {
+    const Native = window.EventSource;
+    const open = new Set<EventSource>();
+    class Tracked extends Native {
+      constructor(url: string | URL, init?: EventSourceInit) {
+        super(url, init);
+        open.add(this);
+      }
+      close() {
+        open.delete(this);
+        super.close();
+      }
+    }
+    window.EventSource = Tracked;
+    (window as unknown as { __dropStreams: () => number }).__dropStreams = () => {
+      const all = [...open];
+      for (const es of all) {
+        es.close();
+        es.dispatchEvent(new Event("error"));
+      }
+      return all.length;
+    };
+  });
+}
+
+/** Drops every open live stream of the page; returns how many there were. */
+const dropStreams = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __dropStreams: () => number }).__dropStreams());
+
+/** Every quiz event stream the page opens: when, and with which ticket. */
+function playStreams(page: Page): Array<{ at: number; ticket: string }> {
+  const opened: Array<{ at: number; ticket: string }> = [];
+  page.on("request", (r) => {
+    const url = new URL(r.url());
+    if (/\/quiz-runs\/[^/]+\/events$/.test(url.pathname)) {
+      opened.push({ at: Date.now(), ticket: url.searchParams.get("ticket") ?? "" });
+    }
+  });
+  return opened;
+}
+
 async function studentPage(
   browser: Browser,
   baseURL: string | undefined,
@@ -61,6 +110,7 @@ async function studentPage(
     viewport: { width: 390, height: 844 },
   });
   await devLogin(context.request, { role: "STUDENT", indexNumber });
+  await trackStreams(context);
   const page = await context.newPage();
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Check in to your lecture" })).toBeVisible();
@@ -125,6 +175,7 @@ test("a whole lecture: check-in, flags, two laps and the results", async ({ brow
   // ── students ──
   const a = await studentPage(browser, baseURL, inside, where.inside, 40);
   const b = await studentPage(browser, baseURL, outside, where.outside, 12);
+  const streams = playStreams(a.page);
 
   await test.step("the student outside the room is refused", async () => {
     await checkIn(b.page, session!.code, outside);
@@ -163,10 +214,46 @@ test("a whole lecture: check-in, flags, two laps and the results", async ({ brow
     });
   });
 
-  await test.step("lecturer unlocks lap 2; the student plays it", async () => {
+  await test.step("the stream drops (Railway: 15 min) and is back within 3 s with a new ticket", async () => {
+    await expect.poll(() => streams.length).toBeGreaterThan(0);
+    const before = streams.length;
+    const used = new Set(streams.map((s) => s.ticket));
+    const droppedAt = Date.now();
+    expect(await dropStreams(a.page)).toBeGreaterThan(0);
+    await expect.poll(() => streams.length, { timeout: 5_000 }).toBeGreaterThan(before);
+    expect(streams[before].at - droppedAt).toBeLessThanOrEqual(3_000);
+    expect(used.has(streams[before].ticket)).toBe(false);
+  });
+
+  await test.step("lap 2 unlocked while the stream is down arrives with the snapshot on reconnect", async () => {
+    // offline keeps the student disconnected (ticket requests fail) while the lecturer unlocks
+    let failedTickets = 0;
+    a.page.on("requestfailed", (r) => {
+      if (r.url().endsWith("/stream-tickets")) failedTickets++;
+    });
+    await a.context.setOffline(true);
+    const droppedAt = Date.now();
+    expect(await dropStreams(a.page)).toBeGreaterThan(0);
     await expect(desk.locator(".live-quiz__stats")).toContainText("1");
     await desk.getByRole("button", { name: "Unlock lap 2" }).click();
     await expect(desk.locator(".live-quiz__lap")).toHaveText("Lap 2 of 2 open");
+    // stay down ~9 s, long enough for any growing wait to pass 3 s; the student can't see lap 2 meanwhile
+    await a.page.waitForTimeout(Math.max(0, 9_000 - (Date.now() - droppedAt)));
+    await expect(a.page.getByText("Question 1 of 2", { exact: false })).toHaveCount(0);
+    expect(failedTickets).toBeGreaterThan(1);
+
+    const before = streams.length;
+    const backAt = Date.now();
+    await a.context.setOffline(false);
+    await expect.poll(() => streams.length, { timeout: 5_000 }).toBeGreaterThan(before);
+    // at most the 3 s wait, plus the ticket request
+    expect(streams[before].at - backAt).toBeLessThanOrEqual(3_500);
+    await expect(a.page.getByText("Question 1 of 2", { exact: false })).toBeVisible({
+      timeout: 5_000,
+    });
+  });
+
+  await test.step("the student plays lap 2", async () => {
     await playLap(a.page, 2, 2);
     await expect(
       a.page.getByRole("heading", { name: /Your results so far|Final results/ }),
