@@ -1,13 +1,15 @@
 # syntax=docker/dockerfile:1
 # ClassQuiz API: build with the Maven wrapper on a JDK, run the jar on a JRE as a non-root user.
+# No BuildKit cache mounts (Railway rejects them without a per-service id). The dependencies get their own layer
+# instead, so a change in src/ alone doesn't download them again. Tests are skipped here; CI runs them.
 
 FROM eclipse-temurin:21-jdk AS build
 WORKDIR /src
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
-RUN --mount=type=cache,target=/root/.m2 ./mvnw -q -B dependency:go-offline
+RUN ./mvnw -q -B -ntp dependency:go-offline
 COPY src/ src/
-RUN --mount=type=cache,target=/root/.m2 ./mvnw -q -B package -DskipTests \
+RUN ./mvnw -q -B -ntp -o package -DskipTests \
     && cp target/quiz-server-*.jar /app.jar
 
 FROM eclipse-temurin:21-jre

@@ -626,6 +626,16 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - `backup.sh` prunes inside the db container, because the archives are owned by the container's root.
   - The forwarded-header test checks both cases (trusted proxy: per client; untrusted: the header is ignored). It
     fails with the strategy set to `none`.
+  - Follow-up (6 Dec 2026, approved): Railway rejected the `Dockerfile` ("flag '--mount=type=cache,target=/root/.m2'
+    is missing an id argument"). Both cache mounts are gone, with no Railway-specific IDs. Dependencies keep their
+    own layer (`.mvn`, `mvnw` and `pom.xml` first, then `./mvnw -B -ntp dependency:go-offline`). Then `src/` and
+    `package -DskipTests` run offline (`-o`), so nothing missed by go-offline is fetched silently.
+    - Checked: `docker build --no-cache .` succeeds. With only a `src/` change, the go-offline layer stays CACHED.
+      The image runs as uid 10001 (`quiz`).
+    - `deploy/docker-compose.yml` (throwaway env, project `cq-check`, removed afterwards): db healthy, the app
+      started, `/` 200, `/api/courses` 401, `/api/dev/test-login` 404, the app runs as uid 10001.
+    - Now `deploy/railway/backend.Dockerfile` (B12) is the same build as `Dockerfile` and could be dropped, with
+      the Railway README pointing at `Dockerfile`. Not changed here.
 
 ## B12 – Railway deployment
 - **Depends on:** B11 (the Docker Compose setup stays)
