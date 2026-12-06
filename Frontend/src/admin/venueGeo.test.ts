@@ -6,6 +6,7 @@ import {
   polygonToCorners,
   validateVenue,
   venueError,
+  locationProblem,
 } from "./venueGeo";
 
 const square = [
@@ -135,5 +136,13 @@ describe("pasted GeoJSON", () => {
         }),
       ),
     ).toThrow("longitude first");
+  });
+});
+
+describe("locationProblem", () => {
+  it("explains a blocked permission, a timeout and an unavailable position", () => {
+    expect(locationProblem(1)).toContain("blocked");
+    expect(locationProblem(3)).toContain("too long");
+    expect(locationProblem(2)).toContain("isn't available");
   });
 });

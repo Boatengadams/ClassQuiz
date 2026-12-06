@@ -624,3 +624,21 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - Checked in Chrome with two tabs on the dev backend (throwaway MariaDB, test credentials): tab A saves, tab B
     gets "Changed elsewhere", Keep my changes saves B's title, and a fresh load shows it. No page errors.
   - 222 unit tests pass (2 new); `tsc --noEmit` and `pnpm build` are clean.
+
+## F21 – Student pages without staff links; venue map with live location and deeper zoom
+- **Depends on:** F16, F17
+- **May change:** `src/StudentEntryFlow.tsx`, `src/student/SignIn.tsx` (the staff link only), `src/student-flow.css`,
+  `src/admin/VenueMap.tsx`, `src/admin/venueGeo.ts`, `src/admin/venueGeo.test.ts`, `src/admin/admin.css`, this
+  task's Status/Notes (asked for by the user on 6 Dec 2026)
+- **Done when:** the student front page and the student sign-in page show no lecturer/admin sign-in link
+  (lecturers use `/login`, the admin `/admin`). The venue map has a "Show my live location" button that follows the
+  admin's position with a dot and accuracy circle (only in the browser, never sent), and zooms to level 22.
+- **Status:** done
+- **Notes:**
+  - Zoom: OpenStreetMap has tiles to level 19; levels 20–22 enlarge them (`maxNativeZoom`), so the picture gets
+    soft but corners can be placed more precisely. Sharper close-ups would need a satellite or aerial tile source
+    with its own terms; not added.
+  - Bug found while testing: a re-render changed the map container's `className` and wiped Leaflet's own classes,
+    so the map went blank once location was on. The container's class is now fixed.
+  - Checked in Chrome with a simulated GPS fix: the map centres on it at level 19, the dot and an 8 m circle show,
+    zoom-in stops at 22, and the front page has no staff link. No page errors.

@@ -178,9 +178,6 @@ function StartScreen({
         <Button variant="ghost" onClick={onPasskey} disabled={offline}>
           I already set up a passkey
         </Button>
-        <p className="field-helper">
-          Lecturer? <a href="/login">Sign in here</a>.
-        </p>
       </div>
     </SignInLayout>
   );

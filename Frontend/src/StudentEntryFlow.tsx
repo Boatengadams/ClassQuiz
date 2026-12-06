@@ -152,12 +152,7 @@ export default function StudentEntryFlow() {
           <SignInLayout
             offline={offline}
             action={
-              <>
-                <Button onClick={() => window.location.assign("/student")}>Student sign in</Button>
-                <a className="staff-signin-link" href="/login">
-                  Lecturer or admin? Sign in here
-                </a>
-              </>
+              <Button onClick={() => window.location.assign("/student")}>Student sign in</Button>
             }
           >
             <h1 className="checkin-title">Join your lecture</h1>

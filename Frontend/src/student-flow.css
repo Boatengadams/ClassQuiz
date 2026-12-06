@@ -1563,18 +1563,6 @@
   font: var(--type-caption);
 }
 
-.staff-signin-link {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--touch-target);
-  margin-top: var(--space-2);
-  color: var(--color-primary);
-  font: var(--type-label);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
 /* F19: one quiet glow instead of two shapes. The orange circle read as a grey blob behind forms and cards. */
 .student-layout {
   background:

@@ -167,3 +167,12 @@ function findPolygon(value: unknown): PolygonLike | null {
   }
   return null;
 }
+
+/** Plain-language reasons for a failed location request (GeolocationPositionError codes 1–3). */
+export function locationProblem(code: number): string {
+  if (code === 1)
+    return "Location is blocked for this site. Allow it in the browser's site settings to use it.";
+  if (code === 3)
+    return "Your location took too long. Move near a window or outside and try again.";
+  return "Your location isn't available right now. Turn on location on this device and try again.";
+}

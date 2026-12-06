@@ -548,3 +548,54 @@
 .venue-list__head h1 {
   letter-spacing: -0.01em;
 }
+
+/* F21: live location on the venue map. The button matches Leaflet's light controls and is 44 px for touch. */
+.venue-map .venue-map-locate {
+  display: grid;
+  place-items: center;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  border: 2px solid rgb(0 0 0 / 20%);
+  border-radius: 4px;
+  background: #fff;
+  color: #1f2937;
+  cursor: pointer;
+  background-clip: padding-box;
+}
+
+.venue-map .venue-map-locate[aria-pressed="true"] {
+  color: #0369a1;
+}
+
+.venue-map .venue-map-locate:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* The "you are here" dot and its accuracy circle (SVG paths drawn by Leaflet). */
+.venue-map .venue-map-you {
+  fill: #0284c7;
+  fill-opacity: 1;
+  stroke: #fff;
+  stroke-width: 3;
+}
+
+.venue-map .venue-map-accuracy {
+  fill: #0284c7;
+  fill-opacity: 0.12;
+  stroke: #0284c7;
+  stroke-opacity: 0.5;
+  stroke-width: 1;
+}
+
+.venue-map-note {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.venue-map-note.is-on {
+  color: var(--color-success);
+}
