@@ -109,6 +109,13 @@ nightly from cron, and copy the archives off the server:
 To restore, stop the stack. Then extract an archive, run
 `mariadb-backup --copy-back --target-dir=<dir>` into an empty data volume, and `chown -R mysql:mysql` it.
 
+## Deploying (Railway)
+
+The other option: three Railway services in EU West (Amsterdam). These are `mariadb` (private, with volume
+backups), `backend` (private, `deploy/railway/backend.Dockerfile`) and `web` (public: Caddy with the frontend build,
+from branch `frontend`). The step-by-step setup, startup check, cost estimate and usage limit are in
+[`deploy/railway/README.md`](deploy/railway/README.md).
+
 ## CI
 
 `.github/workflows/backend.yml` runs on pushes and pull requests to `backend`. It has three jobs:
