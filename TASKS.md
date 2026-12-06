@@ -750,3 +750,27 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - Found, not changed:
     - The 5-attempt bucket is in memory, like the other limits (fine with 1 replica).
     - An already-issued access token stays valid until it expires (15 minutes at most), as with logout.
+
+## B14 – Courses: several lecturers, admin assignment and a default room
+- **Depends on:** B4 (courses), B5 (venues), B6 (lecture sessions)
+- **May change:** `api/openapi.yaml` (Course, CourseInput, the new `/courses/{courseId}/lecturers` and
+  `/admin/lecturers` routes), a new migration `V11__course_lecturers.sql`, `src/main/java/com/quiz/course/**`,
+  `src/main/java/com/quiz/identity/**` (the admin lecturer list), and the course-ownership checks and queries in
+  `com/quiz/quiz/**`, `com/quiz/attendance/**`, `com/quiz/reporting/**`, `com/quiz/ai/**`; the matching tests
+  under `src/test/java/**`; `src/main/resources/db/seed.sql` (dev seed only); this task's Status/Notes
+  (approved by the user on 6 Dec 2026: the admin creates courses, adds the course to a venue, adds lecturers to
+  the course and students to it; several lecturers per course; the room is a default the lecturer can change
+  per lecture)
+- **Done when:**
+  - A course has any number of lecturers (`course_lecturers`). Each of them manages it exactly as the single owner
+    did before: register, quizzes, lectures, live view, reports, AI. `courses.lecturer_id` becomes `created_by`
+    (who made it) and decides nothing.
+  - A lecturer who creates a course is its first lecturer. An admin who creates one starts it with no lecturers.
+  - `PUT /courses/{courseId}/lecturers` (ADMIN) sets the course's lecturers (0–20 ids, each an existing lecturer
+    account, not the admin). Audited. `GET /admin/lecturers` (ADMIN) lists lecturer accounts (id, name, email).
+  - A course has an optional default room `venueId` (CourseInput and Course, with `venueName`). Deleting the
+    venue clears it. Opening a lecture still takes any venue.
+  - Course responses list `lecturers` (id, name) instead of `lecturerId` / `lecturerName`.
+  - Tests for every rule above, including a second lecturer reaching and a removed lecturer losing each area.
+- **Status:** in progress
+- **Notes:**

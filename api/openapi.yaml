@@ -547,6 +547,24 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
 
   # ───────────────────────────── Admin ─────────────────────────────
+  /admin/lecturers:
+    get:
+      tags: [Admin]
+      operationId: listLecturers
+      summary: Lecturer accounts, to add to courses
+      description: Every lecturer account (not the admin), ordered by name.
+      x-roles: [ADMIN]
+      responses:
+        "200":
+          description: The lecturers.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/LecturerAccount" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
   /admin/invites:
     get:
       tags: [Admin]
@@ -733,7 +751,7 @@ paths:
     get:
       tags: [Courses]
       operationId: listCourses
-      summary: Courses the caller manages (a lecturer's own; an admin's all)
+      summary: Courses the caller manages (a lecturer's, where they are one of its lecturers; an admin's all)
       x-roles: [LECTURER, ADMIN]
       responses:
         "200":
@@ -748,7 +766,10 @@ paths:
     post:
       tags: [Courses]
       operationId: createCourse
-      summary: Create a course owned by the caller
+      summary: Create a course
+      description: |
+        A lecturer who creates a course becomes its first lecturer. An admin's new course has no lecturers until
+        `PUT /courses/{courseId}/lecturers`.
       x-roles: [LECTURER, ADMIN]
       requestBody:
         required: true
@@ -764,6 +785,11 @@ paths:
         "400": { $ref: "#/components/responses/ValidationFailed" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "`venue_not_found` (the default room)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "409":
           description: "`course_exists` (same code and term)"
           content:
@@ -805,7 +831,11 @@ paths:
         "400": { $ref: "#/components/responses/ValidationFailed" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/CourseNotFound" }
+        "404":
+          description: "`course_not_found`, or `venue_not_found` (the default room)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "409":
           description: "`course_exists`"
           content:
@@ -827,6 +857,36 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+
+  /courses/{courseId}/lecturers:
+    parameters: [{ $ref: "#/components/parameters/CourseId" }]
+    put:
+      tags: [Courses]
+      operationId: setCourseLecturers
+      summary: Set who teaches a course
+      description: |
+        Replaces the course's lecturers. A removed lecturer loses access to the course at once (their open
+        pages get 404s). Audited with the ids added and removed.
+      x-roles: [ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CourseLecturers" }
+      responses:
+        "200":
+          description: The course with its new lecturers.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Course" }
+        "400":
+          description: "`validation_failed`, or `lecturer_not_found` (an id that isn't a lecturer account)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CourseNotFound" }
 
   # ───────────────────────────── Register ─────────────────────────────
   /courses/{courseId}/students:
@@ -2474,19 +2534,53 @@ components:
           maxLength: 5000
           description: Course offering content. Used to scope AI questions.
         term: { type: string, minLength: 2, maxLength: 30, examples: ["2026/27 S1"] }
+        venueId:
+          type: [string, "null"]
+          description: |
+            The course's usual room, one of the admin's venues. Pre-selected when a lecture opens; the lecturer can
+            still pick another venue that day. Null or absent: no default room. Unknown id: 404 `venue_not_found`.
     Course:
       type: object
-      required: [id, code, title, term, lecturerId, lecturerName, studentCount, createdAt]
+      required: [id, code, title, term, lecturers, venueId, venueName, studentCount, createdAt]
       properties:
         id: { type: string }
         code: { type: string }
         title: { type: string }
         description: { type: [string, "null"] }
         term: { type: string }
-        lecturerId: { type: string }
-        lecturerName: { type: string }
+        lecturers:
+          type: array
+          description: |
+            Everyone who teaches the course. Each manages it fully: register, quizzes, lectures, live view,
+            reports. Empty when an admin created it and hasn't added anyone yet. Ordered by name.
+          items: { $ref: "#/components/schemas/LecturerRef" }
+        venueId: { type: [string, "null"], description: "The default room, or null" }
+        venueName: { type: [string, "null"] }
         studentCount: { type: integer, minimum: 0 }
         createdAt: { type: string, format: date-time }
+    LecturerRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+    CourseLecturers:
+      type: object
+      required: [lecturerIds]
+      properties:
+        lecturerIds:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          items: { type: string }
+          description: The full new list. Lecturer accounts only (not the admin). An empty list is allowed.
+    LecturerAccount:
+      type: object
+      required: [id, name, email]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
     RegisterRowInput:
       type: object
       required: [name, refId, indexNumber]
