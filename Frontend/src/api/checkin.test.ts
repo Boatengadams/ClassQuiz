@@ -4,6 +4,9 @@ import {
   alreadyCheckedInAt,
   checkIn,
   checkInProblem,
+  checkInVenue,
+  outlinePoints,
+  roomLookupCode,
   currentPlay,
   formatAccuracy,
   LocationError,
@@ -95,6 +98,45 @@ describe("requests", () => {
     expect(await currentPlay()).toBeNull();
     mockFetch([{ status: 500, body: { message: "boom", code: "internal_error" } }]);
     await expect(currentPlay()).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
+describe("the room map", () => {
+  it("asks for the room of a normalised code", async () => {
+    const calls = mockFetch([
+      { status: 200, body: { venueName: "Great Hall", area: { type: "Polygon", coordinates: [] } } },
+    ]);
+    const room = await checkInVenue(" k7mq2x ");
+    expect(calls[0].url).toMatch(/\/checkin\/venue\?code=K7MQ2X$/);
+    expect(room.venueName).toBe("Great Hall");
+  });
+
+  it("looks a code up only when it is complete and new", () => {
+    expect(roomLookupCode("K7MQ", null)).toBeNull();
+    expect(roomLookupCode("k7mq2x", null)).toBe("K7MQ2X");
+    expect(roomLookupCode("K7MQ2X", "K7MQ2X")).toBeNull();
+    expect(roomLookupCode("K7MQ2Y", "K7MQ2X")).toBe("K7MQ2Y");
+    expect(roomLookupCode("K7MQ2O", null)).toBeNull();
+  });
+
+  it("turns the GeoJSON outline into lat/lng corners without the closing repeat", () => {
+    const area = {
+      type: "Polygon" as const,
+      coordinates: [
+        [
+          [-1.573, 6.674],
+          [-1.572, 6.674],
+          [-1.572, 6.6748],
+          [-1.573, 6.674],
+        ],
+      ],
+    };
+    expect(outlinePoints(area)).toEqual([
+      [6.674, -1.573],
+      [6.674, -1.572],
+      [6.6748, -1.572],
+    ]);
+    expect(outlinePoints({ type: "Polygon", coordinates: [] })).toEqual([]);
   });
 });
 

@@ -3977,3 +3977,76 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* F23: the lecture's room on a map, with counts only */
+.room-card {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.room-card__head h2 {
+  margin: 0;
+  font: var(--type-title);
+}
+
+.room-card__head p,
+.room-card__note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.room-card__map {
+  height: clamp(240px, 40vw, 380px);
+}
+
+.room-card__map.is-loading {
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+}
+
+.room-card__problem {
+  margin: 0;
+  color: var(--color-error);
+}
+
+.room-card__counts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.room-card__counts li {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-top-width: 4px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+}
+
+.room-card__counts strong {
+  font-size: var(--text-2xl);
+  font-variant-numeric: tabular-nums;
+}
+
+.room-card__counts span {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.room-card__counts .is-in {
+  border-top-color: var(--color-success);
+}
+
+.room-card__counts .is-refused {
+  border-top-color: var(--color-error);
+}
+
+.room-card__counts .is-flagged {
+  border-top-color: var(--color-warning);
+}

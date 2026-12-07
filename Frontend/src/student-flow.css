@@ -1581,3 +1581,29 @@
 .signin-message {
   animation: cq-rise-in var(--duration-base) var(--ease-standard);
 }
+
+/* F23: the room's outline under the student's reading */
+.checkin-room {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.checkin-room__map {
+  height: min(52vw, 280px);
+}
+
+.checkin-room__map.is-loading {
+  min-height: 220px;
+}
+
+.checkin-room figcaption {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.checkin-room figcaption strong {
+  color: var(--color-text);
+}

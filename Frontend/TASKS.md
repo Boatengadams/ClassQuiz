@@ -669,3 +669,43 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     Great Hall and two lecturers, removes and re-adds one; the second lecturer sees only that course and gets
     Great Hall pre-selected; on a phone the course switch keeps the room. No page errors. `pnpm e2e` passes.
   - 229 unit tests pass (6 new); `tsc --noEmit` and `pnpm build` are clean.
+
+## F23 – Maps everywhere: satellite view, the room on the student's check-in, the lecturer's and admin's room card
+- **Depends on:** F21, F22, B15
+- **May change:** `src/api/schema.d.ts` (regenerated), `src/api/types.ts`, `src/api/endpoints.ts`,
+  `src/api/checkin.ts` and its test, `src/api/lecture.ts` and its test, `src/components/mapLayers.ts` (new),
+  `src/components/RoomMap.tsx` and `src/components/RoomMap.css` (new), `src/admin/VenueMap.tsx`, `src/student/CheckIn.tsx`, `src/student-flow.css`,
+  `src/lecturer/LectureRoomCard.tsx` (new), `src/lecturer/LiveLecture.tsx`, `src/lecturer.css`,
+  `src/admin/AdminLectures.tsx` (new), `src/admin/adminRoutes.ts` and `src/admin/adminRoutes.test.ts` (new), `src/admin/AdminApp.tsx`,
+  `src/admin/admin.css`, this task's Status/Notes
+  (asked for by the user on 6 Dec 2026: "shows as in the Google map" for students, lecturers and the admin;
+  answers: all three places, inside/outside counts only for staff, satellite imagery without a Google key)
+- **Done when:**
+  - Every map uses satellite photos with road and place labels (Esri World Imagery, no key), with a switch to the
+    street map. The venue editor keeps live location and zoom 22.
+  - Student check-in: once the code is complete, the room's outline loads (`GET /checkin/venue`, once per code)
+    and the student's location reading is drawn on it with its accuracy circle. The screen never says
+    "inside" or "outside" itself: the server decides at check-in. The map code is lazy-loaded, so the student
+    entry route stays under 150 kB gzipped.
+  - Lecturer live view: a "Room" card with the outline and the live counts (checked in, turned away, flagged).
+    No student positions.
+  - Admin: a new **Lectures** tab lists recent lectures; opening one shows the same room card.
+  - Tests for the new helpers; `pnpm test`, `tsc` and `pnpm build` are clean.
+- **Status:** done
+- **Notes:**
+  - Satellite photos come from Esri's free World Imagery service (with its road and place-name layers) and need
+    no key. Its terms ask for the credit line shown on every map, and heavy commercial use needs an ArcGIS account;
+    the street map (OpenStreetMap) is one tap away on the layers button.
+  - The student map shows the outline, the phone's reading and its accuracy circle, and never says inside or
+    outside (AGENTS.md: the server decides). It uses the single reading taken by "Check location", not a live
+    watch. The room is looked up once per complete code; the lookup shares check-in's rate limit (B15).
+  - `RoomMap` is a region, not an image, so screen readers reach its zoom and layer buttons. Scroll-wheel zoom
+    is off on these read-only maps so the page still scrolls.
+  - The admin's Lectures tab follows each lecture's live stream, so counts update while check-in is open.
+  - Checked in Chrome on the dev backend (throwaway MariaDB, test students): the satellite editor; a student's map
+    appears only once the code is complete, then the dot after Check location (390 px, no sideways scroll);
+    a student outside is turned away; lecturer and admin room cards show 1 checked in, 1 turned away, 0 flagged;
+    the Satellite/Map switch works. No page errors. 235 unit tests pass (6 new); `tsc` and `pnpm build` are
+    clean; the student entry chunk is 7.6 kB gzipped and Leaflet stays in its own chunk.
+  - `pnpm e2e`: failed once on the first run after restarting the dev servers (output not kept), then passed twice
+    in a row unchanged.

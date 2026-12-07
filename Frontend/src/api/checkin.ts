@@ -1,7 +1,7 @@
 import { ApiError } from "./client";
 import { endpoints } from "./endpoints";
 import { studentRequest } from "./student";
-import type { CheckInRequest, CheckInResult, PlayState } from "./types";
+import type { CheckInRequest, CheckInResult, CheckInVenue, PlayState, RoomOutline } from "./types";
 
 /**
  * Check-in: the lecturer's code, the student's index number and their location. The server decides everything
@@ -33,6 +33,31 @@ export function validateCheckIn(form: CheckInForm): CheckInFormErrors {
   if (!index) errors.indexNumber = "Enter your index number.";
   else if (index.length > 30) errors.indexNumber = "An index number has at most 30 characters.";
   return errors;
+}
+
+/** The room of the open lecture with this code, to draw under the student's reading. Never an attempt. */
+export const checkInVenue = (code: string): Promise<CheckInVenue> =>
+  studentRequest<CheckInVenue>(`${endpoints.checkInVenue}?code=${encodeURIComponent(normalizeCode(code))}`);
+
+/** A map point. GeoJSON lists longitude first; maps want latitude first. */
+export type MapPoint = [lat: number, lng: number];
+
+/** The outline's corners as map points, without GeoJSON's closing repeat of the first corner. */
+export function outlinePoints(area: RoomOutline): MapPoint[] {
+  const ring = area.coordinates[0] ?? [];
+  const points = ring
+    .filter((p) => p.length >= 2)
+    .map(([lng, lat]) => [lat, lng] as MapPoint);
+  const [first] = points;
+  const last = points[points.length - 1];
+  if (points.length > 1 && first[0] === last[0] && first[1] === last[1]) points.pop();
+  return points;
+}
+
+/** Look the room up only for a complete code, and only once per code (lookups share check-in's rate limit). */
+export function roomLookupCode(code: string, lastLooked: string | null): string | null {
+  const clean = normalizeCode(code);
+  return CODE_PATTERN.test(clean) && clean !== lastLooked ? clean : null;
 }
 
 export const checkIn = (body: CheckInRequest): Promise<CheckInResult> =>

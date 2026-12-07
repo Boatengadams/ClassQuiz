@@ -23,7 +23,7 @@ export const endpoints = {
   passkeyRegistrationOptions: "/passkeys/registration/options", passkeyRegistration: "/passkeys/registration",
   passkeyAuthenticationOptions: "/passkeys/authentication/options", passkeyAuthentication: "/passkeys/authentication",
   myPasskeys: "/students/me/passkeys",
-  checkIn: "/checkin", playCurrent: "/play/current", streamTickets: "/stream-tickets",
+  checkIn: "/checkin", checkInVenue: "/checkin/venue", playCurrent: "/play/current", streamTickets: "/stream-tickets",
   runState: (runId: string) => `/quiz-runs/${encodeURIComponent(runId)}/state`,
   runLap: (runId: string, lap: number) => `/quiz-runs/${encodeURIComponent(runId)}/laps/${lap}`,
   runAnswers: (runId: string) => `/quiz-runs/${encodeURIComponent(runId)}/answers`,

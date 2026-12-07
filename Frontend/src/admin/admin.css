@@ -612,3 +612,14 @@
 .admin-page__head--action > div {
   flex: 1 1 320px;
 }
+
+/* F23: the satellite/map switch, a 44 px target on touch screens */
+.venue-map .leaflet-control-layers-toggle {
+  width: var(--touch-target);
+  height: var(--touch-target);
+}
+
+.admin-lecture {
+  display: grid;
+  gap: var(--space-4);
+}

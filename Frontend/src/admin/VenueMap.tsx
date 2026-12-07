@@ -4,13 +4,7 @@ import "@geoman-io/leaflet-geoman-free";
 import "leaflet/dist/leaflet.css";
 import "@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css";
 import { locationProblem, type Corner } from "./venueGeo";
-
-/** KNUST, Kumasi: where the map opens when there is no outline yet. */
-const DEFAULT_CENTER: L.LatLngExpression = [6.6745, -1.5716];
-
-/** OpenStreetMap has tiles up to 19; past that Leaflet enlarges them, so corners can be placed more precisely. */
-const NATIVE_ZOOM = 19;
-const MAX_ZOOM = 22;
+import { addBaseLayers, DEFAULT_CENTER, MAX_ZOOM, NATIVE_ZOOM } from "../components/mapLayers";
 
 type Locating = "off" | "waiting" | "on";
 
@@ -20,7 +14,7 @@ function cornersOf(layer: L.Polygon): Corner[] {
 }
 
 /**
- * A Leaflet map (OpenStreetMap tiles) with Geoman tools for one outline: draw a polygon or rectangle, drag its
+ * A Leaflet map (satellite photos, or the street map) with Geoman tools for one outline: draw a polygon or rectangle, drag its
  * corners, move it or remove it. Drawing a new shape replaces the old one. Remount it (key) to load another venue.
  */
 export default function VenueMap({
@@ -46,12 +40,7 @@ export default function VenueMap({
       maxZoom: MAX_ZOOM,
       zoomControl: true,
     });
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: MAX_ZOOM,
-      maxNativeZoom: NATIVE_ZOOM,
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    }).addTo(map);
+    addBaseLayers(map);
 
     let outline: L.Polygon | null = null;
     const report = () => changeRef.current(outline ? cornersOf(outline) : null);

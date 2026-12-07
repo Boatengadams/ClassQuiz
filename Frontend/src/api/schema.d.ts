@@ -828,6 +828,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/checkin/venue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The room of the lecture with this code, to draw on the student's map
+         * @description For the check-in screen: the open lecture's room name and outline, drawn under the student's own position.
+         *     The server still decides inside/outside at `POST /checkin`; this lookup never counts as an attempt and
+         *     stores nothing. The same code checks as check-in apply (passkey, open session, the student on that
+         *     course's register). It shares check-in's rate limit (20 calls per student per 10 minutes, lookups and
+         *     check-ins together), so it never adds to a student's code guesses.
+         */
+        get: operations["checkInVenue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quizzes": {
         parameters: {
             query?: never;
@@ -1731,6 +1755,10 @@ export interface components {
             /** @description The quiz run to play next (lap 1 is already unlocked), or null when the lecture has no quiz. */
             runId?: string | null;
         };
+        CheckInVenue: {
+            venueName: string;
+            area: components["schemas"]["GeoJsonPolygon"];
+        };
         LectureLive: {
             lectureSessionId: string;
             status: components["schemas"]["LectureSessionStatus"];
@@ -1740,6 +1768,11 @@ export interface components {
             checkedIn: number;
             registerSize: number;
             flagged: number;
+            /**
+             * @description Students who tried and were turned away (outside the room, GPS too rough, wrong index…) and aren't
+             *     checked in. A count only; no positions are kept.
+             */
+            refused: number;
             /** @description Flagged check-ins, newest first (at most 100). */
             flags: components["schemas"]["CheckIn"][];
             quiz: components["schemas"]["RunLive"] | null;
@@ -4032,6 +4065,59 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    checkInVenue: {
+        parameters: {
+            query: {
+                /** @description The lecture code. Case-insensitive. */
+                code: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The room. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckInVenue"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description `forbidden` (not a student), `passkey_required`, `not_enrolled` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unknown_code` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `session_closed` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
         };
     };
     listQuizzes: {

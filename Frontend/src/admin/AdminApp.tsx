@@ -19,6 +19,7 @@ import "./admin.css";
 const AdminVenues = lazy(() => import("./AdminVenues"));
 const AdminInvites = lazy(() => import("./AdminInvites"));
 const AdminCourses = lazy(() => import("./AdminCourses"));
+const AdminLectures = lazy(() => import("./AdminLectures"));
 const AdminStudents = lazy(() => import("./AdminStudents"));
 
 type Gate =
@@ -32,6 +33,7 @@ const SECTIONS: { section: AdminSection; label: string }[] = [
   { section: "invites", label: "Invites" },
   { section: "courses", label: "Courses" },
   { section: "students", label: "Students" },
+  { section: "lectures", label: "Lectures" },
 ];
 
 /**
@@ -113,6 +115,7 @@ export default function AdminApp() {
   let content: ReactNode;
   if (route.page === "invites") content = <AdminInvites />;
   else if (route.page === "students") content = <AdminStudents />;
+  else if (route.page === "lectures") content = <AdminLectures />;
   else if (route.page === "courses" || route.page === "course")
     content = (
       <AdminCourses

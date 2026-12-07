@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Button, Card, Icon } from "../components/Foundation";
 import Modal from "../components/Modal";
+import LectureRoomCard from "./LectureRoomCard";
 import { listCourses } from "../api/courses";
 import {
   closeLectureSession,
@@ -588,6 +589,8 @@ function LiveView({ session, onNew }: { session: LectureSession; onNew: () => vo
           )}
         </Card>
       </div>
+
+      <LectureRoomCard venueId={session.venueId} venueName={session.venueName} live={live} />
 
       <section className="live-flags" aria-labelledby="live-flags-title">
         <h2 id="live-flags-title">Flagged check-ins</h2>

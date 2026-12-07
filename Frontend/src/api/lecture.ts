@@ -100,6 +100,37 @@ export const readyQuizzes = (quizzes: QuizSummary[]) => quizzes.filter((q) => q.
 
 // ── what the live screen shows ──
 
+export const getVenueRecord = (id: string) =>
+  request<VenueRecord>(`${endpoints.venues}/${encodeURIComponent(id)}`);
+
+/** The admin's list of recent lectures, newest first. */
+export const listRecentLectureSessions = (limit = 50) =>
+  request<LectureSessionPage>(`${endpoints.lectureSessions}?limit=${limit}`);
+
+/** The room card's counts. Counts only: no student positions are kept or shown. */
+export function roomCounts(live: Pick<LectureLive, "checkedIn" | "refused" | "flagged"> | null) {
+  if (!live) return null;
+  const people = (n: number) => (n === 1 ? "1 student" : `${n} students`);
+  return [
+    { key: "in", value: live.checkedIn, label: "Checked in", detail: `${people(live.checkedIn)} in` },
+    {
+      key: "refused",
+      value: live.refused,
+      label: "Turned away",
+      detail:
+        live.refused === 0
+          ? "Nobody turned away"
+          : `${people(live.refused)} tried and couldn't check in (outside the room, GPS too rough, wrong index)`,
+    },
+    {
+      key: "flagged",
+      value: live.flagged,
+      label: "Flagged",
+      detail: live.flagged === 0 ? "Nothing flagged" : `${people(live.flagged)} to look at`,
+    },
+  ] as const;
+}
+
 /** "6 / 60" and a 0–100 share for the bar (0 when the register is empty). */
 export function headcount(live: Pick<LectureLive, "checkedIn" | "registerSize">) {
   const share =

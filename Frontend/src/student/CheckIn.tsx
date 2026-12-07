@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, Icon, TextInput } from "../components/Foundation";
 import { ApiError } from "../api/client";
 import {
@@ -6,17 +6,27 @@ import {
   alreadyCheckedInAt,
   checkIn,
   checkInProblem,
+  checkInVenue,
   formatAccuracy,
   normalizeCode,
+  outlinePoints,
   readLocation,
+  roomLookupCode,
   validateCheckIn,
   MAX_ACCURACY_M,
   type CheckInFormErrors,
   type CheckInProblem,
   type Fix,
+  type MapPoint,
 } from "../api/checkin";
 import type { CheckInResult } from "../api/types";
 import { SignInLayout, SignInMessage } from "./SignInParts";
+
+/** The map (and Leaflet) loads only once there is a room to show. */
+const RoomMap = lazy(() => import("../components/RoomMap"));
+
+/** The room of the code typed, for the map. Lookup errors stay quiet: check-in itself explains them. */
+type Room = { code: string; name: string; outline: MapPoint[] };
 
 /** A reading older than this is taken again before sending. */
 const FIX_MAX_AGE_MS = 30_000;
@@ -50,6 +60,29 @@ export default function CheckIn({
   const [problem, setProblem] = useState<CheckInProblem | null>(null);
   const [sending, setSending] = useState(false);
   const codeInput = useRef<HTMLInputElement>(null);
+  const [room, setRoom] = useState<Room | null>(null);
+  const lookedUp = useRef<string | null>(null);
+
+  // a complete code loads its room's outline once (lookups share check-in's rate limit)
+  useEffect(() => {
+    if (offline) return;
+    const next = roomLookupCode(code, lookedUp.current);
+    if (!next) return;
+    lookedUp.current = next;
+    let current = true;
+    checkInVenue(next)
+      .then((venue) => {
+        if (current) setRoom({ code: next, name: venue.venueName, outline: outlinePoints(venue.area) });
+      })
+      .catch(() => {
+        if (current) setRoom(null);
+      });
+    return () => {
+      current = false;
+    };
+  }, [code, offline]);
+
+  const shownRoom = room && room.code === normalizeCode(code) && room.outline.length >= 3 ? room : null;
 
   async function locate(): Promise<Fix> {
     setReading({ state: "reading" });
@@ -181,6 +214,28 @@ export default function CheckIn({
         />
 
         <LocationPanel reading={reading} busy={sending} onCheck={() => void checkLocation()} />
+
+        {shownRoom && (
+          <figure className="checkin-room">
+            <Suspense fallback={<div className="room-map checkin-room__map is-loading" aria-hidden="true" />}>
+              <RoomMap
+                className="checkin-room__map"
+                outline={shownRoom.outline}
+                reading={reading.state === "done" ? reading.fix : null}
+                label={`Map of ${shownRoom.name}${reading.state === "done" ? " with your location" : ""}`}
+              />
+            </Suspense>
+            <figcaption>
+              <strong>{shownRoom.name}</strong>
+              <span>
+                {reading.state === "done"
+                  ? "The dot is your phone's reading and the circle how rough it is. "
+                  : "Press Check location to see where you are on it. "}
+                Your lecturer's system decides when you press Check in.
+              </span>
+            </figcaption>
+          </figure>
+        )}
       </form>
     </SignInLayout>
   );

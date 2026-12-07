@@ -11,6 +11,7 @@ import {
   openRequest,
   quizActions,
   readyQuizzes,
+  roomCounts,
   timeLeft,
   unlockLap,
   validateOpenForm,
@@ -58,9 +59,26 @@ const live = (over: Partial<LectureLive> = {}): LectureLive => ({
   checkedIn: 12,
   registerSize: 60,
   flagged: 0,
+  refused: 0,
   flags: [],
   quiz: run(),
   ...over,
+});
+
+describe("the room card", () => {
+  it("shows counts only, with plain words", () => {
+    expect(roomCounts(null)).toBeNull();
+    const counts = roomCounts(live({ checkedIn: 1, refused: 2, flagged: 0 }))!;
+    expect(counts.map((c) => [c.key, c.value])).toEqual([
+      ["in", 1],
+      ["refused", 2],
+      ["flagged", 0],
+    ]);
+    expect(counts[0].detail).toBe("1 student in");
+    expect(counts[1].detail).toMatch(/^2 students tried and couldn't check in/);
+    expect(counts[2].detail).toBe("Nothing flagged");
+    expect(roomCounts(live({ refused: 0 }))![1].detail).toBe("Nobody turned away");
+  });
 });
 
 describe("opening a lecture", () => {
