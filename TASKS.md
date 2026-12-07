@@ -855,3 +855,31 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     their own quiz runs stay listed.
   - The lecturer names use a fixed `IN (?, ?, …)` list built from the number of courses, values bound.
   - 288 backend tests pass (2 new).
+
+## B18 – Classes: groups of students (CS1, CS2…) whose courses keep their registers in sync
+- **Depends on:** B4 (registers), B14
+- **May change:** `api/openapi.yaml` (the `/classes` routes and schemas, `class_*` error codes, the `ImportRow`
+  reason `student_in_other_class`), `src/main/resources/db/migration/V12__classes.sql` (new),
+  `src/main/java/com/quiz/course/Class*.java` (new), `src/main/java/com/quiz/course/RegisterRepository.java`
+  (sync helpers), `src/test/java/com/quiz/course/ClassesApiTest.java` (new),
+  `src/test/java/com/quiz/db/FlywayMigrationTest.java` and `LegacyDatabaseBaselineTest.java` (expect version 12),
+  this task's Status/Notes
+  (asked for on 7 Dec 2026. Decisions: one class per student; registers kept in sync; add by CSV, one by one or
+  picking existing students; admin and lecturers)
+- **Done when:**
+  - A class has a unique name, members (name, ref, index; the ref is never returned) and assigned courses. A student
+    is in at most one class.
+  - Every member is on the register of every assigned course (rows marked with the class). Adding a member or
+    assigning a course adds rows; removing a member or unassigning a course removes only the rows the class added
+    (a row the course had already is kept). Past attendance and quiz results are untouched.
+  - Linked students keep their protections: adding one needs the ref they linked with (same rate limit and audit
+    as the register); removing one from a class, or unassigning/deleting in a way that removes their rows, needs
+    an admin and a reason.
+  - Admin or any lecturer creates a class; its creator or an admin renames it, deletes it and changes members.
+    Assigning/unassigning a course needs the right to manage that course. Members are shown to the admin, the
+    creator and the lecturers of the class's courses; others see only the name and counts.
+  - "Pick existing students": search the register rows the caller can see (admin: all), and add them by index; the
+    server copies name and ref, the ref never leaves the server.
+  - Every change audited. Tests for every rule.
+- **Status:** in progress
+- **Notes:**

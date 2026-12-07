@@ -90,6 +90,8 @@ tags:
     description: Course offerings.
   - name: Register
     description: Each course's student list (name, ref ID, index number).
+  - name: Classes
+    description: Groups of students (CS1, CS2…). A class's students are kept on the registers of its courses.
   - name: Venues
     description: Lecture venue outlines as GeoJSON polygons.
   - name: Lecture sessions
@@ -998,6 +1000,333 @@ paths:
             right or wrong (so the limit can't be used to test refs). Wrong refs and refused attempts are audited.
           headers:
             Retry-After: { schema: { type: integer } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /classes:
+    get:
+      tags: [Classes]
+      operationId: listClasses
+      summary: Every class, with its courses and size
+      description: |
+        All classes by name. `canManage` says whether the caller may rename, delete and change the members (an admin,
+        or the lecturer who created it); `canSeeMembers` whether they may list the members (also the lecturers of
+        the class's courses).
+      x-roles: [LECTURER, ADMIN]
+      responses:
+        "200":
+          description: The classes.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SchoolClass" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Classes]
+      operationId: createClass
+      summary: Create a class
+      x-roles: [LECTURER, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ClassInput" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SchoolClass" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: "`class_name_taken`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /classes/{classId}:
+    parameters: [{ $ref: "#/components/parameters/ClassId" }]
+    get:
+      tags: [Classes]
+      operationId: getClass
+      summary: One class with its members
+      description: "`members` is empty unless `canSeeMembers`. Members by name. The ref ID is never returned."
+      x-roles: [LECTURER, ADMIN]
+      responses:
+        "200":
+          description: The class.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClassDetail" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/ClassNotFound" }
+    patch:
+      tags: [Classes]
+      operationId: renameClass
+      summary: Rename a class (its creator or an admin)
+      x-roles: [LECTURER, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ClassInput" }
+      responses:
+        "200":
+          description: Renamed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SchoolClass" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/ClassNotFound" }
+        "409":
+          description: "`class_name_taken`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      tags: [Classes]
+      operationId: deleteClass
+      summary: Delete a class (its creator or an admin)
+      description: |
+        Removes the register rows the class added to its courses. When that removes a linked student, only an admin
+        with a `reason` may do it.
+      x-roles: [LECTURER, ADMIN]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ClassChangeReason" }
+      responses:
+        "204": { description: Deleted. }
+        "400":
+          description: "`reason_required`, `validation_failed`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "`forbidden`, `student_linked` (a lecturer would remove a linked student)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404": { $ref: "#/components/responses/ClassNotFound" }
+  /classes/{classId}/members:
+    parameters: [{ $ref: "#/components/parameters/ClassId" }]
+    post:
+      tags: [Classes]
+      operationId: addClassMember
+      summary: Add one student to a class (its creator or an admin)
+      description: The student joins the register of every course the class has.
+      x-roles: [LECTURER, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterRowInput" }
+      responses:
+        "201":
+          description: Added.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClassMember" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/ClassNotFound" }
+        "409":
+          description: |
+            `duplicate_index` / `duplicate_ref` (already in this class), `student_in_other_class`
+            (`details.className`), `ref_mismatch_linked`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /classes/{classId}/members/import:
+    parameters: [{ $ref: "#/components/parameters/ClassId" }]
+    post:
+      tags: [Classes]
+      operationId: importClassMembers
+      summary: Import a class list CSV (its creator or an admin)
+      description: The same file rules and per-row report as a course register import; duplicates are against this class.
+      x-roles: [LECTURER, ADMIN]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, contentMediaType: text/csv }
+      responses:
+        "200":
+          description: Per-row report.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportReport" }
+        "400":
+          description: "`validation_failed`, `csv_header_invalid`, `csv_unreadable`, `too_many_rows`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/ClassNotFound" }
+        "413": { $ref: "#/components/responses/FileTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedFileType" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /classes/{classId}/members/existing:
+    parameters: [{ $ref: "#/components/parameters/ClassId" }]
+    post:
+      tags: [Classes]
+      operationId: addExistingClassMembers
+      summary: Add students already on a register (its creator or an admin)
+      description: |
+        By index number. The server copies the name and ref from a register row the caller can see (an admin: any;
+        a lecturer: their courses'), so the ref never travels. Reported per index like an import.
+      x-roles: [LECTURER, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ExistingStudents" }
+      responses:
+        "200":
+          description: Per-student report.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportReport" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/ClassNotFound" }
+  /classes/{classId}/candidates:
+    parameters: [{ $ref: "#/components/parameters/ClassId" }]
+    get:
+      tags: [Classes]
+      operationId: searchClassCandidates
+      summary: Search students already on a register, to add to a class
+      description: |
+        Matches name or index (at least 2 characters), at most 20, among the register rows the caller can see.
+        `className` is the class they are in now, if any.
+      x-roles: [LECTURER, ADMIN]
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 2, maxLength: 60 }
+      responses:
+        "200":
+          description: Matches.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ClassCandidate" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/ClassNotFound" }
+  /classes/{classId}/members/{indexNumber}:
+    parameters:
+      - { $ref: "#/components/parameters/ClassId" }
+      - name: indexNumber
+        in: path
+        required: true
+        schema: { type: string }
+    delete:
+      tags: [Classes]
+      operationId: removeClassMember
+      summary: Remove a student from a class (its creator or an admin)
+      description: |
+        Removes the register rows the class added for them. A linked student needs an admin and a `reason`.
+      x-roles: [LECTURER, ADMIN]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ClassChangeReason" }
+      responses:
+        "204": { description: Removed. }
+        "400":
+          description: "`reason_required`, `validation_failed`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "`forbidden`, `student_linked`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: "`class_not_found`, `member_not_found`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /classes/{classId}/courses/{courseId}:
+    parameters:
+      - { $ref: "#/components/parameters/ClassId" }
+      - { $ref: "#/components/parameters/CourseId" }
+    put:
+      tags: [Classes]
+      operationId: assignClassCourse
+      summary: Assign a course to a class (anyone who manages the course)
+      description: |
+        Every member joins the course's register. A member whose index or ref is already on it keeps that row
+        (`kept` counts them). Assigning twice changes nothing.
+      x-roles: [LECTURER, ADMIN]
+      responses:
+        "200":
+          description: Assigned.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClassCourseSync" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "`class_not_found`, `course_not_found`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      tags: [Classes]
+      operationId: unassignClassCourse
+      summary: Unassign a course from a class (anyone who manages the course)
+      description: |
+        Removes the register rows the class added on that course. When that removes a linked student, only an admin
+        with a `reason` may do it.
+      x-roles: [LECTURER, ADMIN]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ClassChangeReason" }
+      responses:
+        "200":
+          description: Unassigned.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClassCourseSync" }
+        "400":
+          description: "`reason_required`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "`forbidden`, `student_linked`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: "`class_not_found`, `course_not_found`, `class_course_not_found`"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -2236,6 +2565,11 @@ components:
       schema: { type: string }
 
   parameters:
+    ClassId:
+      name: classId
+      in: path
+      required: true
+      schema: { type: string }
     CourseId:
       name: courseId
       in: path
@@ -2356,6 +2690,11 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
     CourseNotFound:
       description: "`course_not_found` (also when it belongs to another lecturer)"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    ClassNotFound:
+      description: "`class_not_found`"
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -2735,6 +3074,75 @@ components:
           items: { $ref: "#/components/schemas/RegisterRow" }
         nextCursor: { type: [string, "null"] }
         total: { type: integer, minimum: 0, description: "Rows matching the filter." }
+    ClassInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 60, examples: ["CS1"] }
+    ClassCourseRef:
+      type: object
+      required: [id, code, title]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        title: { type: string }
+    SchoolClass:
+      type: object
+      required: [id, name, studentCount, courses, createdBy, canManage, canSeeMembers]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        studentCount: { type: integer, minimum: 0 }
+        courses:
+          type: array
+          items: { $ref: "#/components/schemas/ClassCourseRef" }
+        createdBy: { type: string, description: "The creator's name." }
+        canManage: { type: boolean }
+        canSeeMembers: { type: boolean }
+    ClassMember:
+      type: object
+      required: [indexNumber, name, linked, addedAt]
+      properties:
+        indexNumber: { type: string }
+        name: { type: string }
+        linked: { type: boolean }
+        addedAt: { type: string, format: date-time }
+    ClassDetail:
+      allOf:
+        - { $ref: "#/components/schemas/SchoolClass" }
+        - type: object
+          required: [members]
+          properties:
+            members:
+              type: array
+              items: { $ref: "#/components/schemas/ClassMember" }
+    ClassChangeReason:
+      type: object
+      properties:
+        reason: { type: string, minLength: 5, maxLength: 500 }
+    ExistingStudents:
+      type: object
+      required: [indexNumbers]
+      properties:
+        indexNumbers:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items: { type: string, minLength: 1, maxLength: 30 }
+    ClassCandidate:
+      type: object
+      required: [indexNumber, name, className]
+      properties:
+        indexNumber: { type: string }
+        name: { type: string }
+        className: { type: [string, "null"] }
+    ClassCourseSync:
+      type: object
+      required: [added, kept, removed]
+      properties:
+        added: { type: integer, minimum: 0, description: "Register rows the class added." }
+        kept: { type: integer, minimum: 0, description: "Members already on the register (row kept as it was)." }
+        removed: { type: integer, minimum: 0, description: "Register rows the class removed." }
     ImportReport:
       type: object
       required: [imported, skipped, rows]
@@ -2754,11 +3162,14 @@ components:
         status: { type: string, enum: [imported, skipped] }
         reason:
           type: [string, "null"]
-          enum: [missing_field, invalid_name, invalid_ref, invalid_index, duplicate_in_file, duplicate_index, duplicate_ref, ref_mismatch_linked, null]
+          enum: [missing_field, invalid_name, invalid_ref, invalid_index, duplicate_in_file, duplicate_index, duplicate_ref, ref_mismatch_linked, student_in_other_class, not_found, null]
           description: |
             Set when skipped. `duplicate_index` / `duplicate_ref` mean already on this course's register;
             `duplicate_in_file` means repeated earlier in the same file; `ref_mismatch_linked` means the index
-            belongs to a linked student and the row's ref differs from the one they linked with.
+            belongs to a linked student and the row's ref differs from the one they linked with. For a class import
+            (B18) the duplicates are against the class, `student_in_other_class` means the index is already in
+            another class, and `not_found` (adding existing students) means no register row the caller can see.
+            For "add existing students" `row` is the position in the list, from 1.
 
     # ── Venues ──
     GeoJsonPolygon:
