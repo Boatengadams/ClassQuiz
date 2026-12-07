@@ -7,7 +7,8 @@ import {
   revokeInvite,
 } from "../api/admin";
 import { ApiError } from "../api/client";
-import type { Invite, InviteCreated } from "../api/types";
+import { listLecturerAccounts } from "../api/courses";
+import type { Invite, InviteCreated, LecturerAccount } from "../api/types";
 import { Button, EmptyState, Icon, TextInput } from "../components/Foundation";
 import Modal from "../components/Modal";
 import { SkeletonList } from "../components/Skeleton";
@@ -38,9 +39,18 @@ export default function AdminInvites() {
   const [revoking, setRevoking] = useState<Invite | null>(null);
   const [revokeBusy, setRevokeBusy] = useState(false);
   const [revokeError, setRevokeError] = useState("");
+  const [joined, setJoined] = useState<
+    | { state: "loading" }
+    | { state: "error"; message: string }
+    | { state: "ready"; items: LecturerAccount[] }
+  >({ state: "loading" });
 
   function load() {
     setList({ state: "loading" });
+    setJoined({ state: "loading" });
+    listLecturerAccounts()
+      .then((items) => setJoined({ state: "ready", items }))
+      .catch((error: unknown) => setJoined({ state: "error", message: adminErrorMessage(error) }));
     listInvites()
       .then((page) =>
         setList({
@@ -174,6 +184,45 @@ export default function AdminInvites() {
           </div>
         </section>
       )}
+
+      <section aria-labelledby="joined-title">
+        <div className="admin-section-head">
+          <h2 id="joined-title">
+            Lecturers who have joined{joined.state === "ready" ? ` (${joined.items.length})` : ""}
+          </h2>
+        </div>
+        {joined.state === "loading" && <SkeletonList rows={2} label="Loading lecturers" />}
+        {joined.state === "error" && (
+          <EmptyState
+            icon="warning"
+            title="Couldn't load the lecturers"
+            description={joined.message}
+            action={
+              <Button variant="secondary" onClick={load}>
+                Try again
+              </Button>
+            }
+          />
+        )}
+        {joined.state === "ready" && joined.items.length === 0 && (
+          <p className="admin-muted">
+            No lecturers yet. They appear here as soon as they sign up with their invite link.
+          </p>
+        )}
+        {joined.state === "ready" && joined.items.length > 0 && (
+          <ul className="admin-list">
+            {joined.items.map((lecturer) => (
+              <li key={lecturer.id} className="admin-list__item">
+                <div>
+                  <strong>{lecturer.name}</strong>
+                  <small>{lecturer.email}</small>
+                </div>
+                <span className="admin-status admin-status--used">Joined</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section aria-labelledby="invite-list-title">
         <div className="admin-section-head">

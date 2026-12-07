@@ -11,7 +11,7 @@ import {
 import { afterRestore, initialStep, stepForUser, type SignInStep } from "../api/studentSignIn";
 import LinkAccount from "./LinkAccount";
 import PasskeyStep from "./PasskeyStep";
-import { SetupSteps, SignInLayout, SignInMessage } from "./SignInParts";
+import { GoogleButton, SetupSteps, SignInLayout, SignInMessage } from "./SignInParts";
 import "../student-flow.css";
 
 function useOnline(): boolean {
@@ -148,16 +148,14 @@ function StartScreen({
     <SignInLayout
       offline={offline}
       action={
-        <Button
+        <GoogleButton
           loading={leaving}
           disabled={offline || leaving}
           onClick={() => {
             setLeaving(true);
             window.location.assign(googleSignInUrl());
           }}
-        >
-          Continue with Google
-        </Button>
+        />
       }
     >
       <SetupSteps current={1} />
@@ -192,14 +190,14 @@ function ReadyScreen({
   offline: boolean;
   onSignOut: () => void;
 }) {
+  // signed in: the lecture code is the next thing to do, so go there
+  useEffect(() => {
+    window.location.replace("/");
+  }, []);
   return (
     <SignInLayout
       offline={offline}
-      action={
-        <Button variant="secondary" onClick={onSignOut}>
-          Sign out
-        </Button>
-      }
+      action={<Button onClick={() => window.location.replace("/")}>Enter a lecture code</Button>}
     >
       <div className="signin-ready">
         <span className="signin-ready__mark" aria-hidden="true">
@@ -216,7 +214,10 @@ function ReadyScreen({
             <dd className="signin-index">{user.indexNumber}</dd>
           </div>
         </dl>
-        <p>When your lecturer gives you the class code, you'll enter it here to check in.</p>
+        <p>Taking you to check-in…</p>
+        <Button variant="ghost" onClick={onSignOut}>
+          Not you? Sign out
+        </Button>
       </div>
     </SignInLayout>
   );

@@ -7,7 +7,7 @@ import {
   type StudentUser,
 } from "../api/student";
 import { canAddDevice } from "../api/studentSignIn";
-import { SetupSteps, SignInLayout, SignInMessage } from "./SignInParts";
+import { GoogleButton, SetupSteps, SignInLayout, SignInMessage } from "./SignInParts";
 
 /**
  * A passkey makes this phone the student's: check-in needs a session that came from one.
@@ -121,9 +121,9 @@ export default function PasskeyStep({
             You already have 2 devices. Lost one? Ask your admin to reset your passkeys.
           </p>
         )}
-        <Button variant="ghost" onClick={onRestart} disabled={busy}>
+        <GoogleButton variant="ghost" onClick={onRestart} disabled={busy}>
           Continue with Google instead
-        </Button>
+        </GoogleButton>
       </div>
     </SignInLayout>
   );

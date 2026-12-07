@@ -1607,3 +1607,24 @@
 .checkin-room figcaption strong {
   color: var(--color-text);
 }
+
+/* F24: Google's logo on a white chip, so its colours show on any button */
+.google-chip {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-inline-end: var(--space-1);
+  border-radius: var(--radius-full);
+  background: #fff; /* Google's logo needs a white ground */
+}
+
+/* F24: the front page's code box opens the sign-in sheet */
+.landing-code input {
+  cursor: pointer;
+}
+
+.landing-code .landing-code__hint {
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}

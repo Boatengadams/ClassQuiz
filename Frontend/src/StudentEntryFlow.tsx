@@ -5,6 +5,7 @@ import { currentPlay } from "./api/checkin";
 import CheckIn, { CheckedInScreen, type CheckedIn } from "./student/CheckIn";
 import { SignInLayout, SignInMessage } from "./student/SignInParts";
 import QuizPlayFlow from "./QuizPlay";
+import Landing from "./student/Landing";
 import "./student-flow.css";
 
 export function StudentLayout({
@@ -146,36 +147,8 @@ export default function StudentEntryFlow() {
         </SignInLayout>
       );
     case "sign-in":
-      if (screen.reason === "signed-out") {
-        // The front page (F17): students start here; lecturers and admins have their own sign-in.
-        return (
-          <SignInLayout
-            offline={offline}
-            action={
-              <Button onClick={() => window.location.assign("/student")}>Student sign in</Button>
-            }
-          >
-            <h1 className="checkin-title">Join your lecture</h1>
-            <p className="checkin-lead">
-              Check in to the lecture with your lecturer's code, then play the quiz.
-            </p>
-            <ol className="landing-steps">
-              <li>
-                <strong>Sign in with your student Google account.</strong>
-                <span>The first time, you link it with your index and ref number and add a passkey.</span>
-              </li>
-              <li>
-                <strong>Enter the lecture code and your index number.</strong>
-                <span>Your lecturer shows the code in the room.</span>
-              </li>
-              <li>
-                <strong>Play the quiz.</strong>
-                <span>Lap 1 opens as soon as you're checked in.</span>
-              </li>
-            </ol>
-          </SignInLayout>
-        );
-      }
+      // the front page (F24): the lecture-code box first; tapping it asks the student to sign in
+      if (screen.reason === "signed-out") return <Landing offline={offline} />;
       return (
         <SignInLayout
           offline={offline}

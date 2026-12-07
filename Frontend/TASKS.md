@@ -709,3 +709,36 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     clean; the student entry chunk is 7.6 kB gzipped and Leaflet stays in its own chunk.
   - `pnpm e2e`: failed once on the first run after restarting the dev servers (output not kept), then passed twice
     in a row unchanged.
+
+## F24 – Joined lecturers on Invites, the Google logo, and a front page that starts with the lecture code
+- **Depends on:** F17, F22, F23
+- **May change:** `src/admin/AdminInvites.tsx`, `src/admin/admin.css`, `src/StudentEntryFlow.tsx`,
+  `src/student/Landing.tsx` (new), `src/student/SignIn.tsx`, `src/student/SignInParts.tsx`,
+  `src/student/PasskeyStep.tsx`, `src/student-flow.css`, this task's Status/Notes
+  (asked for by the user on 7 Dec 2026)
+- **Done when:**
+  - Admin → Invites lists the lecturers who have joined (name and email, from `GET /admin/lecturers`), reloaded
+    with the invites, so a lecturer who signed up with an invite shows up at once.
+  - Every student "Continue with Google" button shows the real Google "G" logo.
+  - The front page (signed out) shows a lecture-code box. Tapping or typing in it, or pressing Join, opens a sheet
+    asking the student to continue with Google (or use their passkey). Signed-in students see check-in as before.
+  - After sign-up or sign-in finishes at /student, the student goes straight to check-in instead of a dead-end
+    "You're signed in" page (which stays only as a fallback with an "Enter a lecture code" button).
+  - `pnpm test`, `tsc` and `pnpm build` are clean; checked in Chrome.
+- **Status:** done
+- **Notes:**
+  - The lecturer picker on the course form already listed invited lecturers once they had signed up (checked:
+    an invite → sign-up → the new lecturer appears in the picker and on Invites). What was missing was a place
+    to see them; Invites now shows "Lecturers who have joined". If the live site doesn't list them, the backend
+    with `GET /admin/lecturers` (B14) isn't deployed yet: push `backend` first.
+  - The Google "G" uses Google's own colours on a white chip, as Google's sign-in branding asks; those four
+    colours and the white are the only raw colour values added.
+  - The front page's code box is read-only: tapping it, typing a character or pressing Enter opens the sign-in
+    sheet; Tab and Escape keep their usual jobs. Nothing typed is kept (no storage).
+  - /student, once signed in, goes straight to check-in ("/"). The old "You're signed in" card shows only for
+    the moment before the redirect, with "Enter a lecture code" and "Not you? Sign out".
+  - `src/admin/admin.css` was listed but didn't need a change (the joined list reuses the invite list styles).
+  - Checked in Chrome on the dev backend (throwaway MariaDB): sign-up with an invite, the Invites list and the
+    course picker, the front page and its sheet at 390 px, the Google logo on /student, and a signed-in student
+    sent from /student to check-in. No page errors. 235 unit tests pass; `tsc` and `pnpm build` are clean
+    (student entry chunk 7.95 kB gzipped).
