@@ -220,7 +220,12 @@ ids). Railway first built `main` (README only); the backend service must use bra
       pre-selects the course's room. Migration **V11** copies each course's current owner into `course_lecturers`,
       so nobody loses a course. **Push `backend` first and let it deploy before `frontend`**: the new frontend
       reads the new course fields.
-    - Checked on 6 Dec: 229 frontend unit tests, 276 backend tests, and the full `pnpm e2e` lecture all pass.
+    - **B15 + F23: maps.** Every map is a satellite view with road names (Esri imagery, no key; the layers
+      button switches to the street map). Students see the room outline and their own reading before checking in;
+      the server still decides. The lecturer's live view and the admin's new **Lectures** tab show the room with
+      counts only (checked in, turned away, flagged). Again **push `backend` first**: the new screens use
+      `GET /checkin/venue` and the `refused` count.
+    - Checked on 7 Dec: 235 frontend unit tests, 280 backend tests, and the full `pnpm e2e` lecture pass.
     - B13: `PUT /auth/password`.
     - F18: "Change password" in the admin portal header and in the lecturer profile dialog. It also fixes that
       dialog showing unstyled on lecturer pages.
