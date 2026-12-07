@@ -294,6 +294,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/students/me/courses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in student's courses, with lectures held and attended
+         * @description The courses whose register has the student's linked index number, by code. Only the caller's own data.
+         */
+        get: operations["myCourses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/students/me/quizzes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The quizzes the signed-in student played, newest first, with their score
+         * @description Every quiz run the student was served questions in (at most 100, newest first). `correct` and `total` count
+         *     only the questions this student was served. Open one with `GET /quiz-runs/{runId}/result`, and its
+         *     answers with `GET /quiz-runs/{runId}/review` once `answersReleased`. Only the caller's own data.
+         */
+        get: operations["myQuizzes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/students/me/passkeys": {
         parameters: {
             query?: never;
@@ -1946,6 +1988,34 @@ export interface components {
         };
         /** @description Share of served questions answered correctly (0–1). */
         Accuracy: number;
+        StudentCourse: {
+            id: string;
+            code: string;
+            title: string;
+            term: string;
+            /** @description The names of the course's lecturers. */
+            lecturers: string[];
+            /** @description Lectures held (opened) for the course. */
+            lectures: number;
+            /** @description Of those, the ones this student is marked present at. */
+            attended: number;
+        };
+        StudentQuiz: {
+            runId: string;
+            quizTitle: string;
+            courseCode: string;
+            courseTitle: string;
+            /**
+             * Format: date-time
+             * @description When the lecture opened.
+             */
+            playedAt: string;
+            ended: boolean;
+            answersReleased: boolean;
+            correct: number;
+            /** @description Questions this student was served. */
+            total: number;
+        };
         StudentResult: components["schemas"]["RankingSnapshot"] & {
             runId: string;
             title: string;
@@ -2777,6 +2847,66 @@ export interface operations {
                 };
             };
             429: components["responses"]["RateLimited"];
+        };
+    };
+    myCourses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The courses. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentCourse"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `forbidden` (not a student), `passkey_required` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    myQuizzes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The quizzes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentQuiz"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `forbidden` (not a student), `passkey_required` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     listMyPasskeys: {

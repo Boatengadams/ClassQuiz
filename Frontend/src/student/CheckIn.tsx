@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button, Icon, TextInput } from "../components/Foundation";
 import { ApiError } from "../api/client";
 import {
@@ -55,10 +55,13 @@ export default function CheckIn({
   offline,
   onCheckedIn,
   onSignIn,
+  corner,
 }: {
   offline: boolean;
   onCheckedIn: (value: CheckedIn) => void;
   onSignIn: (reason: "passkey" | "expired") => void;
+  /** The profile button, top right. */
+  corner?: ReactNode;
 }) {
   const [code, setCode] = useState("");
   const [indexNumber, setIndexNumber] = useState("");
@@ -209,6 +212,7 @@ export default function CheckIn({
   return (
     <SignInLayout
       offline={offline}
+      corner={corner}
       action={
         <Button
           type="submit"
@@ -220,7 +224,7 @@ export default function CheckIn({
         </Button>
       }
     >
-      <h1 className="visually-hidden">Check in to your lecture</h1>
+      <h1 className="code-only__title">Enter code to join</h1>
 
       {problem && (
         <div className="checkin-problem">

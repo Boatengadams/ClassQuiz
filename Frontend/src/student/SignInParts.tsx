@@ -7,10 +7,13 @@ export function SignInLayout({
   children,
   offline,
   action,
+  corner,
 }: {
   children: ReactNode;
   offline: boolean;
   action?: ReactNode;
+  /** Top right of the brand row: the signed-in student's profile button. */
+  corner?: ReactNode;
 }) {
   return (
     <div className="student-layout">
@@ -26,6 +29,7 @@ export function SignInLayout({
               <ClassQuizLogo />
             </span>
             <strong>Class Quiz</strong>
+            {corner && <span className="signin-brand__corner">{corner}</span>}
           </div>
           {children}
         </div>

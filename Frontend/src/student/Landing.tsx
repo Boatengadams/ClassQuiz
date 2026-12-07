@@ -23,7 +23,7 @@ export default function Landing({ offline }: { offline: boolean }) {
       }
     >
       <div className="code-only">
-        <h1 className="visually-hidden">Join your lecture</h1>
+        <h1 className="code-only__title">Enter code to join</h1>
         <label className="checkin-code landing-code">
           <span className="visually-hidden">Lecture code</span>
           <input
@@ -51,23 +51,14 @@ export default function Landing({ offline }: { offline: boolean }) {
         title="Sign in to join"
         description="Check-in needs your student account. Continue with Google; the first time, you link it to your course register and add a passkey."
         actions={
-          <>
-            <GoogleButton
-              loading={leaving}
-              disabled={offline || leaving}
-              onClick={() => {
-                setLeaving(true);
-                window.location.assign(googleSignInUrl());
-              }}
-            />
-            <Button
-              variant="ghost"
-              onClick={() => window.location.assign("/student")}
-              disabled={offline}
-            >
-              I already set up a passkey
-            </Button>
-          </>
+          <GoogleButton
+            loading={leaving}
+            disabled={offline || leaving}
+            onClick={() => {
+              setLeaving(true);
+              window.location.assign(googleSignInUrl());
+            }}
+          />
         }
       />
     </SignInLayout>

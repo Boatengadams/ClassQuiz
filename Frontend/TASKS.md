@@ -826,3 +826,36 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - Checked in Chrome on the dev backend (throwaway MariaDB, a deliberately invalid Gemini key): the menu and
     sub-tabs on all three pages, no sub-tabs elsewhere, and the AI dialog's message. No page errors.
     238 unit tests pass; `tsc` and `pnpm build` clean.
+
+## F28 – The student's profile: courses, quizzes and review; "Enter code to join"; no passkey button
+- **Depends on:** F26, B17
+- **May change:** `src/api/schema.d.ts` (regenerated), `src/api/types.ts`, `src/api/endpoints.ts`,
+  `src/api/history.ts` and `src/api/history.test.ts` (new), `src/StudentEntryFlow.tsx`, `src/student/Profile.tsx`
+  (new), `src/student/CheckIn.tsx`, `src/student/Landing.tsx`, `src/student/SignIn.tsx`,
+  `src/student/SignInParts.tsx`, `src/student-flow.css`, `e2e/lecture.e2e.ts` (the check-in heading it waits
+  for, and a time limit on the "Start lap 1" click), this task's Status/Notes (asked for on 7 Dec 2026)
+- **Done when:**
+  - "Enter code to join" shows above the code box on the front page and on check-in.
+  - A signed-in student has a profile button (their initials) at the top. The profile shows their name and index
+    number, **My courses** (lectures attended of held, lecturers) and **My quizzes** (course, quiz, date, score),
+    and Sign out. Opening a quiz shows its results; **Review answers** opens once the lecturer releases them
+    (the existing result and review screens). Loading, empty and error states.
+  - "I already set up a passkey" is gone from the sign-in sheet and from /student (a returning student's phone
+    signs in by itself; after Google, a student with a passkey is asked for it anyway).
+  - Admin: Invites and Lecture history already sit under Lecturers (F27); nothing to change.
+  - Tests for the helpers; `pnpm test`, `tsc`, `pnpm build` clean; checked in Chrome.
+- **Status:** done
+- **Notes:**
+  - The profile button shows the student's initials (top right of check-in) and opens the profile; the bottom
+    button there goes back to "Enter code to join". Sign out returns to the front page.
+  - Quiz results and review reuse `FinalResultsScreen` and `AnswerReviewScreen` with `GET /quiz-runs/{id}/result`
+    and `/review`; Review answers stays off until the lecturer releases them.
+  - A returning student without the refresh cookie still gets the passkey step after Google (`afterRestore`),
+    so removing "I already set up a passkey" loses no way in.
+  - The e2e failures seen in F23 and F26 ("Question 1 of 3" never seen) were the test, not the app: it clicked
+    "Start lap 1" just as the app moved on to lap 1 by itself, and the click waited with no time limit. The
+    trace showed the question on screen the whole time. The click now gives up after 2 s.
+  - Checked in Chrome on the dev backend (throwaway MariaDB): heading on both screens; initials button; courses
+    (attended 1 of 1, lecturer); a played quiz with 1 / 2; results with Review off before release and the review
+    after; back to the code box; no passkey button in the sheet or on /student. No page errors.
+    241 unit tests pass (3 new); `tsc`, `pnpm build` and `pnpm e2e` pass.

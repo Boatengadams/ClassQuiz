@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Button, OfflineBanner } from "./components/Foundation";
-import { restoreStudent } from "./api/student";
+import { restoreStudent, signOutStudent, type StudentUser } from "./api/student";
+import { initials } from "./api/history";
 import { currentPlay } from "./api/checkin";
 import CheckIn, { CheckedInScreen, type CheckedIn } from "./student/CheckIn";
 import { SignInLayout, SignInMessage } from "./student/SignInParts";
 import QuizPlayFlow from "./QuizPlay";
 import Landing from "./student/Landing";
+import Profile from "./student/Profile";
 import "./student-flow.css";
 
 export function StudentLayout({
@@ -44,7 +46,8 @@ type Screen =
       checkedInAt: string | null;
       runId: string | null;
     }
-  | { name: "quiz"; runId: string };
+  | { name: "quiz"; runId: string }
+  | { name: "profile" };
 
 /** How long "Checked in" shows before lap 1 opens on its own. */
 const CHECKED_IN_PAUSE_MS = 2_000;
@@ -57,6 +60,7 @@ export default function StudentEntryFlow() {
   const [screen, setScreen] = useState<Screen>({ name: "loading" });
   const [offline, setOffline] = useState(!navigator.onLine);
   const [attempt, setAttempt] = useState(0);
+  const [user, setUser] = useState<StudentUser | null>(null);
 
   useEffect(() => {
     const online = () => setOffline(false);
@@ -77,6 +81,7 @@ export default function StudentEntryFlow() {
         if (!alive) return;
         if (!user) return setScreen({ name: "sign-in", reason: "signed-out" });
         if (!user.passkeyVerified) return setScreen({ name: "sign-in", reason: "passkey" });
+        setUser(user);
         // already checked in to a lecture whose quiz is running (a reload, or a second tab)
         const play = await currentPlay();
         if (!alive) return;
@@ -184,10 +189,33 @@ export default function StudentEntryFlow() {
           onCheckIn={() => setScreen({ name: "check-in" })}
         />
       );
+    case "profile":
+      return user ? (
+        <Profile
+          user={user}
+          offline={offline}
+          onBack={() => setScreen({ name: "check-in" })}
+          onSignOut={() => {
+            void signOutStudent().finally(() => window.location.replace("/"));
+          }}
+        />
+      ) : null;
     default:
       return (
         <CheckIn
           offline={offline}
+          corner={
+            user ? (
+              <button
+                type="button"
+                className="student-avatar"
+                aria-label={`Your profile: ${user.name}`}
+                onClick={() => setScreen({ name: "profile" })}
+              >
+                {initials(user.name)}
+              </button>
+            ) : undefined
+          }
           onCheckedIn={(value) => void onCheckedIn(value)}
           onSignIn={(reason) => setScreen({ name: "sign-in", reason })}
         />

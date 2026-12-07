@@ -1,0 +1,192 @@
+import { useEffect, useState } from "react";
+import { Button, Icon } from "../components/Foundation";
+import { SkeletonList } from "../components/Skeleton";
+import { attendanceText, listMyCourses, listMyQuizzes, quizScore, quizStatus } from "../api/history";
+import { getResult, getReview, playProblem } from "../api/play";
+import type { StudentUser } from "../api/student";
+import type { PlayReviewQuestion, StudentCourse, StudentQuiz, StudentResult } from "../api/types";
+import { AnswerReviewScreen, FinalResultsScreen } from "../StudentResults";
+import { SignInLayout, SignInMessage } from "./SignInParts";
+
+type Load<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; items: T[] };
+
+type View =
+  | { name: "list" }
+  | { name: "result"; runId: string; result: StudentResult | null }
+  | { name: "review"; result: StudentResult | null; questions: PlayReviewQuestion[] };
+
+const when = (iso: string) =>
+  new Date(iso).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
+
+const problemText = (error: unknown) => playProblem(error).message;
+
+/**
+ * The signed-in student's page: who they are, their courses (lectures attended), the quizzes they played with
+ * their score, and each quiz's results and answer review (once the lecturer releases the answers).
+ */
+export default function Profile({
+  user,
+  offline,
+  onBack,
+  onSignOut,
+}: {
+  user: StudentUser;
+  offline: boolean;
+  onBack: () => void;
+  onSignOut: () => void;
+}) {
+  const [courses, setCourses] = useState<Load<StudentCourse>>({ state: "loading" });
+  const [quizzes, setQuizzes] = useState<Load<StudentQuiz>>({ state: "loading" });
+  const [view, setView] = useState<View>({ name: "list" });
+  const [problem, setProblem] = useState("");
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    setCourses({ state: "loading" });
+    setQuizzes({ state: "loading" });
+    listMyCourses()
+      .then((items) => alive && setCourses({ state: "ready", items }))
+      .catch((error: unknown) => alive && setCourses({ state: "error", message: problemText(error) }));
+    listMyQuizzes()
+      .then((items) => alive && setQuizzes({ state: "ready", items }))
+      .catch((error: unknown) => alive && setQuizzes({ state: "error", message: problemText(error) }));
+    return () => {
+      alive = false;
+    };
+  }, [attempt]);
+
+  async function openResult(runId: string) {
+    setProblem("");
+    setView({ name: "result", runId, result: null });
+    try {
+      const result = await getResult(runId);
+      setView({ name: "result", runId, result });
+    } catch (error) {
+      setView({ name: "list" });
+      setProblem(problemText(error));
+    }
+  }
+
+  async function openReview(runId: string, result: StudentResult | null) {
+    try {
+      setView({ name: "review", result, questions: await getReview(runId) });
+    } catch (error) {
+      setView({ name: "list" });
+      setProblem(problemText(error));
+    }
+  }
+
+  if (view.name === "result") {
+    return (
+      <FinalResultsScreen
+        result={view.result}
+        offline={offline}
+        onReview={() => void openReview(view.runId, view.result)}
+        onDone={() => setView({ name: "list" })}
+      />
+    );
+  }
+  if (view.name === "review") {
+    return (
+      <AnswerReviewScreen
+        questions={view.questions}
+        result={view.result}
+        offline={offline}
+        onBack={() => setView({ name: "list" })}
+      />
+    );
+  }
+
+  return (
+    <SignInLayout
+      offline={offline}
+      action={
+        <Button onClick={onBack}>
+          <Icon name="play" size={18} /> Enter code to join
+        </Button>
+      }
+    >
+      <section className="profile-head" aria-labelledby="profile-name">
+        <h1 id="profile-name">{user.name}</h1>
+        <p>
+          Index number <strong className="signin-index">{user.indexNumber}</strong>
+        </p>
+        <Button variant="ghost" size="sm" onClick={onSignOut}>
+          Sign out
+        </Button>
+      </section>
+
+      {problem && <SignInMessage>{problem}</SignInMessage>}
+
+      <section className="profile-section" aria-labelledby="my-courses">
+        <h2 id="my-courses">My courses</h2>
+        {courses.state === "loading" && <SkeletonList rows={2} label="Loading your courses" />}
+        {courses.state === "error" && <Retry message={courses.message} onRetry={() => setAttempt((n) => n + 1)} />}
+        {courses.state === "ready" && courses.items.length === 0 && (
+          <p className="profile-empty">You aren't on a course register yet. Ask your lecturer.</p>
+        )}
+        {courses.state === "ready" && courses.items.length > 0 && (
+          <ul className="profile-list">
+            {courses.items.map((course) => (
+              <li key={course.id} className="profile-item">
+                <span className="profile-item__code">{course.code}</span>
+                <strong>{course.title}</strong>
+                <span>
+                  {attendanceText(course)}
+                  {course.lecturers.length > 0 ? ` · ${course.lecturers.join(", ")}` : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="profile-section" aria-labelledby="my-quizzes">
+        <h2 id="my-quizzes">My quizzes</h2>
+        {quizzes.state === "loading" && <SkeletonList rows={3} label="Loading your quizzes" />}
+        {quizzes.state === "error" && <Retry message={quizzes.message} onRetry={() => setAttempt((n) => n + 1)} />}
+        {quizzes.state === "ready" && quizzes.items.length === 0 && (
+          <p className="profile-empty">No quizzes yet. They appear here after you play one in a lecture.</p>
+        )}
+        {quizzes.state === "ready" && quizzes.items.length > 0 && (
+          <ul className="profile-list">
+            {quizzes.items.map((quiz) => {
+              const score = quizScore(quiz);
+              return (
+                <li key={quiz.runId}>
+                  <button
+                    type="button"
+                    className="profile-item profile-item--button"
+                    onClick={() => void openResult(quiz.runId)}
+                    disabled={offline}
+                  >
+                    <span className="profile-item__code">
+                      {quiz.courseCode} · {when(quiz.playedAt)}
+                    </span>
+                    <strong>{quiz.quizTitle}</strong>
+                    <span className={quiz.answersReleased ? "is-ready" : ""}>{quizStatus(quiz)}</span>
+                    <span className="profile-item__score" aria-label={`Score ${score.text}`}>
+                      {score.text}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+    </SignInLayout>
+  );
+}
+
+function Retry({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="profile-retry">
+      <SignInMessage>{message}</SignInMessage>
+      <Button variant="secondary" size="sm" onClick={onRetry}>
+        <Icon name="refresh" size={16} /> Try again
+      </Button>
+    </div>
+  );
+}

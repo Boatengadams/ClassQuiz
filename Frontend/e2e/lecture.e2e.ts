@@ -113,7 +113,7 @@ async function studentPage(
   await trackStreams(context);
   const page = await context.newPage();
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Check in to your lecture" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Enter code to join" })).toBeVisible();
   return { context, page };
 }
 
@@ -198,7 +198,8 @@ test("a whole lecture: check-in, flags, two laps and the results", async ({ brow
     // the app may move on to lap 1 by itself; press Start only if it is still offered
     const start = a.page.getByRole("button", { name: "Start lap 1" });
     await expect(start.or(a.page.locator(".question-card p"))).toBeVisible();
-    if (await start.isVisible()) await start.click().catch(() => undefined);
+    // the app may move on in the same moment: a short click timeout, never an endless wait
+    if (await start.isVisible()) await start.click({ timeout: 2_000 }).catch(() => undefined);
     const order = await playLap(a.page, 1, 3);
     expect([...order].sort()).toEqual(
       [1, 2, 3].map((n) => `E2E lap 1 question ${n}: which option is right?`),

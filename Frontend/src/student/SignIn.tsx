@@ -118,7 +118,6 @@ export default function SignIn() {
         <StartScreen
           offline={offline}
           message={step.message}
-          onPasskey={() => setStep({ name: "passkey-signin", user: null })}
           onRetry={
             step.message?.startsWith("Can't reach")
               ? () => {
@@ -135,12 +134,10 @@ export default function SignIn() {
 function StartScreen({
   offline,
   message,
-  onPasskey,
   onRetry,
 }: {
   offline: boolean;
   message?: string;
-  onPasskey: () => void;
   onRetry?: () => void;
 }) {
   const [leaving, setLeaving] = useState(false);
@@ -173,9 +170,6 @@ function StartScreen({
             <Icon name="refresh" size={20} /> Try again
           </Button>
         )}
-        <Button variant="ghost" onClick={onPasskey} disabled={offline}>
-          I already set up a passkey
-        </Button>
       </div>
     </SignInLayout>
   );
