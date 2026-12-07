@@ -881,3 +881,36 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     changed: the chunk is about 9 kB gzipped).
   - Checked in Chrome (390 px): splash after ~0.2 s, code box after ~1.7 s; no animation under reduced motion;
     no page errors. 241 unit tests pass; `tsc` and `pnpm build` clean.
+
+## F30 – Classes: create CS1, CS2…, add students, assign courses (admin portal and lecturer area)
+- **Depends on:** B18, F22
+- **May change:** `src/api/schema.d.ts` (regenerated), `src/api/types.ts`, `src/api/endpoints.ts`,
+  `src/api/classes.ts` and `src/api/classes.test.ts` (new), `src/classes/ClassesArea.tsx` (new),
+  `src/lecturer/RegisterImportDialog.tsx` (optional upload/title/reason props, so classes reuse it),
+  `src/admin/adminRoutes.ts` and its test, `src/admin/AdminApp.tsx`, `src/LecturerApp.tsx` (Classes page and menu
+  item only), `src/lecturer.css`, this task's Status/Notes (asked for on 7 Dec 2026)
+- **Done when:**
+  - Admin → **Classes** and the lecturer area's **Classes** list classes (name, students, courses) and create one.
+  - A class page: rename and delete (its creator or an admin); its courses with **Assign a course** (courses the
+    caller manages, when they manage the class) and unassign; its students (when allowed) with **Import CSV**,
+    **Add student**, **Add existing** (search by name or index) and remove. Linked students: removal asks an
+    admin for a reason, and a lecturer is told to ask an admin.
+  - Results say what happened ("12 added to the register, 1 already there"); every error code has a message.
+  - Tests for the API module; `pnpm test`, `tsc`, `pnpm build` clean; checked in Chrome.
+- **Status:** done
+- **Notes:**
+  - One `ClassesArea` serves Admin → Classes (/admin/classes) and the lecturer menu's Classes (/lecturer/classes).
+    The buttons follow `canManage` / `canSeeMembers` from the server; a course chip's unassign button shows only for
+    courses the caller manages; "Assign a course" only when they manage the class.
+  - The CSV import reuses `RegisterImportDialog` (new optional `upload`, `title`, `reasonText` props; a course's
+    register import is unchanged).
+  - Removing a linked student asks for a reason up front; any other removal that turns out to need one (a course or
+    class with linked students) asks after the server says `reason_required`; a lecturer gets the "ask an admin"
+    message.
+  - Found, not changed (locked, `src/api/ai.ts`): `aiErrorMessage` reads `error.body.details.resetsAt`, but
+    `ApiError.body` already is the details, so the cap message never shows the reset date.
+  - Checked in Chrome on the dev backend (throwaway MariaDB): created CS1, added one student, imported a CSV
+    (2 in, 1 repeated row skipped), assigned DEV101 ("3 students added to DEV101's register"), CS-001 refused in
+    CS2 ("already in CS1"), added an existing register student (their own course row kept), removed a student
+    (off the register); DEV101's lecturer sees CS1's students without the edit buttons and can unassign DEV101.
+    No page errors. 246 unit tests pass (5 new); `tsc` and `pnpm build` clean.

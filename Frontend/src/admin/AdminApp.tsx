@@ -22,6 +22,7 @@ const AdminInvites = lazy(() => import("./AdminInvites"));
 const AdminCourses = lazy(() => import("./AdminCourses"));
 const AdminLectures = lazy(() => import("./AdminLectures"));
 const AdminLecturers = lazy(() => import("./AdminLecturers"));
+const ClassesArea = lazy(() => import("../classes/ClassesArea"));
 const AdminStudents = lazy(() => import("./AdminStudents"));
 
 type Gate =
@@ -34,6 +35,7 @@ const SECTIONS: { section: AdminSection; label: string }[] = [
   { section: "venues", label: "Venues" },
   { section: "lecturers", label: "Lecturers" },
   { section: "courses", label: "Courses" },
+  { section: "classes", label: "Classes" },
   { section: "students", label: "Students" },
 ];
 
@@ -117,6 +119,14 @@ export default function AdminApp() {
   if (route.page === "invites") content = <AdminInvites />;
   else if (route.page === "students") content = <AdminStudents />;
   else if (route.page === "lectures") content = <AdminLectures />;
+  else if (route.page === "classes" || route.page === "class")
+    content = (
+      <ClassesArea
+        classId={route.page === "class" ? route.id : null}
+        onOpen={(id) => go({ page: "class", id })}
+        onBack={() => go({ page: "classes" })}
+      />
+    );
   else if (route.page === "lecturers")
     content = (
       <AdminLecturers

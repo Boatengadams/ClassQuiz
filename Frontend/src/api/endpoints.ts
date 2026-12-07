@@ -34,6 +34,16 @@ export const endpoints = {
   runUnlock: (runId: string) => `/quiz-runs/${encodeURIComponent(runId)}/unlock`,
   runEnd: (runId: string) => `/quiz-runs/${encodeURIComponent(runId)}/end`,
   runReleaseAnswers: (runId: string) => `/quiz-runs/${encodeURIComponent(runId)}/release-answers`,
+  classes: "/classes",
+  schoolClass: (id: string) => `/classes/${encodeURIComponent(id)}`,
+  classMembers: (id: string) => `/classes/${encodeURIComponent(id)}/members`,
+  classImport: (id: string) => `/classes/${encodeURIComponent(id)}/members/import`,
+  classExisting: (id: string) => `/classes/${encodeURIComponent(id)}/members/existing`,
+  classCandidates: (id: string) => `/classes/${encodeURIComponent(id)}/candidates`,
+  classMember: (id: string, index: string) =>
+    `/classes/${encodeURIComponent(id)}/members/${encodeURIComponent(index)}`,
+  classCourse: (id: string, courseId: string) =>
+    `/classes/${encodeURIComponent(id)}/courses/${encodeURIComponent(courseId)}`,
   venues: "/venues", lectureSessions: "/lecture-sessions",
   lectureSession: (id: string) => `/lecture-sessions/${encodeURIComponent(id)}`,
   lectureClose: (id: string) => `/lecture-sessions/${encodeURIComponent(id)}/close`,

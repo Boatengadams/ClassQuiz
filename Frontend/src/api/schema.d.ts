@@ -574,6 +574,200 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/classes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every class, with its courses and size
+         * @description All classes by name. `canManage` says whether the caller may rename, delete and change the members (an admin,
+         *     or the lecturer who created it); `canSeeMembers` whether they may list the members (also the lecturers of
+         *     the class's courses).
+         */
+        get: operations["listClasses"];
+        put?: never;
+        /** Create a class */
+        post: operations["createClass"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/classes/{classId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                classId: components["parameters"]["ClassId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * One class with its members
+         * @description `members` is empty unless `canSeeMembers`. Members by name. The ref ID is never returned.
+         */
+        get: operations["getClass"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a class (its creator or an admin)
+         * @description Removes the register rows the class added to its courses. When that removes a linked student, only an admin
+         *     with a `reason` may do it.
+         */
+        delete: operations["deleteClass"];
+        options?: never;
+        head?: never;
+        /** Rename a class (its creator or an admin) */
+        patch: operations["renameClass"];
+        trace?: never;
+    };
+    "/classes/{classId}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                classId: components["parameters"]["ClassId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add one student to a class (its creator or an admin)
+         * @description The student joins the register of every course the class has.
+         */
+        post: operations["addClassMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/classes/{classId}/members/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                classId: components["parameters"]["ClassId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import a class list CSV (its creator or an admin)
+         * @description The same file rules and per-row report as a course register import; duplicates are against this class.
+         */
+        post: operations["importClassMembers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/classes/{classId}/members/existing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                classId: components["parameters"]["ClassId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add students already on a register (its creator or an admin)
+         * @description By index number. The server copies the name and ref from a register row the caller can see (an admin: any;
+         *     a lecturer: their courses'), so the ref never travels. Reported per index like an import.
+         */
+        post: operations["addExistingClassMembers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/classes/{classId}/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                classId: components["parameters"]["ClassId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Search students already on a register, to add to a class
+         * @description Matches name or index (at least 2 characters), at most 20, among the register rows the caller can see.
+         *     `className` is the class they are in now, if any.
+         */
+        get: operations["searchClassCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/classes/{classId}/members/{indexNumber}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                classId: components["parameters"]["ClassId"];
+                indexNumber: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a student from a class (its creator or an admin)
+         * @description Removes the register rows the class added for them. A linked student needs an admin and a `reason`.
+         */
+        delete: operations["removeClassMember"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/classes/{classId}/courses/{courseId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                classId: components["parameters"]["ClassId"];
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Assign a course to a class (who manages both the course and the class)
+         * @description The caller must manage the course (an admin or one of its lecturers) and the class (an admin or its creator),
+         *     so nobody can pull another class's students onto their own register. Every member joins the course's register. A member whose index or ref is already on it keeps that row
+         *     (`kept` counts them). Assigning twice changes nothing.
+         */
+        put: operations["assignClassCourse"];
+        post?: never;
+        /**
+         * Unassign a course from a class (anyone who manages the course)
+         * @description Removes the register rows the class added on that course. When that removes a linked student, only an admin
+         *     with a `reason` may do it.
+         */
+        delete: operations["unassignClassCourse"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/courses/{courseId}/students/import": {
         parameters: {
             query?: never;
@@ -1621,6 +1815,54 @@ export interface components {
             /** @description Rows matching the filter. */
             total: number;
         };
+        ClassInput: {
+            /** @example CS1 */
+            name: string;
+        };
+        ClassCourseRef: {
+            id: string;
+            code: string;
+            title: string;
+        };
+        SchoolClass: {
+            id: string;
+            name: string;
+            studentCount: number;
+            courses: components["schemas"]["ClassCourseRef"][];
+            /** @description The creator's name. */
+            createdBy: string;
+            canManage: boolean;
+            canSeeMembers: boolean;
+        };
+        ClassMember: {
+            indexNumber: string;
+            name: string;
+            linked: boolean;
+            /** Format: date-time */
+            addedAt: string;
+        };
+        ClassDetail: components["schemas"]["SchoolClass"] & {
+            members: components["schemas"]["ClassMember"][];
+        };
+        ClassChangeReason: {
+            reason?: string;
+        };
+        ExistingStudents: {
+            indexNumbers: string[];
+        };
+        ClassCandidate: {
+            indexNumber: string;
+            name: string;
+            className: string | null;
+        };
+        ClassCourseSync: {
+            /** @description Register rows the class added. */
+            added: number;
+            /** @description Members already on the register (row kept as it was). */
+            kept: number;
+            /** @description Register rows the class removed. */
+            removed: number;
+        };
         ImportReport: {
             /** @description Rows added to this course's register. */
             imported: number;
@@ -1629,7 +1871,7 @@ export interface components {
             rows: components["schemas"]["ImportRow"][];
         };
         ImportRow: {
-            /** @description Line number in the file (the header is line 1). */
+            /** @description Line number in the file (the header is line 1, so rows start at 2); for added existing students, the position in the list from 1. */
             row: number;
             indexNumber?: string | null;
             /** @enum {string} */
@@ -1637,10 +1879,13 @@ export interface components {
             /**
              * @description Set when skipped. `duplicate_index` / `duplicate_ref` mean already on this course's register;
              *     `duplicate_in_file` means repeated earlier in the same file; `ref_mismatch_linked` means the index
-             *     belongs to a linked student and the row's ref differs from the one they linked with.
+             *     belongs to a linked student and the row's ref differs from the one they linked with. For a class import
+             *     (B18) the duplicates are against the class, `student_in_other_class` means the index is already in
+             *     another class, and `not_found` (adding existing students) means no register row the caller can see.
+             *     For "add existing students" `row` is the position in the list, from 1.
              * @enum {string|null}
              */
-            reason?: "missing_field" | "invalid_name" | "invalid_ref" | "invalid_index" | "duplicate_in_file" | "duplicate_index" | "duplicate_ref" | "ref_mismatch_linked" | null;
+            reason?: "missing_field" | "invalid_name" | "invalid_ref" | "invalid_index" | "duplicate_in_file" | "duplicate_index" | "duplicate_ref" | "ref_mismatch_linked" | "student_in_other_class" | "not_found" | null;
         };
         /**
          * @description GeoJSON Polygon (RFC 7946) with exactly one ring and no holes. Positions are `[longitude, latitude]` in
@@ -2274,6 +2519,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description `class_not_found` */
+        ClassNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description `venue_not_found` */
         VenueNotFound: {
             headers: {
@@ -2321,6 +2575,7 @@ export interface components {
         };
     };
     parameters: {
+        ClassId: string;
         CourseId: string;
         /** @description The student (the person behind one index number), not a register row. */
         StudentId: string;
@@ -3467,6 +3722,458 @@ export interface operations {
             429: {
                 headers: {
                     "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listClasses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The classes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchoolClass"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createClass: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClassInput"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchoolClass"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `class_name_taken` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getClass: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                classId: components["parameters"]["ClassId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The class. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassDetail"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["ClassNotFound"];
+        };
+    };
+    deleteClass: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                classId: components["parameters"]["ClassId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ClassChangeReason"];
+            };
+        };
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `reason_required`, `validation_failed` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `forbidden`, `student_linked` (a lecturer would remove a linked student) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["ClassNotFound"];
+        };
+    };
+    renameClass: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                classId: components["parameters"]["ClassId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClassInput"];
+            };
+        };
+        responses: {
+            /** @description Renamed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchoolClass"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ClassNotFound"];
+            /** @description `class_name_taken` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    addClassMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                classId: components["parameters"]["ClassId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterRowInput"];
+            };
+        };
+        responses: {
+            /** @description Added. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassMember"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ClassNotFound"];
+            /**
+             * @description `duplicate_index` / `duplicate_ref` (already in this class), `student_in_other_class`
+             *     (`details.className` only when the caller may see that class's members), `ref_mismatch_linked`
+             *     (rate-limited and audited exactly as on a course register)
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    importClassMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                classId: components["parameters"]["ClassId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Per-row report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportReport"];
+                };
+            };
+            /** @description `validation_failed`, `csv_header_invalid`, `csv_unreadable`, `too_many_rows` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ClassNotFound"];
+            413: components["responses"]["FileTooLarge"];
+            415: components["responses"]["UnsupportedFileType"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    addExistingClassMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                classId: components["parameters"]["ClassId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExistingStudents"];
+            };
+        };
+        responses: {
+            /** @description Per-student report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportReport"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ClassNotFound"];
+        };
+    };
+    searchClassCandidates: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path: {
+                classId: components["parameters"]["ClassId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matches. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassCandidate"][];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ClassNotFound"];
+        };
+    };
+    removeClassMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                classId: components["parameters"]["ClassId"];
+                indexNumber: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ClassChangeReason"];
+            };
+        };
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `reason_required`, `validation_failed` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `forbidden`, `student_linked` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `class_not_found`, `member_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    assignClassCourse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                classId: components["parameters"]["ClassId"];
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Assigned. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassCourseSync"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `class_not_found`, `course_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    unassignClassCourse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                classId: components["parameters"]["ClassId"];
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ClassChangeReason"];
+            };
+        };
+        responses: {
+            /** @description Unassigned. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassCourseSync"];
+                };
+            };
+            /** @description `reason_required` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `forbidden`, `student_linked` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `class_not_found`, `course_not_found`, `class_course_not_found` */
+            404: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content: {

@@ -58,9 +58,19 @@ import { authErrorMessage, restoreSession, updateProfile } from "./api/auth";
 import { ApiError, onSignedOut } from "./api/client";
 import CourseListScreen from "./lecturer/CourseListScreen";
 import CourseScreen from "./lecturer/CourseScreen";
+import ClassesArea from "./classes/ClassesArea";
 import "./lecturer.css";
 
-type LecturerPage = "login" | "quizzes" | "editor" | "sessions" | "reports" | "courses" | "course";
+type LecturerPage =
+  | "login"
+  | "quizzes"
+  | "editor"
+  | "sessions"
+  | "reports"
+  | "courses"
+  | "course"
+  | "classes"
+  | "class";
 type LibraryFilter = "All" | "Draft" | "Ready";
 
 type LecturerFlags = { loading: boolean; libraryError: boolean };
@@ -72,6 +82,9 @@ function parseLecturerRoute(): { page: LecturerPage; id?: string } {
   if (path === "/lecturer/sessions") return { page: "sessions" };
   if (path === "/lecturer/reports") return { page: "reports" };
   if (path === "/lecturer/courses") return { page: "courses" };
+  if (path === "/lecturer/classes") return { page: "classes" };
+  const schoolClass = path.match(/^\/lecturer\/classes\/([^/]+)$/);
+  if (schoolClass) return { page: "class", id: decodeURIComponent(schoolClass[1]) };
   const course = path.match(/^\/lecturer\/courses\/([^/]+)$/);
   if (course) return { page: "course", id: decodeURIComponent(course[1]) };
   const match = path.match(/^\/lecturer\/quizzes\/([^/]+)$/);
@@ -96,11 +109,13 @@ function LecturerNavigation({
     { page: "sessions" as const, label: "Sessions", icon: "play" as const },
     { page: "reports" as const, label: "Reports", icon: "chart" as const },
     { page: "courses" as const, label: "Courses", icon: "user" as const },
+    { page: "classes" as const, label: "Classes", icon: "menu" as const },
   ];
   const isActive = (item: LecturerPage) =>
     item === page ||
     (page === "editor" && item === "quizzes") ||
-    (page === "course" && item === "courses");
+    (page === "course" && item === "courses") ||
+    (page === "class" && item === "classes");
   return (
     <>
       <nav className="lecturer-mobile-nav" aria-label="Creator navigation">
@@ -1900,7 +1915,9 @@ export default function LecturerPrototype() {
             ? `/lecturer/quizzes/${encodeURIComponent(id ?? "")}`
             : page === "course"
               ? `/lecturer/courses/${encodeURIComponent(id ?? "")}`
-              : `/lecturer/${page}`;
+              : page === "class"
+                ? `/lecturer/classes/${encodeURIComponent(id ?? "")}`
+                : `/lecturer/${page}`;
     navigate(path);
   }
 
@@ -1950,6 +1967,14 @@ export default function LecturerPrototype() {
   else if (route.page === "reports") content = <ReportsScreen />;
   else if (route.page === "courses")
     content = <CourseListScreen onOpen={(id) => go("course", id)} />;
+  else if (route.page === "classes" || (route.page === "class" && route.id))
+    content = (
+      <ClassesArea
+        classId={route.page === "class" ? (route.id ?? null) : null}
+        onOpen={(id) => go("class", id)}
+        onBack={() => go("classes")}
+      />
+    );
   else if (route.page === "course" && route.id)
     content = <CourseScreen key={route.id} courseId={route.id} onBack={() => go("courses")} />;
   else if (route.page === "editor" && route.id)

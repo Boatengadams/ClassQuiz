@@ -4050,3 +4050,169 @@
 .room-card__counts .is-flagged {
   border-top-color: var(--color-warning);
 }
+
+/* F30: classes */
+.class-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.class-filter {
+  max-width: 420px;
+  margin-bottom: var(--space-4);
+}
+
+.class-notice {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-success);
+  border-radius: var(--radius-md);
+  background: var(--color-success-soft);
+  color: var(--color-text);
+}
+
+.class-section {
+  display: grid;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.class-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.class-section__head h2 {
+  margin: 0 0 var(--space-1);
+  font: var(--type-title);
+}
+
+.class-section__head p {
+  margin: 0;
+}
+
+.class-courses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.class-courses li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch-target);
+  padding: 0 var(--space-2) 0 var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-raised);
+}
+
+.class-courses strong {
+  color: var(--color-primary);
+}
+
+.class-chip-remove {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.class-chip-remove:hover {
+  background: var(--color-error-soft);
+  color: var(--color-error);
+}
+
+.class-chip-remove:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.class-assign {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.class-assign .field {
+  flex: 1 1 260px;
+  margin: 0;
+}
+
+.class-members,
+.class-candidates,
+.class-skipped {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.class-members li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.class-members li > span:first-child {
+  display: grid;
+  flex: 1 1 200px;
+  gap: 2px;
+}
+
+.class-members .numeric {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.class-candidates {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.class-candidates label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch-target);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.class-candidates input {
+  width: 20px;
+  height: 20px;
+}
+
+.class-candidates small {
+  color: var(--color-text-muted);
+}
+
+.class-skipped li {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}

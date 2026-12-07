@@ -19,10 +19,18 @@ type Step =
 export default function RegisterImportDialog({
   courseId,
   onClose,
+  upload: uploadFile,
+  title = "Import a register",
+  reasonText = importReasonText,
 }: {
   courseId: string;
   /** Called with the number of students imported (0 when nothing was). */
   onClose: (imported: number) => void;
+  /** Where the file goes; a course's register unless given (a class uses its own, F30). */
+  upload?: (file: File) => Promise<ImportReport>;
+  title?: string;
+  /** Why a row was skipped, in words. */
+  reasonText?: (reason: ImportReport["rows"][number]["reason"]) => string;
 }) {
   const [state, setState] = useState<Step>({ step: "choose" });
   const imported = state.step === "report" ? state.report.imported : 0;
@@ -51,7 +59,8 @@ export default function RegisterImportDialog({
     if (state.step !== "preview") return;
     setState({ ...state, uploading: true, error: undefined });
     try {
-      setState({ step: "report", report: await importRegister(courseId, state.file) });
+      const send = uploadFile ?? ((file: File) => importRegister(courseId, file));
+      setState({ step: "report", report: await send(state.file) });
     } catch (error) {
       setState({ ...state, uploading: false, error: courseErrorMessage(error) });
     }
@@ -63,7 +72,7 @@ export default function RegisterImportDialog({
     <Modal
       open
       onClose={close}
-      title={state.step === "report" ? "Import finished" : "Import a register"}
+      title={state.step === "report" ? "Import finished" : title}
       description={
         state.step === "report"
           ? undefined
@@ -157,13 +166,23 @@ export default function RegisterImportDialog({
           </>
         )}
 
-        {state.step === "report" && <Report report={state.report} onDone={close} />}
+        {state.step === "report" && (
+          <Report report={state.report} onDone={close} reasonText={reasonText} />
+        )}
       </div>
     </Modal>
   );
 }
 
-function Report({ report, onDone }: { report: ImportReport; onDone: () => void }) {
+function Report({
+  report,
+  onDone,
+  reasonText,
+}: {
+  report: ImportReport;
+  onDone: () => void;
+  reasonText: (reason: ImportReport["rows"][number]["reason"]) => string;
+}) {
   const skipped = report.rows.filter((row) => row.status === "skipped");
   return (
     <>
@@ -190,7 +209,7 @@ function Report({ report, onDone }: { report: ImportReport; onDone: () => void }
                 <tr key={row.row}>
                   <td className="numeric">{row.row}</td>
                   <td className="numeric">{row.indexNumber ?? "—"}</td>
-                  <td className="import-reason">{importReasonText(row.reason)}</td>
+                  <td className="import-reason">{reasonText(row.reason)}</td>
                 </tr>
               ))}
             </tbody>
