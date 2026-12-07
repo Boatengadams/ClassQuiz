@@ -147,6 +147,45 @@ class GeneratorWiringTest {
     }
 
     @Test
+    void geminiSortsRefusalsIntoKeyProblemsLimitsAndOutages() {
+        GeminiQuestionGenerator gemini = new GeminiQuestionGenerator(props(), base());
+        status.set(400);
+        answer.set("{\"error\":{\"code\":400,\"message\":\"API key not valid. Please pass a valid API key.\","
+                + "\"status\":\"INVALID_ARGUMENT\"}}");
+        assertThatThrownBy(() -> gemini.generate(PROMPT)).isInstanceOf(QuestionGenerator.NotConfigured.class);
+        status.set(403);
+        answer.set("{\"error\":{\"code\":403,\"message\":\"denied\",\"status\":\"PERMISSION_DENIED\"}}");
+        assertThatThrownBy(() -> gemini.generate(PROMPT)).isInstanceOf(QuestionGenerator.NotConfigured.class);
+        status.set(429);
+        answer.set("{\"error\":{\"code\":429,\"message\":\"quota\",\"status\":\"RESOURCE_EXHAUSTED\"}}");
+        assertThatThrownBy(() -> gemini.generate(PROMPT)).isInstanceOf(QuestionGenerator.ProviderLimit.class);
+        status.set(400);
+        answer.set("{\"error\":{\"code\":400,\"message\":\"bad request\",\"status\":\"INVALID_ARGUMENT\"}}");
+        assertThatThrownBy(() -> gemini.generate(PROMPT)).isInstanceOf(Unavailable.class)
+                .isNotInstanceOf(QuestionGenerator.NotConfigured.class);
+    }
+
+    @Test
+    void claudeSortsRefusalsIntoKeyProblemsAndLimits() {
+        ClaudeQuestionGenerator claude = new ClaudeQuestionGenerator(props(), base());
+        status.set(401);
+        answer.set("{\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"bad key\"}}");
+        assertThatThrownBy(() -> claude.generate(PROMPT)).isInstanceOf(QuestionGenerator.NotConfigured.class);
+        status.set(429);
+        answer.set("{\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\",\"message\":\"slow down\"}}");
+        assertThatThrownBy(() -> claude.generate(PROMPT)).isInstanceOf(QuestionGenerator.ProviderLimit.class);
+    }
+
+    @Test
+    void aGeneratorWithoutAKeySaysSo() {
+        AiProperties none = new AiProperties("gemini", "m", " ", null, 30, 20);
+        assertThat(new GeminiQuestionGenerator(none, base()).configured()).isFalse();
+        assertThat(new ClaudeQuestionGenerator(none, base()).configured()).isFalse();
+        assertThat(new GeminiQuestionGenerator(props(), base()).configured()).isTrue();
+        assertThat(new ClaudeQuestionGenerator(props(), base()).configured()).isTrue();
+    }
+
+    @Test
     void theDefaultGeminiModelIsUsedWhenNoneIsSet() {
         assertThat(new AiProperties(null, " ", null, null, null, null).geminiModelOrDefault())
                 .isEqualTo(AiProperties.DEFAULT_GEMINI_MODEL);

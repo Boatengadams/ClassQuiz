@@ -29,6 +29,7 @@ class ClaudeQuestionGenerator implements QuestionGenerator {
     static final long MAX_TOKENS = 16_000;
 
     private final AnthropicClient client;
+    private final boolean configured;
 
     @Autowired
     ClaudeQuestionGenerator(AiProperties props) {
@@ -37,6 +38,7 @@ class ClaudeQuestionGenerator implements QuestionGenerator {
 
     /** {@code baseUrl} only for tests (a local fake server); null for Anthropic's endpoint. */
     ClaudeQuestionGenerator(AiProperties props, String baseUrl) {
+        this.configured = props.anthropicApiKey() != null && !props.anthropicApiKey().isBlank();
         AnthropicOkHttpClient.Builder builder = AnthropicOkHttpClient.builder()
                 .apiKey(props.anthropicApiKey())
                 .timeout(Duration.ofSeconds(120));
@@ -57,6 +59,11 @@ class ClaudeQuestionGenerator implements QuestionGenerator {
     }
 
     @Override
+    public boolean configured() {
+        return configured;
+    }
+
+    @Override
     public String generate(Prompt prompt) {
         MessageCreateParams params = MessageCreateParams.builder()
                 .model(AiProperties.CLAUDE_MODEL)
@@ -71,7 +78,14 @@ class ClaudeQuestionGenerator implements QuestionGenerator {
         try {
             message = client.messages().create(params);
         } catch (AnthropicServiceException e) {
-            throw new Unavailable("Claude answered " + e.statusCode(), e);
+            String why = "Claude answered " + e.statusCode();
+            if (e.statusCode() == 401 || e.statusCode() == 403) {
+                throw new NotConfigured(why, e);
+            }
+            if (e.statusCode() == 429) {
+                throw new ProviderLimit(why, e);
+            }
+            throw new Unavailable(why, e);
         } catch (AnthropicIoException e) {
             throw new Unavailable("Claude could not be reached", e);
         }

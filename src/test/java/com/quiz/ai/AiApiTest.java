@@ -69,6 +69,7 @@ class AiApiTest extends MariaDbTestBase {
     @BeforeEach
     void setUp() {
         reset(generator);
+        when(generator.configured()).thenReturn(true);
         when(generator.provider()).thenReturn("gemini");
         when(generator.model()).thenReturn("gemini-test");
         lecturerId = TestAuth.createLecturer(jdbc, TestAuth.uniqueEmail("b9"), "pw-123456789");
@@ -209,6 +210,7 @@ class AiApiTest extends MariaDbTestBase {
         jdbc.update("UPDATE ai_daily_attempts SET attempts = 20 WHERE lecturer_id = ? AND day = UTC_DATE()",
                 lecturerId);
         reset(generator);
+        when(generator.configured()).thenReturn(true);
         JsonNode error = json(send(form(Map.of("topic", "Branding")), lecturer)
                 .andExpect(status().isTooManyRequests()));
         assertThat(error.get("code").asString()).isEqualTo("ai_daily_limit");
@@ -227,6 +229,8 @@ class AiApiTest extends MariaDbTestBase {
         assertThat(used()).isEqualTo(1);
 
         reset(generator);
+
+        when(generator.configured()).thenReturn(true);
         when(generator.provider()).thenReturn("gemini");
         when(generator.model()).thenReturn("gemini-test");
         when(generator.generate(any())).thenReturn("not json", "{\"questions\":[{\"text\":\"x\"}]}");
@@ -237,6 +241,37 @@ class AiApiTest extends MariaDbTestBase {
         assertThat(used()).isEqualTo(1);     // the failed one was given back
         assertThat(jdbc.queryForList("SELECT outcome FROM ai_generations WHERE lecturer_id = ? ORDER BY id",
                 String.class, lecturerId)).containsExactly("ok", "bad_output");
+    }
+
+    @Test
+    void noKeyIsNotConfiguredAtOnceWithoutAnAttempt() throws Exception {
+        when(generator.configured()).thenReturn(false);
+        send(form(Map.of("topic", "Pricing")), lecturer)
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("ai_not_configured"));
+        verify(generator, times(0)).generate(any());
+        assertThat(used()).isZero();
+        assertThat(attemptsToday()).isZero();
+    }
+
+    @Test
+    void aRefusedKeyIsNotConfiguredAndNotCounted() throws Exception {
+        when(generator.generate(any())).thenThrow(new QuestionGenerator.NotConfigured("bad key", null));
+        send(form(Map.of("topic", "Pricing")), lecturer)
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("ai_not_configured"));
+        assertThat(used()).isZero();
+        assertThat(drafts()).isZero();
+    }
+
+    @Test
+    void theProvidersOwnLimitHasItsOwnCodeAndIsNotCounted() throws Exception {
+        when(generator.generate(any())).thenThrow(new QuestionGenerator.ProviderLimit("429", null));
+        send(form(Map.of("notes", "Notes about pricing strategy for retailers in Kumasi.")), lecturer)
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("ai_provider_limit"));
+        assertThat(used()).isZero();
+        assertThat(drafts()).isZero();
     }
 
     @Test

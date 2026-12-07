@@ -9,6 +9,8 @@ import com.quiz.ai.AiRepository.QuizCourse;
 import com.quiz.ai.DraftParser.BadOutput;
 import com.quiz.ai.DraftParser.Draft;
 import com.quiz.ai.QuestionGenerator.Prompt;
+import com.quiz.ai.QuestionGenerator.NotConfigured;
+import com.quiz.ai.QuestionGenerator.ProviderLimit;
 import com.quiz.ai.QuestionGenerator.Unavailable;
 import com.quiz.common.ApiException;
 import com.quiz.common.RateLimiter;
@@ -76,6 +78,11 @@ public class AiService {
     public record Staff(long id, boolean admin) {
     }
 
+    private static ApiException notConfigured() {
+        return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ai_not_configured",
+                "AI isn't set up on this server: the admin needs to add a valid AI key. Nothing was counted.");
+    }
+
     public AiUsage usage(Staff me) {
         YearMonth month = YearMonth.now(clock.withZone(ZoneOffset.UTC));
         return usage(repo.used(me.id(), month.toString()), month);
@@ -84,6 +91,11 @@ public class AiService {
     public AiGenerationResult generate(Staff me, AiQuestionsRequest in) {
         QuizCourse quiz = ownedQuiz(me, in.quizId());
         String kind = sourceKind(in);
+        // no key: say so at once, before an attempt is counted or a PDF read (B16)
+        if (!generator.configured()) {
+            log.warn("AI provider {} has no key set", generator.provider());
+            throw notConfigured();
+        }
         // before any file is read or parsed, so a flood of uploads can't make the server parse PDFs
         limiter.check(GENERATE, String.valueOf(me.id()));
         // every attempt from here on counts for the day, whether it succeeds or not
@@ -119,6 +131,20 @@ public class AiService {
         List<Draft> drafts;
         try {
             drafts = OptionShuffle.shuffleAll(draftsWithOneRetry(prompt, count, laps), random);
+        } catch (NotConfigured e) {
+            repo.release(me.id(), m);
+            repo.log(me.id(), quiz.quizId(), generator.provider(), generator.model(), logSource, count, 0,
+                    "unavailable");
+            log.warn("AI provider {} refused this server's key: {}", generator.provider(), e.getMessage());
+            throw notConfigured();
+        } catch (ProviderLimit e) {
+            repo.release(me.id(), m);
+            repo.log(me.id(), quiz.quizId(), generator.provider(), generator.model(), logSource, count, 0,
+                    "unavailable");
+            log.warn("AI provider {} limit reached: {}", generator.provider(), e.getMessage());
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ai_provider_limit",
+                    "The AI provider's limit for this server is used up for now. Try again later; nothing was "
+                            + "counted.");
         } catch (Unavailable e) {
             repo.release(me.id(), m);
             repo.log(me.id(), quiz.quizId(), generator.provider(), generator.model(), logSource, count, 0,

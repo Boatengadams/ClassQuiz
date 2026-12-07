@@ -825,5 +825,12 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     stay `ai_unavailable`. None of them uses up a monthly generation (as before).
   - The server log names the cause (as before), never the key.
   - Tests for each case.
-- **Status:** in progress
+- **Status:** done
 - **Notes:**
+  - Found while checking the report: with a wrong Gemini key the server already reached Google for a topic, notes
+    and a PDF alike; Google answered 400 "API key not valid", which became the generic `ai_unavailable`. So the
+    live failure is most likely the key (missing, wrong, or a free-tier key with no quota for the model), not the
+    sources. The live log line "AI provider gemini …" says which.
+  - `ai_generations.outcome` keeps its three values: the new cases log as `unavailable` (no migration).
+  - A generator with no key is still created (no startup failure), but no call is made.
+  - 286 backend tests pass (6 new).

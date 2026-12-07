@@ -11,6 +11,9 @@ public interface QuestionGenerator {
 
     String model();
 
+    /** False when no key is set for this provider: calls would only fail, so none is made (B16). */
+    boolean configured();
+
     /**
      * The model's text reply. Throws {@link Unavailable} when the provider can't be reached or refuses the call,
      * and {@link DraftParser.BadOutput} when the reply is empty, cut short or refused.
@@ -24,6 +27,20 @@ public interface QuestionGenerator {
     /** The provider is down, rate-limited, misconfigured or refused the request. */
     class Unavailable extends RuntimeException {
         public Unavailable(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    /** The provider refused this server's key (missing, wrong or not allowed): only the admin can fix it. */
+    class NotConfigured extends Unavailable {
+        public NotConfigured(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    /** The provider's own quota or rate limit for this server's key is used up. */
+    class ProviderLimit extends Unavailable {
+        public ProviderLimit(String message, Throwable cause) {
             super(message, cause);
         }
     }

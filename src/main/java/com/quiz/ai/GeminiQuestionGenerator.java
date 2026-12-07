@@ -28,6 +28,7 @@ class GeminiQuestionGenerator implements QuestionGenerator {
 
     private final Client client;
     private final String model;
+    private final boolean configured;
 
     @Autowired
     GeminiQuestionGenerator(AiProperties props) {
@@ -37,6 +38,7 @@ class GeminiQuestionGenerator implements QuestionGenerator {
     /** {@code baseUrl} only for tests (a local fake server); null for Google's endpoint. */
     GeminiQuestionGenerator(AiProperties props, String baseUrl) {
         this.model = props.geminiModelOrDefault();
+        this.configured = props.geminiApiKey() != null && !props.geminiApiKey().isBlank();
         // v1beta: the SDK's default (v1) doesn't serve the -latest aliases (found in a real call, 5 Dec 2026)
         HttpOptions.Builder http = HttpOptions.builder().apiVersion(API_VERSION).timeout(TIMEOUT_MS);
         if (baseUrl != null) {
@@ -60,6 +62,11 @@ class GeminiQuestionGenerator implements QuestionGenerator {
     }
 
     @Override
+    public boolean configured() {
+        return configured;
+    }
+
+    @Override
     public String generate(Prompt prompt) {
         GenerateContentConfig config = GenerateContentConfig.builder()
                 .systemInstruction(Content.fromParts(Part.fromText(prompt.system())))
@@ -70,7 +77,15 @@ class GeminiQuestionGenerator implements QuestionGenerator {
         try {
             response = client.models.generateContent(model, prompt.user(), config);
         } catch (ApiException e) {
-            throw new Unavailable("Gemini answered " + e.code() + " " + e.status() + ": " + e.message(), e);
+            String why = "Gemini answered " + e.code() + " " + e.status() + ": " + e.message();
+            if (e.code() == 401 || e.code() == 403
+                    || (e.code() == 400 && e.message() != null && e.message().contains("API key"))) {
+                throw new NotConfigured(why, e);
+            }
+            if (e.code() == 429) {
+                throw new ProviderLimit(why, e);
+            }
+            throw new Unavailable(why, e);
         } catch (GenAiIOException e) {
             throw new Unavailable("Gemini could not be reached", e);
         }
