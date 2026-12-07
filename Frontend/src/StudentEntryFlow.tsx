@@ -8,6 +8,7 @@ import { SignInLayout, SignInMessage } from "./student/SignInParts";
 import QuizPlayFlow from "./QuizPlay";
 import Landing from "./student/Landing";
 import Profile from "./student/Profile";
+import Splash from "./student/Splash";
 import "./student-flow.css";
 
 export function StudentLayout({
@@ -49,6 +50,9 @@ type Screen =
   | { name: "quiz"; runId: string }
   | { name: "profile" };
 
+/** The splash stays at least this long on the first load of a visit, so it never just flashes. */
+const SPLASH_MIN_MS = 1_200;
+
 /** How long "Checked in" shows before lap 1 opens on its own. */
 const CHECKED_IN_PAUSE_MS = 2_000;
 
@@ -75,28 +79,36 @@ export default function StudentEntryFlow() {
 
   useEffect(() => {
     let alive = true;
+    let timer = 0;
+    const started = performance.now();
+    // the first load keeps the splash up a moment; a retry moves on at once
+    const show = (next: Screen) => {
+      const wait = attempt === 0 ? Math.max(0, SPLASH_MIN_MS - (performance.now() - started)) : 0;
+      timer = window.setTimeout(() => alive && setScreen(next), wait);
+    };
     void (async () => {
       try {
         const user = await restoreStudent();
         if (!alive) return;
-        if (!user) return setScreen({ name: "sign-in", reason: "signed-out" });
-        if (!user.passkeyVerified) return setScreen({ name: "sign-in", reason: "passkey" });
+        if (!user) return show({ name: "sign-in", reason: "signed-out" });
+        if (!user.passkeyVerified) return show({ name: "sign-in", reason: "passkey" });
         setUser(user);
         // already checked in to a lecture whose quiz is running (a reload, or a second tab)
         const play = await currentPlay();
         if (!alive) return;
         // a live run carries on where it left off; after a run ends, a reload starts at check-in
-        setScreen(
+        show(
           play && play.status !== "ended"
             ? { name: "quiz", runId: play.runId }
             : { name: "check-in" },
         );
       } catch {
-        if (alive) setScreen({ name: "unreachable" });
+        if (alive) show({ name: "unreachable" });
       }
     })();
     return () => {
       alive = false;
+      window.clearTimeout(timer);
     };
   }, [attempt]);
 
@@ -134,14 +146,7 @@ export default function StudentEntryFlow() {
 
   switch (screen.name) {
     case "loading":
-      return (
-        <SignInLayout offline={offline}>
-          <div className="system-state" role="status">
-            <span className="spinner" aria-hidden="true" />
-            <h1>Checking your sign-in</h1>
-          </div>
-        </SignInLayout>
-      );
+      return <Splash />;
     case "unreachable":
       return (
         <SignInLayout

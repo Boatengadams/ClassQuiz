@@ -859,3 +859,25 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     (attended 1 of 1, lecturer); a played quiz with 1 / 2; results with Review off before release and the review
     after; back to the code box; no passkey button in the sheet or on /student. No page errors.
     241 unit tests pass (3 new); `tsc`, `pnpm build` and `pnpm e2e` pass.
+
+## F29 – Bring back the splash screen
+- **Depends on:** F17, F28
+- **May change:** `src/student/Splash.tsx` (new), `src/StudentEntryFlow.tsx`, `src/student-flow.css`,
+  this task's Status/Notes (asked for by the user on 7 Dec 2026: "the splash screen loading at first it works but now
+  is not")
+- **Done when:**
+  - Opening the site shows the branded splash again (the logo with its orbit and pulse, "Class Quiz" letter by
+    letter), from the prototype (`103bbb6`), instead of the small "Checking your sign-in" spinner.
+  - It stays at least ~1.2 s on the first load of a visit so it doesn't flash, and as long as sign-in takes.
+  - Screen readers hear "Loading Class Quiz"; under reduced motion nothing moves.
+  - `pnpm test`, `tsc`, `pnpm build` clean; checked in Chrome.
+- **Status:** done
+- **Notes:**
+  - The prototype's `LoadingScreen` and its styles were dropped in `fcc65a0` (the API rewrite of the student
+    entry); since then the loading state was a small spinner. Markup and CSS are restored as they were; the name
+    is a paragraph (hidden from screen readers) and the region is a status named "Loading Class Quiz".
+  - The minimum time applies to the first load only; Try again after an error moves on at once.
+  - Before the student entry's code arrives the page is blank for a moment (`main.tsx` has no fallback; not
+    changed: the chunk is about 9 kB gzipped).
+  - Checked in Chrome (390 px): splash after ~0.2 s, code box after ~1.7 s; no animation under reduced motion;
+    no page errors. 241 unit tests pass; `tsc` and `pnpm build` clean.
