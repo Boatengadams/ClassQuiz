@@ -5,6 +5,7 @@ describe("admin routes", () => {
   it("reads every page, and opens Venues for anything unknown", () => {
     expect(parseAdminRoute("/admin/lectures")).toEqual({ page: "lectures" });
     expect(parseAdminRoute("/admin/lectures/")).toEqual({ page: "lectures" });
+    expect(parseAdminRoute("/admin/lecturers")).toEqual({ page: "lecturers" });
     expect(parseAdminRoute("/admin/courses/12")).toEqual({ page: "course", id: "12" });
     expect(parseAdminRoute("/admin/students")).toEqual({ page: "students" });
     expect(parseAdminRoute("/admin/nope")).toEqual({ page: "venues" });
@@ -12,6 +13,7 @@ describe("admin routes", () => {
 
   it("writes paths and menu sections back", () => {
     expect(adminPath({ page: "lectures" })).toBe("/admin/lectures");
+    expect(adminPath({ page: "lecturers" })).toBe("/admin/lecturers");
     expect(adminPath({ page: "course", id: "a b" })).toBe("/admin/courses/a%20b");
     expect(sectionOf({ page: "lectures" })).toBe("lectures");
     expect(sectionOf({ page: "course", id: "1" })).toBe("courses");

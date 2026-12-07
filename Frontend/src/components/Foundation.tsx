@@ -19,6 +19,7 @@ export type IconName =
   | "arrowRight"
   | "inbox"
   | "refresh"
+  | "location"
   | "play";
 
 export function Icon({ name, size = 24 }: { name: IconName; size?: number }) {
@@ -82,6 +83,12 @@ export function Icon({ name, size = 24 }: { name: IconName; size?: number }) {
       <>
         <path d="M20 7v5h-5" />
         <path d="M18.5 16a8 8 0 1 1 1.3-7L20 12" />
+      </>
+    ),
+    location: (
+      <>
+        <path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" />
+        <circle cx="12" cy="10" r="2.5" />
       </>
     ),
     play: (

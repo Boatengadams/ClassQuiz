@@ -5,9 +5,10 @@ export type AdminRoute =
   | { page: "courses" }
   | { page: "course"; id: string }
   | { page: "students" }
-  | { page: "lectures" };
+  | { page: "lectures" }
+  | { page: "lecturers" };
 
-export type AdminSection = "venues" | "invites" | "courses" | "students" | "lectures";
+export type AdminSection = "venues" | "invites" | "lecturers" | "courses" | "students" | "lectures";
 
 export function parseAdminRoute(pathname: string): AdminRoute {
   const path = pathname.replace(/\/+$/, "");
@@ -15,6 +16,7 @@ export function parseAdminRoute(pathname: string): AdminRoute {
   if (path === "/admin/students") return { page: "students" };
   if (path === "/admin/courses") return { page: "courses" };
   if (path === "/admin/lectures") return { page: "lectures" };
+  if (path === "/admin/lecturers") return { page: "lecturers" };
   const course = path.match(/^\/admin\/courses\/([^/]+)$/);
   if (course) return { page: "course", id: decodeURIComponent(course[1]) };
   return { page: "venues" };

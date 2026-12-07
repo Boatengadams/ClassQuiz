@@ -46,7 +46,7 @@ export default function AdminLectures() {
   return (
     <div className="admin-page">
       <header className="admin-page__head">
-        <h1>Lectures</h1>
+        <h1>Lecture history</h1>
         <p>
           Recent lectures of every course. Open one to see its room on the map and its check-in
           counts.

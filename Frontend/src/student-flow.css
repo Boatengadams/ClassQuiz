@@ -1582,32 +1582,6 @@
   animation: cq-rise-in var(--duration-base) var(--ease-standard);
 }
 
-/* F23: the room's outline under the student's reading */
-.checkin-room {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-}
-
-.checkin-room__map {
-  height: min(52vw, 280px);
-}
-
-.checkin-room__map.is-loading {
-  min-height: 220px;
-}
-
-.checkin-room figcaption {
-  display: grid;
-  gap: var(--space-1);
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-}
-
-.checkin-room figcaption strong {
-  color: var(--color-text);
-}
-
 /* F24: Google's logo on a white chip, so its colours show on any button */
 .google-chip {
   display: inline-grid;
@@ -1627,4 +1601,107 @@
 .landing-code .landing-code__hint {
   color: var(--color-text-muted);
   font: var(--type-caption);
+}
+
+/* F25: the location is a pin button that opens the map */
+.checkin-location--button {
+  grid-template-columns: auto 1fr auto;
+  width: 100%;
+  min-height: var(--touch-target);
+  color: var(--color-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+.checkin-location--button:hover {
+  border-color: var(--color-primary);
+}
+
+.checkin-location--button:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.checkin-location.is-good {
+  border-left-color: var(--color-success);
+}
+
+.checkin-location.is-fair {
+  border-left-color: var(--color-warning);
+}
+
+.checkin-location.is-poor {
+  border-left-color: var(--color-error);
+}
+
+.checkin-location__pin {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+}
+
+.checkin-location.is-poor .checkin-location__pin {
+  background: var(--color-error-soft);
+  color: var(--color-error);
+}
+
+.checkin-location__text {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.checkin-location__text > span {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.checkin-location__text .checkin-location__value {
+  display: inline;
+  min-width: 0;
+  min-height: 0;
+  margin-inline-start: var(--space-1);
+  color: var(--color-primary);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.checkin-location__open {
+  color: var(--color-text-muted);
+  font-size: var(--text-2xl);
+}
+
+.checkin-problem {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.checkin-map {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.checkin-map__map {
+  height: min(60vh, 360px);
+}
+
+.checkin-map__map.is-loading {
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.checkin-map__note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
 }

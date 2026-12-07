@@ -742,3 +742,35 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     course picker, the front page and its sheet at 390 px, the Google logo on /student, and a signed-in student
     sent from /student to check-in. No page errors. 235 unit tests pass; `tsc` and `pnpm build` are clean
     (student entry chunk 7.95 kB gzipped).
+
+## F25 – A Lecturers tab for the admin, and location that students must share and can see on a map
+- **Depends on:** F23, F24
+- **May change:** `src/components/Foundation.tsx` (one new `location` icon only), `src/admin/AdminLecturers.tsx`
+  (new), `src/admin/lecturerList.ts` and `src/admin/lecturerList.test.ts` (new), `src/admin/adminRoutes.ts` and
+  its test, `src/admin/AdminApp.tsx`, `src/admin/AdminLectures.tsx` (heading only), `src/admin/admin.css`, `src/student/CheckIn.tsx`, `src/student-flow.css`,
+  this task's Status/Notes
+  (asked for by the user on 7 Dec 2026; the "Lectures" tab was expected to list lecturers, the staff)
+- **Done when:**
+  - Admin → **Lecturers** lists every lecturer account with its email and the courses it teaches (from
+    `GET /admin/lecturers` and `GET /courses`; no contract change), with a filter and links to each course.
+    The old "Lectures" tab is renamed **Lecture history** so the two aren't confused.
+  - Check-in asks for the location as soon as it opens. Without a location reading the student can't check in:
+    the screen explains how to allow it and offers Try again.
+  - The location shows as a pin button with the accuracy. It opens a map sheet with the student's dot, its
+    accuracy circle and (once the code is typed) the room outline, and a **Refresh location** button that takes a
+    new reading. After "outside the room" the student is offered the map to refresh and try again.
+    The screen still never says inside/outside itself.
+  - Tests for the new helpers; `pnpm test`, `tsc` and `pnpm build` clean; checked in Chrome.
+- **Status:** done
+- **Notes:**
+  - The Lecturers tab joins `GET /admin/lecturers` with `GET /courses` in the browser (`lecturersWithCourses`,
+    tested); each course chip opens that course. Lecturers without a course show "No courses yet".
+  - Check-in reads the location once when it opens. While there's no reading, the bottom button says "Allow
+    location to check in" and only asks again; nothing is sent to the server without a location.
+  - The map sheet uses the same look-only `RoomMap` as F23. Refresh takes a new high-accuracy reading
+    (`maximumAge: 0`), never a cached one. A refused ("outside the room") reading is never reused.
+  - The F23 map under the form was replaced by this sheet (its styles removed).
+  - Checked in Chrome on the dev backend (throwaway MariaDB): Lecturers tab, filter and course chip; a student
+    who blocks location can't send a check-in; a student reading just outside the hall is refused, opens the map
+    (dot outside the outline), moves in, refreshes (dot moves), and checks in. No page errors.
+    238 unit tests pass (3 new); `tsc`, `pnpm build` and `pnpm e2e` pass.
