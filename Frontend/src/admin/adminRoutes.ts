@@ -8,7 +8,14 @@ export type AdminRoute =
   | { page: "lectures" }
   | { page: "lecturers" };
 
-export type AdminSection = "venues" | "invites" | "lecturers" | "courses" | "students" | "lectures";
+export type AdminSection = "venues" | "lecturers" | "courses" | "students";
+
+/** The sub-tabs of Lecturers: the staff list, invites and the lectures held. */
+export const LECTURER_TABS = [
+  { page: "lecturers", label: "Lecturers" },
+  { page: "invites", label: "Invites" },
+  { page: "lectures", label: "Lecture history" },
+] as const satisfies readonly { page: AdminRoute["page"]; label: string }[];
 
 export function parseAdminRoute(pathname: string): AdminRoute {
   const path = pathname.replace(/\/+$/, "");
@@ -28,7 +35,15 @@ export function adminPath(route: AdminRoute): string {
     : `/admin/${route.page}`;
 }
 
-/** The menu entry a route belongs to (a course belongs to Courses). */
+/** The menu entry a route belongs to (a course belongs to Courses; invites and lectures to Lecturers). */
 export function sectionOf(route: AdminRoute): AdminSection {
-  return route.page === "course" ? "courses" : route.page;
+  switch (route.page) {
+    case "course":
+      return "courses";
+    case "invites":
+    case "lectures":
+      return "lecturers";
+    default:
+      return route.page;
+  }
 }

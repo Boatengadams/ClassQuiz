@@ -70,6 +70,7 @@ export default function AdminLectures() {
           icon="inbox"
           title="No lectures yet"
           description="Lectures appear here once a lecturer opens check-in."
+          action={null}
         />
       )}
       {load.state === "ready" && load.sessions.length > 0 && (

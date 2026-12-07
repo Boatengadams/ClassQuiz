@@ -13,6 +13,7 @@ import {
   sectionOf,
   type AdminRoute,
   type AdminSection,
+  LECTURER_TABS,
 } from "./adminRoutes";
 import "./admin.css";
 
@@ -31,11 +32,9 @@ type Gate =
 
 const SECTIONS: { section: AdminSection; label: string }[] = [
   { section: "venues", label: "Venues" },
-  { section: "invites", label: "Invites" },
   { section: "lecturers", label: "Lecturers" },
   { section: "courses", label: "Courses" },
   { section: "students", label: "Students" },
-  { section: "lectures", label: "Lecture history" },
 ];
 
 /**
@@ -159,6 +158,25 @@ export default function AdminApp() {
           </a>
         ))}
       </nav>
+      {section === "lecturers" && (
+        <nav className="admin-subnav" aria-label="Lecturers">
+          {LECTURER_TABS.map((tab) => (
+            <a
+              key={tab.page}
+              href={adminPath({ page: tab.page })}
+              className={route.page === tab.page ? "is-active" : ""}
+              aria-current={route.page === tab.page ? "page" : undefined}
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+                event.preventDefault();
+                go({ page: tab.page });
+              }}
+            >
+              {tab.label}
+            </a>
+          ))}
+        </nav>
+      )}
       <Suspense fallback={<SkeletonList rows={4} label="Loading" />}>{content}</Suspense>
       <ChangePasswordDialog
         open={passwordOpen}

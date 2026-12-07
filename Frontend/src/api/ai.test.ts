@@ -95,6 +95,8 @@ describe("usage and errors", () => {
     expect(err("ai_cap_reached")).toBe("You've reached this month's AI limit.");
     expect(err("ai_bad_output")).toContain("didn't count");
     expect(err("ai_unavailable")).toContain("isn't available");
+    expect(err("ai_not_configured")).toContain("admin needs to add a valid AI key");
+    expect(err("ai_provider_limit")).toContain("limit for this server is used up");
     expect(err("invalid_source")).toContain("one source");
     expect(err("pdf_no_text")).toContain("scanned");
     expect(err("file_too_large")).toContain("20 MB");

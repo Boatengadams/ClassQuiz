@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adminPath, parseAdminRoute, sectionOf } from "./adminRoutes";
+import { adminPath, LECTURER_TABS, parseAdminRoute, sectionOf } from "./adminRoutes";
 
 describe("admin routes", () => {
   it("reads every page, and opens Venues for anything unknown", () => {
@@ -15,7 +15,10 @@ describe("admin routes", () => {
     expect(adminPath({ page: "lectures" })).toBe("/admin/lectures");
     expect(adminPath({ page: "lecturers" })).toBe("/admin/lecturers");
     expect(adminPath({ page: "course", id: "a b" })).toBe("/admin/courses/a%20b");
-    expect(sectionOf({ page: "lectures" })).toBe("lectures");
+    expect(sectionOf({ page: "lectures" })).toBe("lecturers");
+    expect(sectionOf({ page: "invites" })).toBe("lecturers");
+    expect(sectionOf({ page: "lecturers" })).toBe("lecturers");
+    expect(LECTURER_TABS.map((t) => t.page)).toEqual(["lecturers", "invites", "lectures"]);
     expect(sectionOf({ page: "course", id: "1" })).toBe("courses");
   });
 });

@@ -110,6 +110,10 @@ export function aiErrorMessage(error: unknown, locale?: string): string {
       return "Too many generations in a row. Wait a minute and try again.";
     case "ai_bad_output":
       return "The AI's answer wasn't usable, so nothing was saved and it didn't count. Try again or change the source.";
+    case "ai_not_configured":
+      return "AI isn't set up on this server yet: the admin needs to add a valid AI key. Write the questions by hand for now.";
+    case "ai_provider_limit":
+      return "The AI provider's limit for this server is used up for now. Try again later, or write the questions by hand.";
     case "ai_unavailable":
       return "The AI service isn't available right now. Try again later, or write the questions by hand.";
     case "invalid_source":

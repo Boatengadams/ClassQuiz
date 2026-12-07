@@ -804,3 +804,25 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - `pnpm e2e`: failed once waiting for lap 1's first question (on the first run after a fresh start of the dev
     servers; check-in itself had passed), then passed unchanged. The F23 run showed the same first-run failure.
     Not investigated further; a first-time compile of the quiz screen by the dev server is a guess, not proven.
+
+## F27 – Invites and Lecture history under Lecturers; clear AI key and limit messages
+- **Depends on:** F25, B16
+- **May change:** `src/admin/adminRoutes.ts` and its test, `src/admin/AdminApp.tsx`, `src/admin/admin.css`,
+  `src/api/schema.d.ts` (regenerated), `src/api/ai.ts` and its test, `src/admin/AdminLectures.tsx` (remove the
+  stray "Add first item" button from its empty state, an F23 slip), this task's Status/Notes
+  (asked for by the user on 7 Dec 2026)
+- **Done when:**
+  - The admin menu is Venues · Lecturers · Courses · Students. Lecturers has sub-tabs: Lecturers · Invites ·
+    Lecture history (same addresses as before: /admin/lecturers, /admin/invites, /admin/lectures).
+  - The AI dialog explains `ai_not_configured` (the admin must add a valid AI key) and `ai_provider_limit`
+    (the AI provider's limit for this server is used up).
+  - Tests; `pnpm test`, `tsc` and `pnpm build` clean; checked in Chrome.
+- **Status:** done
+- **Notes:**
+  - The sub-tabs keep the old addresses, so bookmarks still work; the main menu shows Lecturers as active for all
+    three.
+  - AI: the real cause on the live site is the server's key (see B16). With a refused key the dialog now says the
+    admin must add a valid key, instead of "isn't available right now".
+  - Checked in Chrome on the dev backend (throwaway MariaDB, a deliberately invalid Gemini key): the menu and
+    sub-tabs on all three pages, no sub-tabs elsewhere, and the AI dialog's message. No page errors.
+    238 unit tests pass; `tsc` and `pnpm build` clean.
