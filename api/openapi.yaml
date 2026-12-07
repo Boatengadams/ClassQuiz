@@ -1142,7 +1142,8 @@ paths:
         "409":
           description: |
             `duplicate_index` / `duplicate_ref` (already in this class), `student_in_other_class`
-            (`details.className`), `ref_mismatch_linked`
+            (`details.className` only when the caller may see that class's members), `ref_mismatch_linked`
+            (rate-limited and audited exactly as on a course register)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -1277,9 +1278,10 @@ paths:
     put:
       tags: [Classes]
       operationId: assignClassCourse
-      summary: Assign a course to a class (anyone who manages the course)
+      summary: Assign a course to a class (who manages both the course and the class)
       description: |
-        Every member joins the course's register. A member whose index or ref is already on it keeps that row
+        The caller must manage the course (an admin or one of its lecturers) and the class (an admin or its creator),
+        so nobody can pull another class's students onto their own register. Every member joins the course's register. A member whose index or ref is already on it keeps that row
         (`kept` counts them). Assigning twice changes nothing.
       x-roles: [LECTURER, ADMIN]
       responses:
@@ -3157,7 +3159,7 @@ components:
       type: object
       required: [row, status]
       properties:
-        row: { type: integer, minimum: 2, description: "Line number in the file (the header is line 1)." }
+        row: { type: integer, minimum: 1, description: "Line number in the file (the header is line 1, so rows start at 2); for added existing students, the position in the list from 1." }
         indexNumber: { type: [string, "null"] }
         status: { type: string, enum: [imported, skipped] }
         reason:

@@ -876,7 +876,8 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     as the register); removing one from a class, or unassigning/deleting in a way that removes their rows, needs
     an admin and a reason.
   - Admin or any lecturer creates a class; its creator or an admin renames it, deletes it and changes members.
-    Assigning/unassigning a course needs the right to manage that course. Members are shown to the admin, the
+    Assigning a course needs the right to manage that course and the class (a security review: otherwise a
+    lecturer could pull any class onto their register); unassigning needs the course. Members are shown to the admin, the
     creator and the lecturers of the class's courses; others see only the name and counts.
   - "Pick existing students": search the register rows the caller can see (admin: all), and add them by index; the
     server copies name and ref, the ref never leaves the server.
