@@ -860,9 +860,8 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
 - **Depends on:** B4 (registers), B14
 - **May change:** `api/openapi.yaml` (the `/classes` routes and schemas, `class_*` error codes, the `ImportRow`
   reason `student_in_other_class`), `src/main/resources/db/migration/V12__classes.sql` (new),
-  `src/main/java/com/quiz/course/Class*.java` (new), `src/main/java/com/quiz/course/RegisterRepository.java`
-  (sync helpers), `src/test/java/com/quiz/course/ClassesApiTest.java` (new),
-  `src/test/java/com/quiz/db/FlywayMigrationTest.java` and `LegacyDatabaseBaselineTest.java` (expect version 12),
+  `src/main/java/com/quiz/course/Class*.java` (new), `src/test/java/com/quiz/course/ClassesApiTest.java` (new),
+  `src/test/java/com/quiz/FlywayMigrationTest.java` and `LegacyDatabaseBaselineTest.java` (expect version 12),
   this task's Status/Notes
   (asked for on 7 Dec 2026. Decisions: one class per student; registers kept in sync; add by CSV, one by one or
   picking existing students; admin and lecturers)
@@ -882,5 +881,17 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - "Pick existing students": search the register rows the caller can see (admin: all), and add them by index; the
     server copies name and ref, the ref never leaves the server.
   - Every change audited. Tests for every rule.
-- **Status:** in progress
+- **Status:** done
 - **Notes:**
+  - `RegisterRepository.java` was listed but not changed: the sync SQL lives in `ClassRepository`.
+  - Sync uses `INSERT IGNORE` on the register's unique keys, so a course that already has a member's index or ref
+    keeps its own row (`kept`), and only rows carrying the class id are ever removed.
+  - The class-level linked-ref check reuses the register's per-caller limit (`RegisterService.REF_MISMATCH`) and is
+    audited as `class.ref_mismatch`. Adding existing students copies the ref from a register row, which already
+    had to match a linked student's ref, so no extra check is made there.
+  - Security review (on the contract): assigning a course now needs the class too, and another class's name is
+    only named to callers who may see its members (others get "another class" in search, no name in errors).
+  - A student removed from a class keeps their past attendance and quiz results (those don't hang off register
+    rows). A lecturer may still delete a class-added row by hand on a course register, as before; it returns only
+    if the student is re-added or the course re-assigned.
+  - 296 backend tests pass (8 new, incl. the V12 migration).

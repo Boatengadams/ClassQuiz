@@ -22,11 +22,21 @@ class FlywayMigrationTest extends MariaDbTestBase {
         List<Map<String, Object>> history = jdbc.queryForList(
                 "SELECT version, type, success FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank");
         assertThat(history).extracting(r -> r.get("version")).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10",
-                "11");
+                "11", "12");
         assertThat(history).allSatisfy(r -> {
             assertThat(r.get("type")).isEqualTo("SQL");
             assertThat(r.get("success")).isIn(true, 1);
         });
+    }
+
+    @Test
+    void v12AddsClassesAndMarksTheRegisterRowsAClassAdded() {
+        assertThat(jdbc.queryForList("SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() "
+                + "AND table_name IN ('classes', 'class_members', 'class_courses')", String.class))
+                .containsExactlyInAnyOrder("classes", "class_members", "class_courses");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() "
+                + "AND table_name = 'register_rows' AND column_name = 'class_id' AND is_nullable = 'YES'", Integer.class))
+                .isEqualTo(1);
     }
 
     @Test
