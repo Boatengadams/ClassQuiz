@@ -848,5 +848,10 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     newest first (at most 100), with course, quiz title, when, ended, answers released, and their score
     (correct of served). Review and results use the existing `/quiz-runs/{runId}/result` and `/review`.
   - Only the caller's own data; staff get 403; nothing new is stored. Tests.
-- **Status:** in progress
+- **Status:** done
 - **Notes:**
+  - In the attendance package because it reuses `Who` (student + passkey check), like check-in.
+  - Courses follow the register by index number, so a student removed from a register stops seeing that course;
+    their own quiz runs stay listed.
+  - The lecturer names use a fixed `IN (?, ?, …)` list built from the number of courses, values bound.
+  - 288 backend tests pass (2 new).

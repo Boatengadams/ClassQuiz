@@ -570,6 +570,67 @@ class QuizPlayApiTest extends MariaDbTestBase {
         assertThat(review.get(1).get("correct").asBoolean()).isTrue();
     }
 
+    // ── a student's own history (B17) ──
+
+    @Test
+    void studentsSeeTheirOwnCoursesAndQuizzesWithTheirScore() throws Exception {
+        JsonNode session = openWithQuiz(createQuiz(quizBody(false, null, 2, 0, "ready")).get("id").asString());
+        String runId = session.get("runId").asString();
+        String s = checkedIn(session, prefix + "81", "Esi Owusu");
+        String other = token(student(prefix + "82", "Yaw Mensah"));   // on the register, didn't play
+        List<String> ids = lapIds(s, runId, 1);
+        servedSecondsAgo(runId, s, 1, 10);
+        answer(s, runId, List.of(ans(ids.get(0), "A", 1000), ans(ids.get(1), "C", 1000)));
+
+        JsonNode quizzes = json(call(get("/students/me/quizzes"), s).andExpect(status().isOk()));
+        assertThat(quizzes.size()).isEqualTo(1);
+        JsonNode q = quizzes.get(0);
+        assertThat(q.get("runId").asString()).isEqualTo(runId);
+        assertThat(q.get("quizTitle").asString()).isEqualTo("Pricing cases " + prefix);
+        assertThat(q.get("courseCode").asString()).isEqualTo("MK" + prefix);
+        assertThat(q.get("correct").asInt()).isEqualTo(1);
+        assertThat(q.get("total").asInt()).isEqualTo(2);
+        assertThat(q.get("ended").asBoolean()).isFalse();
+        assertThat(q.get("answersReleased").asBoolean()).isFalse();
+        assertThat(q.get("playedAt").asString()).endsWith("Z");
+
+        call(post("/quiz-runs/" + runId + "/end"), lecturer).andExpect(status().isOk());
+        jdbc.update("UPDATE quiz_runs SET ended_at = NOW(3) - INTERVAL 20 SECOND WHERE id = ?", Long.parseLong(runId));
+        call(post("/quiz-runs/" + runId + "/release-answers"), lecturer).andExpect(status().isOk());
+        JsonNode after = json(call(get("/students/me/quizzes"), s)).get(0);
+        assertThat(after.get("ended").asBoolean()).isTrue();
+        assertThat(after.get("answersReleased").asBoolean()).isTrue();
+
+        // only their own: the classmate who didn't play has no quizzes
+        assertThat(json(call(get("/students/me/quizzes"), other).andExpect(status().isOk())).size()).isZero();
+
+        JsonNode courses = json(call(get("/students/me/courses"), s).andExpect(status().isOk()));
+        JsonNode course = null;
+        for (JsonNode c : courses) {
+            if (c.get("code").asString().equals("MK" + prefix)) course = c;
+        }
+        assertThat(course).isNotNull();
+        assertThat(course.get("title").asString()).isEqualTo("Marketing");
+        assertThat(course.get("lectures").asInt()).isEqualTo(1);
+        assertThat(course.get("attended").asInt()).isEqualTo(1);
+        assertThat(course.get("lecturers").size()).isGreaterThanOrEqualTo(1);
+        JsonNode otherCourse = json(call(get("/students/me/courses"), other)).get(0);
+        assertThat(otherCourse.get("attended").asInt()).isZero();
+    }
+
+    @Test
+    void historyIsForStudentsSignedInWithAPasskey() throws Exception {
+        long id = student(prefix + "83", "Ama Serwaa");
+        String noPasskey = "Bearer " + jwt.issue(String.valueOf(id), "STUDENT", "STUDENT", false).value();
+        call(get("/students/me/courses"), noPasskey).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("passkey_required"));
+        call(get("/students/me/quizzes"), noPasskey).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("passkey_required"));
+        call(get("/students/me/quizzes"), lecturer).andExpect(status().isForbidden());
+        call(get("/students/me/courses"), admin).andExpect(status().isForbidden());
+        mvc.perform(get("/students/me/courses")).andExpect(status().isUnauthorized());
+    }
+
     // ── events ──
 
     @Test
