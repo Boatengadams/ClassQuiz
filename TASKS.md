@@ -810,3 +810,20 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     every refusal reason that counts as an attempt (outside, GPS too rough, wrong index), not only "outside".
   - 280 backend tests pass (4 new). The contract lint was blocked by a permission check on the second run; the
     frontend's `gen:api` parses the new spec.
+
+## B16 – Say why AI generation fails: no key or a refused key, or the provider's limit
+- **Depends on:** B9
+- **May change:** `api/openapi.yaml` (two new error codes on `POST /ai/questions`),
+  `src/main/java/com/quiz/ai/QuestionGenerator.java`, `GeminiQuestionGenerator.java`,
+  `ClaudeQuestionGenerator.java`, `AiService.java`, `src/test/java/com/quiz/ai/**`, this task's Status/Notes
+  (asked for on 7 Dec 2026: generation from a topic, notes and a PDF all fail on the live site. Locally all three
+  reach the provider; with a wrong key every one answered the generic `ai_unavailable`, which hides the cause)
+- **Done when:**
+  - No key for the chosen provider → 503 `ai_not_configured` at once, before any attempt is counted or a PDF read.
+  - The provider refuses the key (Gemini 401/403, or 400 "API key not valid"; Claude 401/403) → 503
+    `ai_not_configured`. The provider's own quota or rate limit (429) → 503 `ai_provider_limit`. Other failures
+    stay `ai_unavailable`. None of them uses up a monthly generation (as before).
+  - The server log names the cause (as before), never the key.
+  - Tests for each case.
+- **Status:** in progress
+- **Notes:**

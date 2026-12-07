@@ -2010,7 +2010,11 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "503":
-          description: "`ai_unavailable` (the AI service is down or not configured)"
+          description: |
+            `ai_not_configured` (no key is set for the chosen provider, or the provider refused the key: the admin
+            must set `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` in the server's settings), `ai_provider_limit` (the
+            provider's own quota or rate limit for this server's key is used up), `ai_unavailable` (the provider
+            is down or failed otherwise). None of them uses up a monthly generation.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
