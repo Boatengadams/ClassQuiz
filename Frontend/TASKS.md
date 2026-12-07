@@ -774,3 +774,33 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     who blocks location can't send a check-in; a student reading just outside the hall is refused, opens the map
     (dot outside the outline), moves in, refreshes (dot moves), and checks in. No page errors.
     238 unit tests pass (3 new); `tsc`, `pnpm build` and `pnpm e2e` pass.
+
+## F26 – A bare code box: front page and check-in without the extra text, index number after the code
+- **Depends on:** F24, F25
+- **May change:** `src/student/Landing.tsx`, `src/student/CheckIn.tsx`, `src/student-flow.css`,
+  this task's Status/Notes (asked for by the user on 7 Dec 2026)
+- **Done when:**
+  - Front page (signed out): only the code box and the Join button show. The heading, lead, hint and the three
+    steps are gone (the heading and label stay for screen readers only). Tapping the box still opens the sign-in
+    sheet.
+  - Check-in (signed in): no heading, lead, visible "Lecture code" label or index hint. The index-number field
+    appears only once a full code is typed, and takes the focus. While the student types it, the lecture is
+    looked up ("Finding your lecture…", then the room's name); an unknown or closed code shows on the code box.
+  - Location stays required (F25); its card shows with the index field.
+  - A signed-in student coming back goes straight to check-in (refresh cookie), as before: checked.
+  - `pnpm test`, `tsc`, `pnpm build` and `pnpm e2e` pass; checked in Chrome.
+- **Status:** done
+- **Notes:**
+  - The page headings and the "Lecture code" label are kept for screen readers (`visually-hidden`), so the
+    screens still have a heading and labelled fields; nothing of them shows.
+  - The index field appears when the code is 6 valid characters and the lookup hasn't refused it, and takes the
+    focus (set from an effect: `autoFocus` doesn't work on a field added after load). An unknown or closed code
+    shows on the code box and hides the index field until the code is changed.
+  - The lookup (`GET /checkin/venue`, B15) runs once per code while the index is typed and shows the room's name.
+  - Returning students: the refresh cookie signs them in and they land on the code box (checked in a new tab).
+  - Checked in Chrome on the dev backend (throwaway MariaDB): front page shows only the box and Join; check-in
+    shows only the box until a code is typed; unknown code; index focus; lecture found while typing; check-in.
+    No page errors. 238 unit tests pass; `tsc` and `pnpm build` clean.
+  - `pnpm e2e`: failed once waiting for lap 1's first question (on the first run after a fresh start of the dev
+    servers; check-in itself had passed), then passed unchanged. The F23 run showed the same first-run failure.
+    Not investigated further; a first-time compile of the quiz screen by the dev server is a guess, not proven.

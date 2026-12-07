@@ -13,6 +13,7 @@ import {
   readLocation,
   roomLookupCode,
   validateCheckIn,
+  CODE_PATTERN,
   MAX_ACCURACY_M,
   type CheckInFormErrors,
   type CheckInProblem,
@@ -26,8 +27,11 @@ import { SignInLayout, SignInMessage } from "./SignInParts";
 /** The map (and Leaflet) loads only when the student opens it. */
 const RoomMap = lazy(() => import("../components/RoomMap"));
 
-/** The room of the code typed, for the map. Lookup errors stay quiet: check-in itself explains them. */
-type Room = { code: string; name: string; outline: MapPoint[] };
+/** The lecture of the code typed: looked up while the student types their index number. */
+type Lookup =
+  | { code: string; state: "loading" }
+  | { code: string; state: "ready"; name: string; outline: MapPoint[] }
+  | { code: string; state: "failed" };
 
 /** A reading older than this is taken again before sending. */
 const FIX_MAX_AGE_MS = 30_000;
@@ -64,29 +68,54 @@ export default function CheckIn({
   const [sending, setSending] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
   const codeInput = useRef<HTMLInputElement>(null);
-  const [room, setRoom] = useState<Room | null>(null);
+  const [lookup, setLookup] = useState<Lookup | null>(null);
+  const signInRef = useRef(onSignIn);
+  signInRef.current = onSignIn;
   const lookedUp = useRef<string | null>(null);
 
-  // a complete code loads its room's outline once (lookups share check-in's rate limit)
+  // a complete code finds its lecture once, while the student types the index number
+  // (lookups share check-in's rate limit, so a code is looked up only once)
   useEffect(() => {
     if (offline) return;
     const next = roomLookupCode(code, lookedUp.current);
     if (!next) return;
     lookedUp.current = next;
     let current = true;
+    setLookup({ code: next, state: "loading" });
     checkInVenue(next)
       .then((venue) => {
-        if (current) setRoom({ code: next, name: venue.venueName, outline: outlinePoints(venue.area) });
+        if (current)
+          setLookup({ code: next, state: "ready", name: venue.venueName, outline: outlinePoints(venue.area) });
       })
-      .catch(() => {
-        if (current) setRoom(null);
+      .catch((error: unknown) => {
+        if (!current) return;
+        setLookup({ code: next, state: "failed" });
+        const found = checkInProblem(error);
+        if (found.next === "sign-in") {
+          signInRef.current(
+            error instanceof ApiError && error.code === "passkey_required" ? "passkey" : "expired",
+          );
+        } else if (found.field === "code" || found.field === "indexNumber") {
+          // an unknown or closed code, or not on this course's register: say so on the code box
+          setErrors((e) => ({ ...e, code: found.message }));
+        }
       });
     return () => {
       current = false;
     };
   }, [code, offline]);
 
-  const shownRoom = room && room.code === normalizeCode(code) && room.outline.length >= 3 ? room : null;
+  const codeComplete = CODE_PATTERN.test(normalizeCode(code));
+  // the index field waits for a full code that the lecture lookup hasn't refused
+  const askIndex = codeComplete && !errors.code;
+  const indexBox = useRef<HTMLDivElement>(null);
+
+  // the index number is asked for once the code is complete: move the cursor there
+  useEffect(() => {
+    if (askIndex) indexBox.current?.querySelector("input")?.focus();
+  }, [askIndex]);
+  const current = lookup && lookup.code === normalizeCode(code) ? lookup : null;
+  const shownRoom = current?.state === "ready" && current.outline.length >= 3 ? current : null;
 
   async function locate(): Promise<Fix> {
     setReading({ state: "reading" });
@@ -191,11 +220,7 @@ export default function CheckIn({
         </Button>
       }
     >
-      <h1 className="checkin-title">Check in to your lecture</h1>
-      <p className="checkin-lead">
-        Enter the code on your lecturer's screen and your index number. Check-in needs your location,
-        from inside the room.
-      </p>
+      <h1 className="visually-hidden">Check in to your lecture</h1>
 
       {problem && (
         <div className="checkin-problem">
@@ -210,11 +235,14 @@ export default function CheckIn({
 
       <form id="checkin-form" className="signin-form" onSubmit={submit} noValidate>
         <label className={`checkin-code ${errors.code ? "has-error" : ""}`}>
-          <span>Lecture code</span>
+          <span className="visually-hidden">Lecture code</span>
           <input
             ref={codeInput}
             value={code}
-            onInput={(e) => setCode(normalizeCode(e.currentTarget.value))}
+            onInput={(e) => {
+              setCode(normalizeCode(e.currentTarget.value));
+              if (errors.code) setErrors((x) => ({ ...x, code: undefined }));
+            }}
             inputMode="text"
             autoCapitalize="characters"
             autoComplete="off"
@@ -233,25 +261,42 @@ export default function CheckIn({
           )}
         </label>
 
-        <TextInput
-          label="Index number"
-          value={indexNumber}
-          onInput={(e) => setIndexNumber(e.currentTarget.value)}
-          autoComplete="off"
-          autoCapitalize="characters"
-          spellcheck={false}
-          enterKeyHint="go"
-          maxLength={30}
-          error={errors.indexNumber}
-          hint="The index number on your student ID."
-        />
+        {current && !errors.code && (
+          <p className={`checkin-session is-${current.state}`} role="status">
+            {current.state === "loading" ? (
+              <>
+                <span className="spinner" aria-hidden="true" /> Finding your lecture…
+              </>
+            ) : current.state === "ready" ? (
+              <>
+                <Icon name="check" size={16} /> {current.name}
+              </>
+            ) : null}
+          </p>
+        )}
 
-        <LocationCard
-          reading={reading}
-          busy={sending}
-          onOpen={() => setMapOpen(true)}
-          onRetry={() => void refreshLocation()}
-        />
+        {askIndex && (
+          <div ref={indexBox} className="checkin-more">
+            <TextInput
+              label="Index number"
+              value={indexNumber}
+              onInput={(e) => setIndexNumber(e.currentTarget.value)}
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellcheck={false}
+              enterKeyHint="go"
+              maxLength={30}
+              error={errors.indexNumber}
+            />
+
+            <LocationCard
+              reading={reading}
+              busy={sending}
+              onOpen={() => setMapOpen(true)}
+              onRetry={() => void refreshLocation()}
+            />
+          </div>
+        )}
       </form>
 
       <Modal

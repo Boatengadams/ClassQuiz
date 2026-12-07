@@ -1705,3 +1705,28 @@
   color: var(--color-text-muted);
   font-size: var(--text-sm);
 }
+
+/* F26: the code box on its own */
+.code-only {
+  display: grid;
+  align-content: center;
+  min-height: 40dvh;
+}
+
+.checkin-session {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: calc(var(--space-2) * -1) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.checkin-session.is-ready {
+  color: var(--color-success);
+}
+
+.checkin-more {
+  display: grid;
+  gap: var(--space-4);
+}
