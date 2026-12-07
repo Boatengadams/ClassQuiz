@@ -330,15 +330,18 @@ class AttendanceApiTest extends MariaDbTestBase {
     }
 
     @Test
-    void theRoomLookupIsRateLimitedPerStudent() throws Exception {
+    void theRoomLookupSharesTheCheckInRateLimit() throws Exception {
         long sid = student(prefix + "44", "Efua Asante");
         String code = open(Map.of()).get("code").asString();
         String token = studentToken(sid, true);
-        for (int i = 0; i < 30; i++) {
+        for (int i = 0; i < 19; i++) {
             venueLookup(token, code).andExpect(status().isOk());
         }
+        checkIn(token, checkInBody(code, prefix + "44", OUT_LAT, IN_LNG, 10), CAMPUS_IP).andExpect(status().is(422));
         venueLookup(token, code).andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.code").value("rate_limited"));
+        checkIn(token, checkInBody(code, prefix + "44", IN_LAT, IN_LNG, 10), CAMPUS_IP)
+                .andExpect(status().isTooManyRequests());
         long other = student(prefix + "45", "Yaw Owusu");
         venueLookup(studentToken(other, true), code).andExpect(status().isOk());
     }

@@ -1500,7 +1500,8 @@ paths:
         For the check-in screen: the open lecture's room name and outline, drawn under the student's own position.
         The server still decides inside/outside at `POST /checkin`; this lookup never counts as an attempt and
         stores nothing. The same code checks as check-in apply (passkey, open session, the student on that
-        course's register). 30 lookups per student per 10 minutes.
+        course's register). It shares check-in's rate limit (20 calls per student per 10 minutes, lookups and
+        check-ins together), so it never adds to a student's code guesses.
       x-roles: [STUDENT]
       parameters:
         - name: code

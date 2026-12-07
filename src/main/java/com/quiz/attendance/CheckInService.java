@@ -45,7 +45,6 @@ public class CheckInService {
     static final Duration LAST_MINUTE = Duration.ofMinutes(1);
     /** Per student, across sessions: enough for retries, not for guessing codes. */
     static final Limit CHECKIN = new Limit("checkin", 20, Duration.ofMinutes(10));
-    static final Limit VENUE_LOOKUP = new Limit("checkin-venue", 30, Duration.ofMinutes(10));
 
     private final LectureSessionService sessions;
     private final AttendanceRepository attendance;
@@ -84,7 +83,8 @@ public class CheckInService {
         if (code.length() != 6) {
             throw ApiException.badRequest("validation_failed", "The lecture code has 6 characters.");
         }
-        limiter.check(VENUE_LOOKUP, String.valueOf(caller.id()));
+        // the same bucket as check-in, so looking up rooms never adds to a student's code guesses
+        limiter.check(CHECKIN, String.valueOf(caller.id()));
         SessionRow session = sessions.openByCode(code).orElseThrow(() -> sessions.recentlyEnded(code).isPresent()
                 ? ApiException.conflict("session_closed", "Check-in for this lecture has closed.")
                 : ApiException.notFound("unknown_code", "No open lecture has this code. Check the code."));

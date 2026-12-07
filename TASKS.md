@@ -796,15 +796,16 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
 - **Done when:**
   - `GET /checkin/venue?code=` (STUDENT, passkey-verified, on that course's register) returns the open lecture's
     room name and outline, so the check-in screen can draw it under the student's own dot. Same errors as check-in
-    for the code (`unknown_code`, `session_closed`, `not_enrolled`, `passkey_required`); 30 lookups per student per
-    10 minutes, then 429 `rate_limited`. It never counts as a check-in attempt and stores nothing.
+    for the code (`unknown_code`, `session_closed`, `not_enrolled`, `passkey_required`); it shares check-in's
+    20-per-10-minutes limit per student, then 429 `rate_limited`. It never counts as a check-in attempt and stores nothing.
   - `LectureLive.refused`: students with a failed check-in attempt who aren't checked in. From the existing attempt
     counter; no new data.
   - Tests for every rule above.
 - **Status:** done
 - **Notes:**
   - The lookup returns only the room name and outline (no session id or course), and only to a student on that
-    course's register, so it can't be used to learn about other courses. Rate-limited separately from check-in.
+    course's register, so it can't be used to learn about other courses. It shares check-in's rate-limit bucket
+    (a security review pointed out that a separate bucket would add to the code-guessing budget).
   - `refused` counts students with `failures > 0` in `check_in_attempts` and no `present` record. It includes
     every refusal reason that counts as an attempt (outside, GPS too rough, wrong index), not only "outside".
   - 280 backend tests pass (4 new). The contract lint was blocked by a permission check on the second run; the
