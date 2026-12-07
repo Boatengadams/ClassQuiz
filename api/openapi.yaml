@@ -82,6 +82,8 @@ tags:
     description: Google sign-in and first-time linking to the register.
   - name: Passkeys
     description: WebAuthn passkeys for students (at most 2 per student).
+  - name: Students
+    description: A signed-in student's own courses and quizzes.
   - name: Admin
     description: Lecturer invites and student account support (unlink, passkey reset, ref conflicts).
   - name: Courses
@@ -528,6 +530,52 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
+  /students/me/courses:
+    get:
+      tags: [Students]
+      operationId: myCourses
+      summary: The signed-in student's courses, with lectures held and attended
+      description: |
+        The courses whose register has the student's linked index number, by code. Only the caller's own data.
+      x-roles: [STUDENT]
+      responses:
+        "200":
+          description: The courses.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/StudentCourse" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "`forbidden` (not a student), `passkey_required`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /students/me/quizzes:
+    get:
+      tags: [Students]
+      operationId: myQuizzes
+      summary: The quizzes the signed-in student played, newest first, with their score
+      description: |
+        Every quiz run the student was served questions in (at most 100, newest first). `correct` and `total` count
+        only the questions this student was served. Open one with `GET /quiz-runs/{runId}/result`, and its
+        answers with `GET /quiz-runs/{runId}/review` once `answersReleased`. Only the caller's own data.
+      x-roles: [STUDENT]
+      responses:
+        "200":
+          description: The quizzes.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/StudentQuiz" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "`forbidden` (not a student), `passkey_required`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /students/me/passkeys:
     get:
       tags: [Passkeys]
@@ -3139,6 +3187,33 @@ components:
       minimum: 0
       maximum: 1
       description: Share of served questions answered correctly (0–1).
+    StudentCourse:
+      type: object
+      required: [id, code, title, term, lecturers, lectures, attended]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        title: { type: string }
+        term: { type: string }
+        lecturers:
+          type: array
+          items: { type: string }
+          description: The names of the course's lecturers.
+        lectures: { type: integer, minimum: 0, description: "Lectures held (opened) for the course." }
+        attended: { type: integer, minimum: 0, description: "Of those, the ones this student is marked present at." }
+    StudentQuiz:
+      type: object
+      required: [runId, quizTitle, courseCode, courseTitle, playedAt, ended, answersReleased, correct, total]
+      properties:
+        runId: { type: string }
+        quizTitle: { type: string }
+        courseCode: { type: string }
+        courseTitle: { type: string }
+        playedAt: { type: string, format: date-time, description: "When the lecture opened." }
+        ended: { type: boolean }
+        answersReleased: { type: boolean }
+        correct: { type: integer, minimum: 0 }
+        total: { type: integer, minimum: 0, description: "Questions this student was served." }
     StudentResult:
       allOf:
         - { $ref: "#/components/schemas/RankingSnapshot" }

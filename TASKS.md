@@ -834,3 +834,19 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - `ai_generations.outcome` keeps its three values: the new cases log as `unavailable` (no migration).
   - A generator with no key is still created (no startup failure), but no call is made.
   - 286 backend tests pass (6 new).
+
+## B17 – A student's own courses and quizzes
+- **Depends on:** B6, B8, B14
+- **May change:** `api/openapi.yaml` (`GET /students/me/courses`, `GET /students/me/quizzes`, two schemas),
+  `src/main/java/com/quiz/attendance/StudentHistoryController.java` and `StudentHistoryRepository.java` (new),
+  `src/test/java/com/quiz/quiz/QuizPlayApiTest.java`, this task's Status/Notes
+  (asked for by the user on 7 Dec 2026: students see their courses and the quizzes they did, and review them)
+- **Done when:**
+  - `GET /students/me/courses` (STUDENT, passkey-verified): the courses whose register has the student's linked
+    index, with term, lecturer names, lectures held and lectures attended (present).
+  - `GET /students/me/quizzes` (STUDENT, passkey-verified): the quiz runs the student was served questions in,
+    newest first (at most 100), with course, quiz title, when, ended, answers released, and their score
+    (correct of served). Review and results use the existing `/quiz-runs/{runId}/result` and `/review`.
+  - Only the caller's own data; staff get 403; nothing new is stored. Tests.
+- **Status:** in progress
+- **Notes:**
