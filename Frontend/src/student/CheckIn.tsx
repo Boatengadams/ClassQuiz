@@ -56,12 +56,15 @@ export default function CheckIn({
   onCheckedIn,
   onSignIn,
   corner,
+  tabs,
 }: {
   offline: boolean;
   onCheckedIn: (value: CheckedIn) => void;
   onSignIn: (reason: "passkey" | "expired") => void;
   /** The profile button, top right. */
   corner?: ReactNode;
+  /** The bottom bar (F32). */
+  tabs?: ReactNode;
 }) {
   const [code, setCode] = useState("");
   const [indexNumber, setIndexNumber] = useState("");
@@ -88,7 +91,12 @@ export default function CheckIn({
     checkInVenue(next)
       .then((venue) => {
         if (current)
-          setLookup({ code: next, state: "ready", name: venue.venueName, outline: outlinePoints(venue.area) });
+          setLookup({
+            code: next,
+            state: "ready",
+            name: venue.venueName,
+            outline: outlinePoints(venue.area),
+          });
       })
       .catch((error: unknown) => {
         if (!current) return;
@@ -210,153 +218,164 @@ export default function CheckIn({
         : "Allow location to check in";
 
   return (
-    <SignInLayout
-      offline={offline}
-      corner={corner}
-      action={
-        <Button
-          type="submit"
-          form="checkin-form"
-          loading={sending}
-          disabled={offline || (!located && reading.state === "reading")}
-        >
-          {label}
-        </Button>
-      }
-    >
-      <h1 className="code-only__title">Enter code to join</h1>
-
-      {problem && (
-        <div className="checkin-problem">
-          <SignInMessage>{problem.message}</SignInMessage>
-          {problem.field === "location" && (
-            <Button variant="secondary" size="sm" onClick={() => setMapOpen(true)}>
-              <Icon name="location" size={18} /> Show my location and refresh
-            </Button>
-          )}
-        </div>
-      )}
-
-      <form id="checkin-form" className="signin-form" onSubmit={submit} noValidate>
-        <label className={`checkin-code ${errors.code ? "has-error" : ""}`}>
-          <span className="visually-hidden">Lecture code</span>
-          <input
-            ref={codeInput}
-            value={code}
-            onInput={(e) => {
-              setCode(normalizeCode(e.currentTarget.value));
-              if (errors.code) setErrors((x) => ({ ...x, code: undefined }));
-            }}
-            inputMode="text"
-            autoCapitalize="characters"
-            autoComplete="off"
-            autoCorrect="off"
-            spellcheck={false}
-            enterKeyHint="next"
-            maxLength={6}
-            placeholder="K7MQ2X"
-            aria-invalid={errors.code ? true : undefined}
-            aria-describedby={errors.code ? "checkin-code-error" : undefined}
-          />
-          {errors.code && (
-            <small id="checkin-code-error">
-              <Icon name="warning" size={16} /> {errors.code}
-            </small>
-          )}
-        </label>
-
-        {current && !errors.code && (
-          <p className={`checkin-session is-${current.state}`} role="status">
-            {current.state === "loading" ? (
-              <>
-                <span className="spinner" aria-hidden="true" /> Finding your lecture…
-              </>
-            ) : current.state === "ready" ? (
-              <>
-                <Icon name="check" size={16} /> {current.name}
-              </>
-            ) : null}
-          </p>
-        )}
-
-        {askIndex && (
-          <div ref={indexBox} className="checkin-more">
-            <TextInput
-              label="Index number"
-              value={indexNumber}
-              onInput={(e) => setIndexNumber(e.currentTarget.value)}
-              autoComplete="off"
-              autoCapitalize="characters"
-              spellcheck={false}
-              enterKeyHint="go"
-              maxLength={30}
-              error={errors.indexNumber}
-            />
-
-            <LocationCard
-              reading={reading}
-              busy={sending}
-              onOpen={() => setMapOpen(true)}
-              onRetry={() => void refreshLocation()}
-            />
-          </div>
-        )}
-      </form>
-
-      <Modal
-        open={mapOpen}
-        onClose={() => setMapOpen(false)}
-        variant="sheet"
-        title="Your location"
-        description={
-          shownRoom
-            ? `The outline is ${shownRoom.name}. The dot is your phone's reading; the circle shows how rough it is.`
-            : "The dot is your phone's reading; the circle shows how rough it is. Type the lecture code to see the room."
-        }
-        actions={
-          <>
-            <Button variant="secondary" onClick={() => setMapOpen(false)}>
-              Done
-            </Button>
-            <Button
-              loading={reading.state === "reading"}
-              disabled={offline || sending}
-              onClick={() => void refreshLocation()}
-            >
-              <Icon name="refresh" size={18} /> Refresh location
-            </Button>
-          </>
+    <>
+      <SignInLayout
+        offline={offline}
+        corner={corner}
+        action={
+          <Button
+            type="submit"
+            form="checkin-form"
+            loading={sending}
+            disabled={offline || (!located && reading.state === "reading")}
+          >
+            {label}
+          </Button>
         }
       >
-        <div className="checkin-map">
-          {located ? (
-            <Suspense fallback={<div className="room-map checkin-map__map is-loading" aria-hidden="true" />}>
-              <RoomMap
-                className="checkin-map__map"
-                outline={shownRoom?.outline ?? []}
-                reading={reading.fix}
-                label={shownRoom ? `Map of ${shownRoom.name} with your location` : "Map of your location"}
+        <h1 className="code-only__title">Enter code to join</h1>
+
+        {problem && (
+          <div className="checkin-problem">
+            <SignInMessage>{problem.message}</SignInMessage>
+            {problem.field === "location" && (
+              <Button variant="secondary" size="sm" onClick={() => setMapOpen(true)}>
+                <Icon name="location" size={18} /> Show my location and refresh
+              </Button>
+            )}
+          </div>
+        )}
+
+        <form id="checkin-form" className="signin-form" onSubmit={submit} noValidate>
+          <label className={`checkin-code ${errors.code ? "has-error" : ""}`}>
+            <span className="visually-hidden">Lecture code</span>
+            <input
+              ref={codeInput}
+              value={code}
+              onInput={(e) => {
+                setCode(normalizeCode(e.currentTarget.value));
+                if (errors.code) setErrors((x) => ({ ...x, code: undefined }));
+              }}
+              inputMode="text"
+              autoCapitalize="characters"
+              autoComplete="off"
+              autoCorrect="off"
+              spellcheck={false}
+              enterKeyHint="next"
+              maxLength={6}
+              placeholder="K7MQ2X"
+              aria-invalid={errors.code ? true : undefined}
+              aria-describedby={errors.code ? "checkin-code-error" : undefined}
+            />
+            {errors.code && (
+              <small id="checkin-code-error">
+                <Icon name="warning" size={16} /> {errors.code}
+              </small>
+            )}
+          </label>
+
+          {current && !errors.code && (
+            <p className={`checkin-session is-${current.state}`} role="status">
+              {current.state === "loading" ? (
+                <>
+                  <span className="spinner" aria-hidden="true" /> Finding your lecture…
+                </>
+              ) : current.state === "ready" ? (
+                <>
+                  <Icon name="check" size={16} /> {current.name}
+                </>
+              ) : null}
+            </p>
+          )}
+
+          {askIndex && (
+            <div ref={indexBox} className="checkin-more">
+              <TextInput
+                label="Index number"
+                value={indexNumber}
+                onInput={(e) => setIndexNumber(e.currentTarget.value)}
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellcheck={false}
+                enterKeyHint="go"
+                maxLength={30}
+                error={errors.indexNumber}
               />
-            </Suspense>
-          ) : (
-            <div className="room-map checkin-map__map is-loading" role="status">
-              <p>
-                {reading.state === "reading"
-                  ? "Finding your location…"
-                  : reading.state === "failed"
-                    ? reading.message
-                    : "No location yet."}
-              </p>
+
+              <LocationCard
+                reading={reading}
+                busy={sending}
+                onOpen={() => setMapOpen(true)}
+                onRetry={() => void refreshLocation()}
+              />
             </div>
           )}
-          <p className="checkin-map__note" aria-live="polite">
-            {located
-              ? `${formatAccuracy(reading.fix.accuracy)} · taken at ${new Date(reading.takenAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}. If you're in the room but it looks wrong, move near a window or the door and refresh.`
-              : ""}
-          </p>
-        </div>
-      </Modal>
-    </SignInLayout>
+        </form>
+
+        <Modal
+          open={mapOpen}
+          onClose={() => setMapOpen(false)}
+          variant="sheet"
+          title="Your location"
+          description={
+            shownRoom
+              ? `The outline is ${shownRoom.name}. The dot is your phone's reading; the circle shows how rough it is.`
+              : "The dot is your phone's reading; the circle shows how rough it is. Type the lecture code to see the room."
+          }
+          actions={
+            <>
+              <Button variant="secondary" onClick={() => setMapOpen(false)}>
+                Done
+              </Button>
+              <Button
+                loading={reading.state === "reading"}
+                disabled={offline || sending}
+                onClick={() => void refreshLocation()}
+              >
+                <Icon name="refresh" size={18} /> Refresh location
+              </Button>
+            </>
+          }
+        >
+          <div className="checkin-map">
+            {located ? (
+              <Suspense
+                fallback={
+                  <div className="room-map checkin-map__map is-loading" aria-hidden="true" />
+                }
+              >
+                <RoomMap
+                  className="checkin-map__map"
+                  outline={shownRoom?.outline ?? []}
+                  reading={reading.fix}
+                  label={
+                    shownRoom
+                      ? `Map of ${shownRoom.name} with your location`
+                      : "Map of your location"
+                  }
+                />
+              </Suspense>
+            ) : (
+              <div className="room-map checkin-map__map is-loading" role="status">
+                <p>
+                  {reading.state === "reading"
+                    ? "Finding your location…"
+                    : reading.state === "failed"
+                      ? reading.message
+                      : "No location yet."}
+                </p>
+              </div>
+            )}
+            <p className="checkin-map__note" aria-live="polite">
+              {located
+                ? `${formatAccuracy(reading.fix.accuracy)} · taken at ${new Date(reading.takenAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}. If you're in the room but it looks wrong, move near a window or the door and refresh.`
+                : ""}
+            </p>
+          </div>
+        </Modal>
+      </SignInLayout>
+      {tabs}
+    </>
   );
 }
 
@@ -430,8 +449,8 @@ function LocationCard({
       <span className="checkin-location__text">
         <strong>Finding your location…</strong>
         <span>
-          Allow location when your browser asks. Only whether you're in the room, the accuracy and a rounded
-          position are kept.
+          Allow location when your browser asks. Only whether you're in the room, the accuracy and a
+          rounded position are kept.
         </span>
       </span>
     </div>

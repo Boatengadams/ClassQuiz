@@ -807,3 +807,10 @@
 }
 .podium-place.is-rank-2 { animation-delay: 80ms; }
 .podium-place.is-rank-3 { animation-delay: 140ms; }
+
+/* ── F32: results in the glass design ── */
+:is(.topic-results-card, .ranking-list, .answer-review-item) {
+  border-color: var(--glass-border);
+  background: var(--glass-fill);
+  box-shadow: var(--glass-highlight), var(--shadow-sm);
+}

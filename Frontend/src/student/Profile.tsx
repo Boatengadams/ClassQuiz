@@ -1,14 +1,23 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button, Icon } from "../components/Foundation";
 import { SkeletonList } from "../components/Skeleton";
-import { attendanceText, listMyCourses, listMyQuizzes, quizScore, quizStatus } from "../api/history";
+import {
+  attendanceText,
+  listMyCourses,
+  listMyQuizzes,
+  quizScore,
+  quizStatus,
+} from "../api/history";
 import { getResult, getReview, playProblem } from "../api/play";
 import type { StudentUser } from "../api/student";
 import type { PlayReviewQuestion, StudentCourse, StudentQuiz, StudentResult } from "../api/types";
 import { AnswerReviewScreen, FinalResultsScreen } from "../StudentResults";
 import { SignInLayout, SignInMessage } from "./SignInParts";
 
-type Load<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; items: T[] };
+type Load<T> =
+  | { state: "loading" }
+  | { state: "error"; message: string }
+  | { state: "ready"; items: T[] };
 
 type View =
   | { name: "list" }
@@ -27,12 +36,16 @@ const problemText = (error: unknown) => playProblem(error).message;
 export default function Profile({
   user,
   offline,
-  onBack,
+  section,
+  tabs,
   onSignOut,
 }: {
   user: StudentUser;
   offline: boolean;
-  onBack: () => void;
+  /** "profile": who they are and their courses; "quizzes": the quizzes they played (F32). */
+  section: "profile" | "quizzes";
+  /** The bottom bar, shown with the lists (not over results or review). */
+  tabs?: ReactNode;
   onSignOut: () => void;
 }) {
   const [courses, setCourses] = useState<Load<StudentCourse>>({ state: "loading" });
@@ -47,10 +60,14 @@ export default function Profile({
     setQuizzes({ state: "loading" });
     listMyCourses()
       .then((items) => alive && setCourses({ state: "ready", items }))
-      .catch((error: unknown) => alive && setCourses({ state: "error", message: problemText(error) }));
+      .catch(
+        (error: unknown) => alive && setCourses({ state: "error", message: problemText(error) }),
+      );
     listMyQuizzes()
       .then((items) => alive && setQuizzes({ state: "ready", items }))
-      .catch((error: unknown) => alive && setQuizzes({ state: "error", message: problemText(error) }));
+      .catch(
+        (error: unknown) => alive && setQuizzes({ state: "error", message: problemText(error) }),
+      );
     return () => {
       alive = false;
     };
@@ -99,84 +116,101 @@ export default function Profile({
   }
 
   return (
-    <SignInLayout
-      offline={offline}
-      action={
-        <Button onClick={onBack}>
-          <Icon name="play" size={18} /> Enter code to join
-        </Button>
-      }
-    >
-      <section className="profile-head" aria-labelledby="profile-name">
-        <h1 id="profile-name">{user.name}</h1>
-        <p>
-          Index number <strong className="signin-index">{user.indexNumber}</strong>
-        </p>
-        <Button variant="ghost" size="sm" onClick={onSignOut}>
-          Sign out
-        </Button>
-      </section>
+    <>
+      <SignInLayout offline={offline}>
+        {section === "profile" ? (
+          <>
+            <section className="profile-head" aria-labelledby="profile-name">
+              <h1 id="profile-name">{user.name}</h1>
+              <p>
+                Index number <strong className="signin-index">{user.indexNumber}</strong>
+              </p>
+              <Button variant="ghost" size="sm" onClick={onSignOut}>
+                Sign out
+              </Button>
+            </section>
 
-      {problem && <SignInMessage>{problem}</SignInMessage>}
+            {problem && <SignInMessage>{problem}</SignInMessage>}
 
-      <section className="profile-section" aria-labelledby="my-courses">
-        <h2 id="my-courses">My courses</h2>
-        {courses.state === "loading" && <SkeletonList rows={2} label="Loading your courses" />}
-        {courses.state === "error" && <Retry message={courses.message} onRetry={() => setAttempt((n) => n + 1)} />}
-        {courses.state === "ready" && courses.items.length === 0 && (
-          <p className="profile-empty">You aren't on a course register yet. Ask your lecturer.</p>
+            <section className="profile-section" aria-labelledby="my-courses">
+              <h2 id="my-courses">My courses</h2>
+              {courses.state === "loading" && (
+                <SkeletonList rows={2} label="Loading your courses" />
+              )}
+              {courses.state === "error" && (
+                <Retry message={courses.message} onRetry={() => setAttempt((n) => n + 1)} />
+              )}
+              {courses.state === "ready" && courses.items.length === 0 && (
+                <p className="profile-empty">
+                  You aren't on a course register yet. Ask your lecturer.
+                </p>
+              )}
+              {courses.state === "ready" && courses.items.length > 0 && (
+                <ul className="profile-list">
+                  {courses.items.map((course) => (
+                    <li key={course.id} className="profile-item">
+                      <span className="profile-item__code">{course.code}</span>
+                      <strong>{course.title}</strong>
+                      <span>
+                        {attendanceText(course)}
+                        {course.lecturers.length > 0 ? ` · ${course.lecturers.join(", ")}` : ""}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </>
+        ) : (
+          <>
+            {problem && <SignInMessage>{problem}</SignInMessage>}
+            <section className="profile-section profile-section--page" aria-labelledby="my-quizzes">
+              <h1 id="my-quizzes">My quizzes</h1>
+              {quizzes.state === "loading" && (
+                <SkeletonList rows={3} label="Loading your quizzes" />
+              )}
+              {quizzes.state === "error" && (
+                <Retry message={quizzes.message} onRetry={() => setAttempt((n) => n + 1)} />
+              )}
+              {quizzes.state === "ready" && quizzes.items.length === 0 && (
+                <p className="profile-empty">
+                  No quizzes yet. They appear here after you play one in a lecture.
+                </p>
+              )}
+              {quizzes.state === "ready" && quizzes.items.length > 0 && (
+                <ul className="profile-list">
+                  {quizzes.items.map((quiz) => {
+                    const score = quizScore(quiz);
+                    return (
+                      <li key={quiz.runId}>
+                        <button
+                          type="button"
+                          className="profile-item profile-item--button"
+                          onClick={() => void openResult(quiz.runId)}
+                          disabled={offline}
+                        >
+                          <span className="profile-item__code">
+                            {quiz.courseCode} · {when(quiz.playedAt)}
+                          </span>
+                          <strong>{quiz.quizTitle}</strong>
+                          <span className={quiz.answersReleased ? "is-ready" : ""}>
+                            {quizStatus(quiz)}
+                          </span>
+                          <span className="profile-item__score" aria-label={`Score ${score.text}`}>
+                            {score.text}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          </>
         )}
-        {courses.state === "ready" && courses.items.length > 0 && (
-          <ul className="profile-list">
-            {courses.items.map((course) => (
-              <li key={course.id} className="profile-item">
-                <span className="profile-item__code">{course.code}</span>
-                <strong>{course.title}</strong>
-                <span>
-                  {attendanceText(course)}
-                  {course.lecturers.length > 0 ? ` · ${course.lecturers.join(", ")}` : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="profile-section" aria-labelledby="my-quizzes">
-        <h2 id="my-quizzes">My quizzes</h2>
-        {quizzes.state === "loading" && <SkeletonList rows={3} label="Loading your quizzes" />}
-        {quizzes.state === "error" && <Retry message={quizzes.message} onRetry={() => setAttempt((n) => n + 1)} />}
-        {quizzes.state === "ready" && quizzes.items.length === 0 && (
-          <p className="profile-empty">No quizzes yet. They appear here after you play one in a lecture.</p>
-        )}
-        {quizzes.state === "ready" && quizzes.items.length > 0 && (
-          <ul className="profile-list">
-            {quizzes.items.map((quiz) => {
-              const score = quizScore(quiz);
-              return (
-                <li key={quiz.runId}>
-                  <button
-                    type="button"
-                    className="profile-item profile-item--button"
-                    onClick={() => void openResult(quiz.runId)}
-                    disabled={offline}
-                  >
-                    <span className="profile-item__code">
-                      {quiz.courseCode} · {when(quiz.playedAt)}
-                    </span>
-                    <strong>{quiz.quizTitle}</strong>
-                    <span className={quiz.answersReleased ? "is-ready" : ""}>{quizStatus(quiz)}</span>
-                    <span className="profile-item__score" aria-label={`Score ${score.text}`}>
-                      {score.text}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-    </SignInLayout>
+      </SignInLayout>
+      {tabs}
+    </>
   );
 }
 

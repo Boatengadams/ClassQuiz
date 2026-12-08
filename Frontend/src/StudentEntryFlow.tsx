@@ -9,6 +9,7 @@ import QuizPlayFlow from "./QuizPlay";
 import Landing from "./student/Landing";
 import Profile from "./student/Profile";
 import Splash from "./student/Splash";
+import StudentTabBar, { type StudentTab } from "./student/StudentTabBar";
 import "./student-flow.css";
 
 export function StudentLayout({
@@ -48,7 +49,7 @@ type Screen =
       runId: string | null;
     }
   | { name: "quiz"; runId: string }
-  | { name: "profile" };
+  | { name: "profile"; section: "profile" | "quizzes" };
 
 /** The splash stays at least this long on the first load of a visit, so it never just flashes. */
 const SPLASH_MIN_MS = 1_200;
@@ -144,6 +145,21 @@ export default function StudentEntryFlow() {
     return () => window.clearTimeout(timer);
   }, [autoRun]);
 
+  // the bottom bar on signed-in pages (F32); never over check-in progress, a quiz or results
+  const tabs = (active: StudentTab) =>
+    user ? (
+      <StudentTabBar
+        active={active}
+        onSelect={(tab) =>
+          setScreen(
+            tab === "join"
+              ? { name: "check-in" }
+              : { name: "profile", section: tab === "quizzes" ? "quizzes" : "profile" },
+          )
+        }
+      />
+    ) : undefined;
+
   switch (screen.name) {
     case "loading":
       return <Splash />;
@@ -197,9 +213,11 @@ export default function StudentEntryFlow() {
     case "profile":
       return user ? (
         <Profile
+          key={screen.section}
           user={user}
           offline={offline}
-          onBack={() => setScreen({ name: "check-in" })}
+          section={screen.section}
+          tabs={tabs(screen.section)}
           onSignOut={() => {
             void signOutStudent().finally(() => window.location.replace("/"));
           }}
@@ -209,13 +227,14 @@ export default function StudentEntryFlow() {
       return (
         <CheckIn
           offline={offline}
+          tabs={tabs("join")}
           corner={
             user ? (
               <button
                 type="button"
                 className="student-avatar"
                 aria-label={`Your profile: ${user.name}`}
-                onClick={() => setScreen({ name: "profile" })}
+                onClick={() => setScreen({ name: "profile", section: "profile" })}
               >
                 {initials(user.name)}
               </button>

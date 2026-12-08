@@ -945,3 +945,29 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - The main bundle grew from 11.8 to 15.3 kB gzipped (the toast host brings the shared icons along).
   - Checked in Chrome: front page and sign-in sheet (glass sheet, gradient Google button), lecturer quizzes with
     a toast, admin New course dialog. No page errors. 248 unit tests pass (2 new); `tsc`, `pnpm build` clean.
+
+## F32 – Student pages in the glass design, with a floating bottom bar (Join · My quizzes · Profile)
+- **Depends on:** F31, F28
+- **May change:** `src/student-flow.css`, `src/quiz-play.css`, `src/student-results.css` (styles only),
+  `src/student/StudentTabBar.tsx` (new), `src/student/Profile.tsx`, `src/student/CheckIn.tsx`,
+  `src/StudentEntryFlow.tsx`, this task's
+  Status/Notes (asked for on 7 Dec 2026, step 2 of 3)
+- **Done when:**
+  - Signed-in student pages have a floating glass bottom bar: **Join** (code box), **My quizzes** (history,
+    results, review), **Profile** (name, index, courses, sign out). The active tab has a sliding highlight and a
+    soft glow; 44 px+ targets; `aria-current`. Hidden while checking in, during a quiz and on results.
+  - Student surfaces (code box, location card, profile lists, sign-in, quiz and results screens) use the glass
+    tokens; primary buttons use the violet gradient; the old blue corner circle and dot grid are gone.
+  - Nothing sits under the bar: the sticky action button and toasts move above it.
+  - `pnpm test`, `tsc`, `pnpm build`, `pnpm e2e` pass; checked in Chrome at 360 and 390 px.
+- **Status:** done
+- **Notes:**
+  - The bar lives in `StudentTabBar.tsx`; CheckIn and Profile take it as a `tabs` slot, so it never shows over
+    results, the answer review, check-in progress or a quiz. `body.with-tabbar` lifts the sticky action and toasts.
+  - Profile is split: **Profile** (name, index, courses, sign out) and **My quizzes** (history → results → review).
+  - Answer letters are dark on the four bright chips (white on violet/mint/orange/coral was under AA).
+  - `CheckIn.tsx`'s diff is mostly re-indentation (wrapped in a fragment with the bar).
+  - `e2e/lecture.e2e.ts` needed no change.
+  - Checked in Chrome at 360 and 390 px: action button ends above the bar (no overlap), tabs 52 px, no sideways
+    scroll, active tab `aria-current`, bar hidden during the quiz. No page errors. 248 unit tests pass; `tsc`,
+    `pnpm build` (student entry 9.98 kB gzipped) and `pnpm e2e` pass.
