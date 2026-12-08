@@ -69,6 +69,8 @@ export type EditableQuiz = {
   title: string;
   status: QuizStatus;
   randomise: boolean;
+  /** Students see right/wrong after each answer (B22). */
+  instantFeedback: boolean;
   defaultSeconds: number;
   version: number;
   laps: LapSetting[];
@@ -109,6 +111,7 @@ export function fromDetail(quiz: QuizDetail): EditableQuiz {
     title: quiz.title,
     status: quiz.status,
     randomise: quiz.randomise,
+    instantFeedback: quiz.instantFeedback === true,
     defaultSeconds: quiz.defaultSeconds,
     version: quiz.version,
     laps: quiz.laps.map((l) => ({
@@ -164,6 +167,7 @@ export function toInput(quiz: EditableQuiz): QuizUpdate {
     title: quiz.title.trim(),
     status: quiz.status,
     randomise: quiz.randomise,
+    instantFeedback: quiz.instantFeedback,
     defaultSeconds: quiz.defaultSeconds,
     laps: quiz.laps.map((l) => ({
       lap: l.lap,
@@ -351,6 +355,7 @@ export function newQuizInput(courseId: string, title: string): QuizInput {
     title: title.trim(),
     status: "draft",
     randomise: false,
+    instantFeedback: false,
     defaultSeconds: 30,
     laps: [{ lap: 1, questionsPerStudent: null }],
     questions: [],

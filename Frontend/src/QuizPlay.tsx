@@ -8,8 +8,12 @@ import {
   StepProgress,
 } from "./components/Foundation";
 import { StudentLayout } from "./StudentEntryFlow";
+import AnswerBurst from "./components/AnswerBurst";
+import { happyBuzz, tapBuzz } from "./components/haptics";
+import { studentHaptics } from "./api/student";
 import {
   AnswerQueue,
+  CHOSEN_MS,
   flushAnswers,
   getLap,
   getPlayState,
@@ -18,9 +22,17 @@ import {
   lapToPlay,
   letterFor,
   openPlayEvents,
+  pickCelebration,
   playProblem,
+  POPUP_MS,
+  popupFor,
+  RESULT_WAIT_MS,
+  resultFor,
   resumeIndex,
+  sendsResults,
+  type Celebration,
   type PlayProblem,
+  type Popup,
 } from "./api/play";
 import { ApiError } from "./api/client";
 import type {
@@ -101,7 +113,9 @@ function QuestionScreen({
   totalQuestions,
   offline,
   sync,
-  onAnswer,
+  expectResults,
+  onSubmit,
+  onNext,
 }: {
   question: ServedQuestion;
   lap: number;
@@ -110,26 +124,50 @@ function QuestionScreen({
   totalQuestions: number;
   offline: boolean;
   sync: Sync;
-  onAnswer: (option: number | null, elapsedMs: number) => void;
+  /** False once the server has said this quiz sends no right/wrong: then nothing waits for one. */
+  expectResults: boolean;
+  /** Sends the answer at once; resolves with its result (null when the ack has none). May never resolve. */
+  onSubmit: (option: number | null, elapsedMs: number) => Promise<boolean | null>;
+  /** Moves on to the next question (or the end of the lap). */
+  onNext: () => void;
 }) {
   const [seconds, setSeconds] = useState(question.seconds);
   const [selected, setSelected] = useState<number | null>(null);
   const [timedOut, setTimedOut] = useState(false);
+  const [popup, setPopup] = useState<{
+    kind: "correct" | "wrong";
+    celebration: Celebration;
+  } | null>(null);
   const resolved = useRef(false);
   const shownAt = useRef(performance.now());
-  const timeout = useRef<number | null>(null);
+  const interval = useRef<number | null>(null);
+  const timers = useRef<number[]>([]);
+  const alive = useRef(true);
+  const submit = useRef(onSubmit);
+  submit.current = onSubmit;
+  const next = useRef(onNext);
+  next.current = onNext;
+
+  const later = (fn: () => void, ms: number) => {
+    timers.current.push(window.setTimeout(fn, ms));
+  };
 
   useEffect(() => {
-    const interval = window.setInterval(
+    alive.current = true;
+    interval.current = window.setInterval(
       () =>
         setSeconds((current) => {
           if (current <= 1) {
-            window.clearInterval(interval);
+            if (interval.current !== null) window.clearInterval(interval.current);
             if (!resolved.current) {
               resolved.current = true;
               setTimedOut(true);
               const elapsed = Math.round(performance.now() - shownAt.current);
-              timeout.current = window.setTimeout(() => onAnswer(null, elapsed), 1500);
+              // a timeout has no result and no vibration: it is sent and the quiz moves on
+              later(() => {
+                void submit.current(null, elapsed);
+                next.current();
+              }, 1500);
             }
             return 0;
           }
@@ -138,22 +176,47 @@ function QuestionScreen({
       1000,
     );
     return () => {
-      window.clearInterval(interval);
-      if (timeout.current) window.clearTimeout(timeout.current);
+      alive.current = false;
+      if (interval.current !== null) window.clearInterval(interval.current);
+      timers.current.forEach((timer) => window.clearTimeout(timer));
+      timers.current = [];
     };
-  }, [onAnswer]);
+  }, []);
 
   const choose = (index: number) => {
     if (resolved.current) return;
     resolved.current = true;
+    if (interval.current !== null) window.clearInterval(interval.current);
     setSelected(index);
+    tapBuzz(studentHaptics.get());
     const elapsed = Math.round(performance.now() - shownAt.current);
-    timeout.current = window.setTimeout(() => onAnswer(index, elapsed), 400);
+    const sentAt = performance.now();
+    let settled = false;
+    // whichever comes first decides: the answer's result, or the wait running out (slow or offline)
+    const settle = (kind: Popup) => {
+      if (settled || !alive.current) return;
+      settled = true;
+      if (kind === "none") {
+        later(() => next.current(), Math.max(0, CHOSEN_MS - (performance.now() - sentAt)));
+        return;
+      }
+      setPopup({ kind, celebration: pickCelebration() });
+      if (kind === "correct") happyBuzz(studentHaptics.get());
+      later(() => next.current(), POPUP_MS);
+    };
+    later(() => settle("none"), expectResults ? RESULT_WAIT_MS : CHOSEN_MS);
+    void submit
+      .current(index, elapsed)
+      .then((result) => settle(popupFor(result, performance.now() - sentAt)));
   };
 
   return (
     <StudentLayout offline={offline}>
       <div className="question-screen">
+        <p className="visually-hidden" role="status">
+          {popup ? (popup.kind === "correct" ? "Correct" : "Not correct") : ""}
+        </p>
+        {popup && <AnswerBurst kind={popup.kind} celebration={popup.celebration} />}
         <QuizHeader
           lap={lap}
           totalLaps={totalLaps}
@@ -247,6 +310,10 @@ export default function QuizPlayFlow({
   const marks = useRef(new Map<number, boolean[]>());
   /** Laps finished on this device: the event state's `answeredLaps` only changes on the next event. */
   const finished = useRef(new Set<number>());
+  /** F46: each sent answer's wait for its right/wrong, by question ID. */
+  const waiters = useRef(new Map<string, (result: boolean | null) => void>());
+  /** F46: true once an ack came without results (the lecturer has right/wrong off): nothing waits then. */
+  const resultsOff = useRef(false);
   const withFinished = (s: PlayState): PlayState => ({
     ...s,
     answeredLaps: [...new Set([...s.answeredLaps, ...finished.current])],
@@ -268,7 +335,14 @@ export default function QuizPlayFlow({
         while (queue.current.size) {
           try {
             const ack = await flushAnswers(runId, queue.current);
-            if (ack) setRanking(ack.ranking);
+            if (ack) {
+              setRanking(ack.ranking);
+              resultsOff.current = !sendsResults(ack);
+              for (const id of ack.acknowledged) {
+                waiters.current.get(id)?.(resultFor(ack, id));
+                waiters.current.delete(id);
+              }
+            }
           } catch (error) {
             // not_served answers were dropped from the queue: send the rest
             if (!(error instanceof ApiError && error.code === "not_served")) throw error;
@@ -419,23 +493,31 @@ export default function QuizPlayFlow({
     return () => window.clearTimeout(timer);
   }, [provisionalAfterEnd, resultCheck]);
 
-  const answer = useCallback(
-    (option: number | null, elapsedMs: number) => {
-      if (!served) return;
-      const question = served.questions[index];
-      if (!question) return;
+  /** Queues the answer and sends it at once. Resolves with its right/wrong when the ack carries one. */
+  const submitAnswer = useCallback(
+    (option: number | null, elapsedMs: number): Promise<boolean | null> => {
+      const question = served?.questions[index];
+      if (!served || !question) return Promise.resolve(null);
       marks.current.set(served.lap, [...(marks.current.get(served.lap) ?? []), option !== null]);
       queue.current.add({
         questionId: question.id,
         option: option === null ? null : letterFor(option),
         elapsedMs,
       });
+      const result = new Promise<boolean | null>((resolve) => {
+        waiters.current.set(question.id, resolve);
+      });
       void flush().catch(showProblem);
-      if (index < served.questions.length - 1) setIndex(index + 1);
-      else setScreen({ name: "saving" });
+      return result;
     },
     [served, index, flush, showProblem],
   );
+
+  const nextQuestion = useCallback(() => {
+    if (!served) return;
+    if (index < served.questions.length - 1) setIndex(index + 1);
+    else setScreen({ name: "saving" });
+  }, [served, index]);
 
   const afterRanking = useCallback(() => {
     if (state) follow(state);
@@ -482,7 +564,10 @@ export default function QuizPlayFlow({
           totalQuestions={served.questions.length}
           offline={offline}
           sync={sync}
-          onAnswer={answer}
+          // offline, or with answers waiting to be resent, no result can come in time: don't wait for one
+          expectResults={!resultsOff.current && !offline && sync !== "retrying"}
+          onSubmit={submitAnswer}
+          onNext={nextQuestion}
         />
       );
     }

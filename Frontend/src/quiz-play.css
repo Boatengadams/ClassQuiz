@@ -607,3 +607,94 @@
     animation: none;
   }
 }
+
+/* F46: the right/wrong pop-up after an answer. A floating layer over the question; never blocks a tap. */
+.answer-burst {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  pointer-events: none;
+}
+
+.answer-burst__card {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  max-width: min(280px, 100%);
+  padding: var(--space-5) var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--glass-fill-strong);
+  -webkit-backdrop-filter: blur(var(--blur-md));
+  backdrop-filter: blur(var(--blur-md));
+  box-shadow: var(--shadow-lg);
+  color: var(--color-text);
+  text-align: center;
+  animation: answer-burst-in var(--duration-spring) var(--ease-spring) both;
+}
+
+.answer-burst.is-correct .answer-burst__card {
+  border-color: var(--color-success);
+}
+
+.answer-burst__card strong {
+  font: var(--type-title);
+  overflow-wrap: anywhere;
+}
+
+.answer-burst.is-wrong .answer-burst__card strong {
+  color: var(--color-text-muted);
+}
+
+.answer-burst__emojis {
+  display: flex;
+  gap: var(--space-3);
+  font-size: var(--text-5xl);
+  line-height: 1.1;
+}
+
+.answer-burst__emojis span {
+  display: inline-block;
+  animation: answer-burst-pop var(--duration-spring) var(--ease-spring) both;
+}
+
+.answer-burst__emojis span:first-child {
+  --burst-tilt: -10deg;
+}
+
+.answer-burst__emojis span:last-child {
+  --burst-tilt: 10deg;
+  animation-delay: 70ms;
+}
+
+@keyframes answer-burst-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+@keyframes answer-burst-pop {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.5) rotate(var(--burst-tilt, 0deg));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .answer-burst__card,
+  .answer-burst__emojis span {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .answer-burst__card {
+    background: var(--color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

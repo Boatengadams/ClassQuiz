@@ -9,6 +9,9 @@ import type {
   PasskeyRegistrationOptions,
   User,
 } from "./types";
+import type { components } from "./schema";
+
+type StudentSettings = components["schemas"]["StudentSettings"];
 
 /**
  * Student sign-in: Google once (linked by index + ref), then passkeys. The access token lives in memory only;
@@ -33,14 +36,23 @@ export const studentTokens = {
   },
 };
 
+let studentHapticsOn = true;
+
+/** The signed-in student's vibration setting, as last heard from the server (on until then). */
+export const studentHaptics = {
+  get: () => studentHapticsOn,
+};
+
 function asStudent(user: User): StudentUser | null {
   if (user.role !== "STUDENT" || !user.indexNumber) return null;
+  studentHapticsOn = user.haptics !== false;
   return {
     ...user,
     role: "STUDENT",
     indexNumber: user.indexNumber,
     passkeyVerified: user.passkeyVerified === true,
     passkeyCount: user.passkeyCount ?? 0,
+    haptics: studentHapticsOn,
   };
 }
 
@@ -106,6 +118,13 @@ export async function studentRequest<T>(path: string, init: RequestInit = {}): P
   }
 }
 
+/** A message for a failed settings save. */
+export function settingsErrorMessage(error: unknown): string {
+  if (error instanceof ApiError && error.code === "NETWORK_ERROR")
+    return "Can't reach ClassQuiz. Your setting wasn't changed.";
+  return "That couldn't be saved. Try again.";
+}
+
 export type WebAuthn = {
   startRegistration: typeof startRegistration;
   startAuthentication: typeof startAuthentication;
@@ -160,6 +179,16 @@ export async function signInWithPasskey(
     "none",
   );
   return signedIn(result);
+}
+
+/** Saves the student's own vibration setting. The app follows it only once the server has stored it. */
+export async function saveHaptics(haptics: boolean): Promise<boolean> {
+  const user = await studentRequest<User>(endpoints.mySettings, {
+    method: "PUT",
+    body: JSON.stringify({ haptics } satisfies StudentSettings),
+  });
+  studentHapticsOn = user.haptics !== false;
+  return studentHapticsOn;
 }
 
 export const myPasskeys = (): Promise<Passkey[]> => studentRequest<Passkey[]>(endpoints.myPasskeys);

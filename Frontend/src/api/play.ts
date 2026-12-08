@@ -70,6 +70,62 @@ export function lapToPlay(state: PlayState): number | null {
   return null;
 }
 
+// ── right/wrong after an answer (only when the lecturer turned it on for the quiz) ──
+
+/** How long a tapped answer waits for its result before the quiz moves on without a pop-up. */
+export const RESULT_WAIT_MS = 800;
+/** How long the pop-up shows. The server allows for it, so it costs the student no time (B22). */
+export const POPUP_MS = 900;
+/** How long a chosen answer stays on screen when there is no pop-up (as before F46). */
+export const CHOSEN_MS = 400;
+
+/**
+ * What an ack says about one answer: true or false when it carries a result for it, null when it doesn't (the
+ * setting is off, the answer was a timeout, or the ack is for other answers).
+ */
+export function resultFor(ack: AnswerAck, questionId: string): boolean | null {
+  const result = ack.results?.find((r) => r.questionId === questionId);
+  return typeof result?.correct === "boolean" ? result.correct : null;
+}
+
+/** True when the run's quiz sends results at all (read from the latest ack). */
+export const sendsResults = (ack: AnswerAck) => Array.isArray(ack.results);
+
+export type Popup = "correct" | "wrong" | "none";
+
+/** The pop-up for an answer: none without a result, or when the result took longer than the wait. */
+export function popupFor(
+  result: boolean | null | undefined,
+  waitedMs: number,
+  waitMs = RESULT_WAIT_MS,
+): Popup {
+  if (typeof result !== "boolean" || waitedMs > waitMs) return "none";
+  return result ? "correct" : "wrong";
+}
+
+export const CELEBRATION_EMOJIS = ["🎉", "🔥", "😎", "💯", "🙌", "🚀", "🥳"] as const;
+export const CELEBRATION_LINES = [
+  "Nailed it!",
+  "Big brain!",
+  "Chale, correct!",
+  "On fire!",
+] as const;
+export const WRONG_LINE = "Not this time";
+
+export type Celebration = { emojis: [string, string]; line: string };
+
+/** Two different emojis and a short line, picked at random. */
+export function pickCelebration(random: () => number = Math.random): Celebration {
+  const pick = (count: number) => Math.min(count - 1, Math.floor(random() * count));
+  const first = pick(CELEBRATION_EMOJIS.length);
+  // the second comes from the others, so the pair never repeats one emoji
+  const second = (first + 1 + pick(CELEBRATION_EMOJIS.length - 1)) % CELEBRATION_EMOJIS.length;
+  return {
+    emojis: [CELEBRATION_EMOJIS[first], CELEBRATION_EMOJIS[second]],
+    line: CELEBRATION_LINES[pick(CELEBRATION_LINES.length)],
+  };
+}
+
 /**
  * Answers not yet acknowledged, in the order given. A failed send keeps them; the next send repeats them (the server
  * stores each answer once, so a repeat never counts twice).

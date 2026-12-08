@@ -8,8 +8,15 @@ import {
   openPlayEvents,
   ordinal,
   percent,
+  CELEBRATION_EMOJIS,
+  CELEBRATION_LINES,
+  pickCelebration,
   playProblem,
+  popupFor,
   RECONNECT_DELAYS_MS,
+  RESULT_WAIT_MS,
+  resultFor,
+  sendsResults,
   resumeIndex,
   sendAnswers,
   type PlayStreamDeps,
@@ -107,6 +114,66 @@ describe("answers", () => {
       .mockRejectedValue(new ApiError("no", 400, "not_served", { questionIds: ["77"] }));
     await expect(flushAnswers("9", queue, send)).rejects.toThrow();
     expect(queue.pending().map((i) => i.questionId)).toEqual(["3"]);
+  });
+});
+
+describe("right/wrong after an answer", () => {
+  const withResults = (results?: AnswerAck["results"]): AnswerAck => ({
+    ...ack(["3", "1"]),
+    ...(results ? { results } : {}),
+  });
+
+  it("reads an answer's result from the ack", () => {
+    const on = withResults([
+      { questionId: "3", correct: true },
+      { questionId: "1", correct: false },
+    ]);
+    expect(resultFor(on, "3")).toBe(true);
+    expect(resultFor(on, "1")).toBe(false);
+    expect(sendsResults(on)).toBe(true);
+  });
+
+  it("has no result for a timeout, another question, or a quiz with the setting off", () => {
+    // on, but question 1 timed out: acknowledged without a result
+    const timeout = withResults([{ questionId: "3", correct: true }]);
+    expect(resultFor(timeout, "1")).toBeNull();
+    expect(resultFor(timeout, "99")).toBeNull();
+    expect(sendsResults(withResults([]))).toBe(true);
+    // off: the field is absent
+    expect(resultFor(withResults(), "3")).toBeNull();
+    expect(sendsResults(withResults())).toBe(false);
+  });
+
+  it("ignores a result that isn't a plain true or false", () => {
+    const odd = withResults([{ questionId: "3", correct: "A" as unknown as boolean }]);
+    expect(resultFor(odd, "3")).toBeNull();
+  });
+
+  it("decides the pop-up: correct, wrong, none, or none when the result is late", () => {
+    expect(popupFor(true, 120)).toBe("correct");
+    expect(popupFor(false, 120)).toBe("wrong");
+    expect(popupFor(null, 120)).toBe("none");
+    expect(popupFor(undefined, 120)).toBe("none");
+    expect(popupFor(true, RESULT_WAIT_MS)).toBe("correct");
+    expect(popupFor(true, RESULT_WAIT_MS + 1)).toBe("none");
+    expect(popupFor(false, 5_000)).toBe("none");
+  });
+
+  it("picks two different emojis and a line from the lists", () => {
+    for (const r of [0, 0.2, 0.5, 0.85, 0.999999, 1]) {
+      const { emojis, line } = pickCelebration(() => r);
+      expect(CELEBRATION_EMOJIS).toContain(emojis[0]);
+      expect(CELEBRATION_EMOJIS).toContain(emojis[1]);
+      expect(emojis[0]).not.toBe(emojis[1]);
+      expect(CELEBRATION_LINES).toContain(line);
+    }
+    expect([...CELEBRATION_EMOJIS]).toEqual(["🎉", "🔥", "😎", "💯", "🙌", "🚀", "🥳"]);
+    expect([...CELEBRATION_LINES]).toEqual([
+      "Nailed it!",
+      "Big brain!",
+      "Chale, correct!",
+      "On fire!",
+    ]);
   });
 });
 

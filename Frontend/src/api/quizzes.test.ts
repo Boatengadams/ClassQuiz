@@ -53,6 +53,7 @@ function detail(questions: QuizQuestionRecord[], overrides: Partial<QuizDetail> 
     title: "Week 1",
     status: "draft",
     randomise: false,
+    instantFeedback: false,
     laps: [
       { lap: 1, questionsPerStudent: null, questionCount: 0, approvedCount: 0 },
       { lap: 2, questionsPerStudent: null, questionCount: 0, approvedCount: 0 },
@@ -85,6 +86,7 @@ function quiz(questions: EditableQuestion[], overrides: Partial<EditableQuiz> = 
     title: "Week 1",
     status: "draft",
     randomise: false,
+    instantFeedback: false,
     defaultSeconds: 30,
     version: 4,
     laps: [
@@ -333,10 +335,22 @@ describe("new and duplicated quizzes", () => {
       title: "Week 2",
       status: "draft",
       randomise: false,
+      instantFeedback: false,
       defaultSeconds: 30,
       laps: [{ lap: 1, questionsPerStudent: null }],
       questions: [],
     });
+  });
+
+  it("carries the right/wrong setting from the quiz to the PUT body and into a copy", () => {
+    expect(fromDetail(detail([])).instantFeedback).toBe(false);
+    const on = fromDetail(detail([record("1", 1, 1)], { instantFeedback: true }));
+    expect(on.instantFeedback).toBe(true);
+    expect(toInput(on).instantFeedback).toBe(true);
+    expect(toInput({ ...on, instantFeedback: false }).instantFeedback).toBe(false);
+    expect(
+      duplicateInput(detail([record("1", 1, 1)], { instantFeedback: true })).input.instantFeedback,
+    ).toBe(true);
   });
 
   it("copies approved questions only, as a draft without ids or version, and fits x to what's left", () => {

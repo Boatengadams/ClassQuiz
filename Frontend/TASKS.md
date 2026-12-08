@@ -1345,3 +1345,70 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     then showed "Enter code to join" instead of the waiting room. The live screen shows "Open lap 2 now" and the
     note. No page errors. 268 unit tests, `tsc`, `pnpm build`, `pnpm e2e` pass (the e2e opens lap 2 while check-in
     is open, so the autopilot stays out of its way).
+
+## F46 – Answer pop-ups and haptics
+- **Depends on:** B22, F40, F41, F43
+- **May change:** `src/api/schema.d.ts` (`pnpm gen:api`), `src/api/play.ts` + test (read ack results),
+  `src/api/student.ts` + test (haptics setting), `src/QuizPlay.tsx` (question screen: tap feedback and the pop-up
+  only), `src/quiz-play.css`, `src/components/haptics.ts` + `haptics.test.ts` (new),
+  `src/components/AnswerBurst.tsx` (new), `src/student/Profile.tsx` (the haptics switch), `src/student-flow.css`
+  (that switch), `src/LecturerApp.tsx` (quiz settings: the instantFeedback switch + warning only),
+  `src/lecturer.css` (that switch), this task's entry; and, approved when asked during the task,
+  `src/api/endpoints.ts` (the settings path) and `src/api/quizzes.ts` + test (the editor's quiz model carries
+  `instantFeedback`). (Approved on 8 Dec 2026. Sent as "F44"; numbered F46 because F44 and F45 were taken.)
+- **Done when:**
+  - Haptics: a short tap buzz (~15 ms) on choosing any answer; a happy pattern on a correct pop-up; nothing on
+    wrong or timeout. `navigator.vibrate` only where it exists (no errors on iPhone); off when the student's
+    `haptics` is false. Profile has "Vibration" on/off saved to the server (shows "Not supported on this
+    phone" where vibrate is missing).
+  - Pop-up (only when the ack has results): after a tap the answer is sent at once; if its result arrives within
+    ~800 ms, show for ~900 ms then move on: correct → a burst of fun emojis (🎉🔥😎💯🙌🚀🥳, a random pair) and a
+    random short line ("Nailed it!", "Big brain!", "Chale, correct!", "On fire!"); wrong → calm "Not this time"
+    with no correct answer shown. If no result in time (slow/offline), move on as today with no pop-up. Never
+    block the quiz; the next question's timer starts when it shows.
+  - The pop-up is announced (`role="status"`: "Correct" / "Not correct"), CSS-only (transform/opacity), static
+    under `prefers-reduced-motion`, no new packages, 360 px safe.
+  - Lecturer quiz settings: "Show right/wrong after each answer" switch (off by default) with the note
+    "Students may share answers with classmates."
+  - Tests: haptics guard and setting, ack results parsing, pop-up decision (correct / wrong / none / late).
+    `pnpm test`, `tsc`, `pnpm build`, `pnpm e2e` pass; check in Chrome at 360 px with the switch on and off, and
+    offline.
+- **Status:** done
+- **Notes:**
+  - **Pop-up component:** new `components/AnswerBurst.tsx`. `CelebrationLayer.tsx` was not reused: it is a
+    page-wide double-tap effect with its own listener, 28 particles and a fixed "Hurray!" message.
+  - **How the wait works.** The answer is sent at the tap (before F46 it was sent 400 ms later). The screen then
+    waits for that answer's result, at most 800 ms. A result in time shows the pop-up for 900 ms; anything else
+    moves on with no pop-up, never sooner than the 400 ms the chosen answer was always shown for. The app can't
+    know a quiz has right/wrong on until the first ack, so the first answer waits for its ack; once an ack comes
+    without `results`, later answers move on after 400 ms exactly as before. Offline, or while answers are being
+    resent, nothing waits for a result. The countdown stops when an answer is chosen (it used to keep ticking
+    for the 400 ms). The next question's timer starts when it shows, as before.
+  - A right answer tapped in under 300 ms is stored without credit by the server (B22), so its pop-up is
+    "Not this time".
+  - **Haptics:** `components/haptics.ts` checks for `navigator.vibrate` on every call and never throws. Tap: 15 ms;
+    correct: 20-40-20-40-45 ms; nothing on wrong or timeout. The student's setting comes with their profile at
+    sign-in (`studentHaptics` in `api/student.ts`, on until the server says otherwise) and Profile → Settings →
+    "Vibration" saves it with `PUT /students/me/settings`; the switch follows what the server stored, goes back if
+    the save fails, and is disabled offline. Turning it on gives one short buzz. Not tested on a real phone:
+    desktop Chrome accepts `vibrate` and does nothing, so the checks used a recording stand-in.
+  - **Announced:** the question screen has one always-present `role="status"` line that reads "Correct" or
+    "Not correct"; the visible pop-up is `aria-hidden`, so it isn't read twice.
+  - **Lecturer:** the switch reuses `.quiz-switch`, so `lecturer.css` did not change. It saves with the quiz like
+    Randomise (autosave, same version rule). A copied quiz keeps the setting.
+  - `StudentUser` did not gain a required `haptics` field: `studentSignIn.test.ts` (locked) builds one without
+    it. `StudentSettings` is read from `schema.d.ts` in `student.ts` because `types.ts` is locked.
+  - oxfmt reformats all of `quiz-play.css` and `student-flow.css`; only this task's rules were added, the rest
+    of both files is untouched.
+  - Checked in Chrome at 360 × 740 against the B22 backend with a scripted lecture (not kept in the repo): switch
+    on: correct pop-up (two different emojis, a line from the list, "Correct" announced, tap + happy buzz), wrong
+    pop-up under reduced motion (no animation, "Not correct", tap buzz only, nothing marks the right option), a
+    1.6 s slow reply (no pop-up, moved on at about 800 ms, the answer still counted), offline (no pop-up, moved on
+    at about 400 ms, the answer was sent when back online: 3 of 4 correct); switch off: no pop-up, about 400 ms
+    per answer as before; a browser without `vibrate`: no errors, "Not supported on this phone"; Profile switch
+    off, reload, still off, on again; lecturer switch at 1280 and 360 px saved both ways. No page errors, no
+    sideways scroll. The pop-up sits over the first option for its 900 ms.
+  - The dev database had been at schema version 10; starting the B22 backend took it to 15. The checks left a few
+    quizzes titled "F46 …" and closed lectures in it, as `pnpm e2e` does.
+  - 282 unit tests, `tsc`, `pnpm build`, `pnpm e2e` pass. The e2e plays a quiz with the switch off; no e2e covers
+    the switch on (`e2e/` is locked for this task).

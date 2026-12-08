@@ -6,7 +6,10 @@ import {
   readGoogleResult,
   registerPasskey,
   restoreStudent,
+  saveHaptics,
+  settingsErrorMessage,
   signInWithPasskey,
+  studentHaptics,
   studentTokens,
   type WebAuthn,
 } from "./student";
@@ -44,6 +47,44 @@ const studentAuth = (over: Record<string, unknown> = {}) => ({
 afterEach(() => {
   vi.unstubAllGlobals();
   studentTokens.clear();
+});
+
+describe("the vibration setting", () => {
+  it("is on unless the student's profile says off", async () => {
+    mockFetch([{ status: 200, body: studentAuth() }]);
+    expect((await restoreStudent())?.haptics).toBe(true);
+    expect(studentHaptics.get()).toBe(true);
+
+    mockFetch([{ status: 200, body: studentAuth({ haptics: false }) }]);
+    expect((await restoreStudent())?.haptics).toBe(false);
+    expect(studentHaptics.get()).toBe(false);
+
+    mockFetch([{ status: 200, body: studentAuth({ haptics: true }) }]);
+    await restoreStudent();
+    expect(studentHaptics.get()).toBe(true);
+  });
+
+  it("saves the student's own setting and follows what the server stored", async () => {
+    mockFetch([{ status: 200, body: studentAuth() }]);
+    await restoreStudent();
+    const calls = mockFetch([{ status: 200, body: studentAuth({ haptics: false }).user }]);
+    expect(await saveHaptics(false)).toBe(false);
+    expect(studentHaptics.get()).toBe(false);
+    expect(calls[0].url).toContain("/students/me/settings");
+    expect(calls[0].init.method).toBe("PUT");
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ haptics: false });
+    expect(new Headers(calls[0].init.headers).get("Authorization")).toBe("Bearer access-1");
+  });
+
+  it("keeps the old setting when the save fails", async () => {
+    mockFetch([{ status: 200, body: studentAuth() }]);
+    await restoreStudent();
+    mockFetch([{ status: 500, body: { message: "no", code: "server_error" } }]);
+    await expect(saveHaptics(false)).rejects.toBeInstanceOf(ApiError);
+    expect(studentHaptics.get()).toBe(true);
+    expect(settingsErrorMessage(new ApiError("x", 0, "NETWORK_ERROR"))).toContain("Can't reach");
+    expect(settingsErrorMessage(new Error("x"))).toContain("Try again");
+  });
 });
 
 describe("student API", () => {

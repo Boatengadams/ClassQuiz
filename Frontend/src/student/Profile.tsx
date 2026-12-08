@@ -9,7 +9,13 @@ import {
   quizStatus,
 } from "../api/history";
 import { getResult, getReview, playProblem } from "../api/play";
-import type { StudentUser } from "../api/student";
+import {
+  saveHaptics,
+  settingsErrorMessage,
+  studentHaptics,
+  type StudentUser,
+} from "../api/student";
+import { canVibrate, tapBuzz } from "../components/haptics";
 import type { PlayReviewQuestion, StudentCourse, StudentQuiz, StudentResult } from "../api/types";
 import { AnswerReviewScreen, FinalResultsScreen } from "../StudentResults";
 import { SignInLayout, SignInMessage } from "./SignInParts";
@@ -53,6 +59,27 @@ export default function Profile({
   const [view, setView] = useState<View>({ name: "list" });
   const [problem, setProblem] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [haptics, setHaptics] = useState(studentHaptics.get());
+  const [savingHaptics, setSavingHaptics] = useState(false);
+  const [hapticsProblem, setHapticsProblem] = useState("");
+  const vibrates = canVibrate();
+
+  async function changeHaptics(on: boolean) {
+    setHapticsProblem("");
+    setHaptics(on);
+    setSavingHaptics(true);
+    try {
+      const stored = await saveHaptics(on);
+      setHaptics(stored);
+      // a short buzz says "on" better than the switch alone
+      tapBuzz(stored);
+    } catch (error) {
+      setHaptics(studentHaptics.get());
+      setHapticsProblem(settingsErrorMessage(error));
+    } finally {
+      setSavingHaptics(false);
+    }
+  }
 
   useEffect(() => {
     let alive = true;
@@ -159,6 +186,31 @@ export default function Profile({
                   ))}
                 </ul>
               )}
+            </section>
+
+            <section className="profile-section" aria-labelledby="my-settings">
+              <h2 id="my-settings">Settings</h2>
+              <label className="toggle-row profile-setting">
+                <span>
+                  Vibration
+                  <span className="profile-setting__hint">
+                    {vibrates
+                      ? "A short buzz when you choose an answer."
+                      : "Not supported on this phone"}
+                  </span>
+                </span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={haptics}
+                  disabled={offline || savingHaptics}
+                  onChange={(event) => void changeHaptics(event.currentTarget.checked)}
+                />
+                <span className="toggle-track" aria-hidden="true">
+                  <span />
+                </span>
+              </label>
+              {hapticsProblem && <SignInMessage>{hapticsProblem}</SignInMessage>}
             </section>
           </>
         ) : (

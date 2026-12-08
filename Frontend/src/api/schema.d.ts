@@ -336,6 +336,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/students/me/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the signed-in student's own settings (vibration)
+         * @description Only the caller's own settings; there is no student ID to pass.
+         */
+        put: operations["updateMySettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/students/me/passkeys": {
         parameters: {
             query?: never;
@@ -1374,8 +1394,14 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Unlock the next lap
+         * Unlock the next lap now (it also opens on its own)
          * @description Sets `unlockedLap` and `lapReleasedAt` and sends `lap_unlocked` to students.
+         *
+         *     Autopilot (B21): laps also open on their own. Once the lecture's check-in has closed, the server opens the
+         *     next lap when every checked-in student has finished the current one, or at the latest `app.quiz.lap-grace`
+         *     (default 1 minute) after the lap's question time, counted from when the lap opened or from when check-in
+         *     closed, whichever is later. While check-in is open nothing opens on its own. This route opens the next
+         *     lap earlier; it and the autopilot use the same guarded update, so a lap is never opened twice.
          */
         post: operations["unlockLap"];
         delete?: never;
@@ -1397,8 +1423,13 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * End the quiz (idempotent)
+         * End the quiz now (idempotent; it also ends on its own)
          * @description The ranking becomes final after the 15 s answer grace. Sends `run_ended` to students.
+         *
+         *     Autopilot (B21): the quiz also ends on its own after its last lap, by the same rule as opening a lap
+         *     (everyone finished, or the lap's question time plus `app.quiz.lap-grace`), and when nothing has happened
+         *     (no lap opened, no answer) for `app.quiz.idle-end` (default 30 minutes) after check-in closed. Automatic
+         *     steps are audited as SYSTEM and send the same events as this route.
          */
         post: operations["endRun"];
         delete?: never;
@@ -1646,6 +1677,11 @@ export interface components {
             passkeyVerified?: boolean;
             /** @description Students only. */
             passkeyCount?: number;
+            /** @description Students only. Whether the app may vibrate the phone (default true). */
+            haptics?: boolean;
+        };
+        StudentSettings: {
+            haptics: boolean;
         };
         AuthResponse: {
             /** @description Access JWT. Keep it in memory only. */
@@ -2181,6 +2217,12 @@ export interface components {
             status: components["schemas"]["QuizStatus"];
             /** @description Each student gets their own stable question order within each lap. */
             randomise: boolean;
+            /**
+             * @description Tell each student whether their answer was right as soon as it is stored (`AnswerAck.results`). Never
+             *     the correct option. Left out means false.
+             * @default false
+             */
+            instantFeedback: boolean;
             defaultSeconds: number;
             /** @description One entry per lap, laps 1..n with no gaps. */
             laps: components["schemas"]["LapSetting"][];
@@ -2204,6 +2246,8 @@ export interface components {
             title: string;
             status: components["schemas"]["QuizStatus"];
             randomise: boolean;
+            /** @description Students see right/wrong after each answer. */
+            instantFeedback: boolean;
             laps: components["schemas"]["LapSummary"][];
             questionCount: number;
             draftCount: number;
@@ -2274,7 +2318,18 @@ export interface components {
         AnswerAck: {
             /** @description Question IDs the server has stored (including earlier duplicates). */
             acknowledged: string[];
+            /**
+             * @description Only when the run's quiz has `instantFeedback` on (read at the time of this request): whether each
+             *     answer in this request was marked right, from the stored mark, so a repeat gets the first answer's
+             *     mark. A timeout (null option) is left out. Absent when the setting is off. Never the correct option.
+             */
+            results?: components["schemas"]["AnswerResult"][];
             ranking: components["schemas"]["RankingSnapshot"];
+        };
+        AnswerResult: {
+            questionId: string;
+            /** @description The stored mark. An answer under 300 ms gets no credit, so it is false. */
+            correct: boolean;
         };
         RankRow: {
             rank: number;
@@ -3262,6 +3317,33 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    updateMySettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentSettings"];
+            };
+        };
+        responses: {
+            /** @description The student's profile with the new setting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
         };
     };
     listMyPasskeys: {
@@ -5403,7 +5485,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Stored IDs and the student's current ranking. */
+            /** @description Stored IDs, the student's current ranking and, with instant feedback on, right/wrong per answer. */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -1364,3 +1364,22 @@ body:has([aria-modal="true"]) .student-tabbar {
   visibility: hidden;
   pointer-events: none;
 }
+
+/* F46: the Vibration switch on the profile (the switch itself is index.css's .toggle-row) */
+.profile-setting {
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.profile-setting:has(input:disabled) {
+  opacity: 0.6;
+}
+
+.profile-setting__hint {
+  display: block;
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}

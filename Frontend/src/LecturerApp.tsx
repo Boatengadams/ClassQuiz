@@ -1753,6 +1753,20 @@ export function QuizEditorScreen({
             </small>
           </span>
         </label>
+        <label className="quiz-switch">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={quiz.instantFeedback}
+            onChange={(event) =>
+              change({ ...quiz, instantFeedback: event.currentTarget.checked }, 0)
+            }
+          />
+          <span>
+            <strong>Show right/wrong after each answer</strong>
+            <small>Students may share answers with classmates.</small>
+          </span>
+        </label>
         <LapSettings quiz={quiz} onChange={(laps) => change({ ...quiz, laps }, 0)} />
       </Card>
       <div className="editor-summary">
