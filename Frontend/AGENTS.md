@@ -116,16 +116,21 @@ here. If you need to touch a locked file, stop and ask.
 
 - Live updates (lecturer headcount, quiz state) use `EventSource` (server-sent events), not polling.
   Remove the existing 4-second polling as each SSE endpoint becomes available.
-- Geolocation: `navigator.geolocation.getCurrentPosition` with `enableHighAccuracy: true` and a timeout.
-  Show the accuracy to the student and explain any permission errors.
+- Geolocation: live tracking with `navigator.geolocation.watchPosition` (`enableHighAccuracy: true`, a timeout)
+  while the check-in screen is open, sending the most accurate reading of the last 30 s (F39). Students see their
+  reading on the map as a dot with its accuracy circle, never in metres (F38/F39); explain any permission errors.
 
-### Known issues to fix
+### Known issues
 
-1. Script injection in `downloadQuizSummary` (`src/auth.ts`): escape every interpolated value.
-2. Formula injection in the CSV export in `LecturerOperations.tsx`.
-3. `SessionQrCode` draws a fake QR. Replace it with a real QR library or remove it.
-4. Tokens in `localStorage`. Move to the cookie flow.
-5. 4-second polling of `/state` by every student. Move to SSE.
+None open (checked in F43, 8 Dec 2026). The earlier list, all fixed:
+
+1. ~~Script injection in `downloadQuizSummary`~~: every value is escaped (`escapeHtml`, F1).
+2. ~~Formula injection in the CSV export~~: cells are neutralised and quoted (`csvCell`, F1).
+3. ~~A fake QR in `SessionQrCode`~~: a real QR from `lean-qr` (F1).
+4. ~~Tokens in `localStorage`~~: the access token is in memory and the refresh token in an `HttpOnly` cookie (F2).
+   The legacy PIN flow still keeps its participant token in `sessionStorage` (cleared on sign-out and when the
+   tab closes) while `sessions.ts` and `results.ts` use it.
+5. ~~4-second polling of `/state`~~: students follow laps over server-sent events (F5); nothing polls.
 
 ## Testing
 

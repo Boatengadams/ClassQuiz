@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { attendanceText, initials, listMyCourses, listMyQuizzes, quizScore, quizStatus } from "./history";
+import { initials as sharedInitials } from "../components/ui";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -32,5 +33,8 @@ describe("the student's history", () => {
     expect(initials("  kofi  ")).toBe("K");
     expect(initials("Esi Ama Owusu")).toBe("EO");
     expect(initials("")).toBe("?");
+    // the same helper as the results screens (F43), so a student's avatar never changes between screens
+    expect(initials).toBe(sharedInitials);
+    expect(initials("Kwame A.")).toBe(initials("Kwame Yaw Asante"));
   });
 });

@@ -171,8 +171,7 @@
 }
 
 /* Leaflet's own controls stay light so the tiles read; keep them above the map at 44 px for touch */
-.venue-map .leaflet-bar a,
-.venue-map .leaflet-pm-toolbar .button-container a {
+.venue-map .leaflet-bar a {
   width: 36px;
   height: 36px;
   line-height: 36px;
@@ -461,14 +460,6 @@
   min-height: var(--touch-target);
 }
 
-.admin-notice {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  color: var(--color-text);
-}
-
 .admin-filter {
   max-width: 420px;
 }
@@ -536,41 +527,12 @@
   animation: cq-rise-in var(--duration-base) var(--ease-standard);
 }
 
-.admin-notice {
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--color-success-soft);
-  color: var(--color-success);
-  animation: cq-rise-in var(--duration-base) var(--ease-standard);
-}
-
 .admin-page__head h1,
 .venue-list__head h1 {
   letter-spacing: -0.01em;
 }
 
 /* F21: live location on the venue map. The button matches Leaflet's light controls and is 44 px for touch. */
-.venue-map .venue-map-locate {
-  display: grid;
-  place-items: center;
-  width: var(--touch-target);
-  height: var(--touch-target);
-  border: 2px solid rgb(0 0 0 / 20%);
-  border-radius: 4px;
-  background: #fff;
-  color: #1f2937;
-  cursor: pointer;
-  background-clip: padding-box;
-}
-
-.venue-map .venue-map-locate[aria-pressed="true"] {
-  color: var(--color-primary-strong);
-}
-
-.venue-map .venue-map-locate:focus-visible {
-  outline: 3px solid var(--color-primary);
-  outline-offset: 2px;
-}
 
 /* The "you are here" dot and its accuracy circle (SVG paths drawn by Leaflet). */
 .venue-map .venue-map-you {
@@ -744,7 +706,7 @@
   box-shadow: 0 6px 18px rgb(14 165 233 / 22%);
 }
 
-:is(.admin-list__item, .venue-card, .admin-card) {
+:is(.admin-list__item, .admin-card) {
   border-color: var(--glass-border);
   background: var(--glass-fill);
   box-shadow: var(--glass-highlight);

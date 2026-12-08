@@ -48,200 +48,6 @@
   color: var(--color-warning);
 }
 
-.last-updated,
-.provisional-note {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin: calc(var(--space-2) * -1) 0 var(--space-3);
-  color: var(--color-text-muted);
-  font: var(--type-caption);
-}
-
-.own-rank-card {
-  margin-bottom: var(--space-4);
-  padding: var(--space-4);
-}
-
-.own-rank-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  color: var(--color-text-muted);
-  font: var(--type-label);
-}
-
-.rank-change {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-height: 28px;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-full);
-  font: var(--type-caption);
-  font-weight: 600;
-}
-
-.rank-change.is-up {
-  color: var(--color-success);
-}
-
-.rank-change.is-down {
-  color: var(--color-error);
-}
-
-.rank-change.is-same {
-  color: var(--color-text-muted);
-}
-
-.rank-change-arrow {
-  display: grid;
-  place-items: center;
-}
-
-.rank-change.is-up .rank-change-arrow {
-  transform: rotate(-90deg);
-}
-
-.rank-change.is-down .rank-change-arrow {
-  transform: rotate(90deg);
-}
-
-.own-rank-number {
-  display: block;
-  margin-top: var(--space-2);
-  font: var(--type-rank);
-  letter-spacing: -.03em;
-}
-
-.student-total {
-  display: block;
-  color: var(--color-text-muted);
-  font: var(--type-caption);
-}
-
-.rank-stats {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-3);
-  margin-top: var(--space-3);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--color-border);
-}
-
-.rank-stats strong,
-.rank-stats span {
-  display: block;
-}
-
-.rank-stats strong {
-  font: var(--type-label);
-  font-weight: 600;
-}
-
-.rank-stats span {
-  color: var(--color-text-muted);
-  font: var(--type-caption);
-}
-
-.rank-skeletons .skeleton-card {
-  min-height: 112px;
-  margin-top: var(--space-3);
-  padding: 0;
-  border: 0;
-}
-
-.ranking-list {
-  margin-bottom: var(--space-4);
-}
-
-.ranking-list-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: var(--space-2);
-}
-
-.ranking-list-title h2 {
-  font: var(--type-label);
-  font-weight: 600;
-}
-
-.ranking-list-title span {
-  color: var(--color-text-muted);
-  font: var(--type-caption);
-}
-
-.ranking-rows {
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-}
-
-.ranking-rows .rank-row {
-  min-height: 56px;
-  padding-block: var(--space-2);
-}
-
-.ranking-rows .rank-name {
-  overflow: hidden;
-}
-
-.ranking-rows .rank-name b {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pinned-divider {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--color-border);
-  color: var(--color-text-muted);
-  font: var(--type-caption);
-}
-
-.pinned-divider::before,
-.pinned-divider::after {
-  content: "";
-  height: 1px;
-  flex: 1;
-  background: var(--color-border);
-}
-
-.next-lap-countdown {
-  position: sticky;
-  bottom: 0;
-  margin: 0 calc(var(--screen-padding) * -1);
-  padding: var(--space-3) var(--screen-padding) max(var(--space-3), env(safe-area-inset-bottom));
-  border-top: 1px solid var(--color-border);
-  background: var(--color-background);
-}
-
-.next-lap-countdown > div:first-child {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-2);
-  margin-bottom: var(--space-2);
-}
-
-.next-lap-countdown strong {
-  font: var(--type-label);
-}
-
-.next-lap-countdown span {
-  color: var(--color-text-muted);
-  font: var(--type-caption);
-}
-
-.ranking-loading-list {
-  display: grid;
-  gap: var(--space-3);
-}
-
 .result-empty-state {
   display: flex;
   flex-direction: column;
@@ -271,58 +77,9 @@
   color: var(--color-text-muted);
 }
 
-.result-info-banner {
-  margin-bottom: var(--space-4);
-}
-
-.result-info-banner strong,
-.result-info-banner small {
-  display: block;
-}
-
-.result-info-banner small {
-  color: var(--color-text-muted);
-  font: var(--type-caption);
-}
-
-.connection-waiting {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.connection-waiting > div:last-child {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: 160px;
-  padding: var(--space-5);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  color: var(--color-text-muted);
-}
-
-.connection-waiting strong,
-.connection-waiting small {
-  display: block;
-}
-
-.connection-waiting small {
-  font: var(--type-caption);
-}
-
 .result-actions {
   display: grid;
   gap: var(--space-2);
-}
-
-.review-helper {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin-top: var(--space-4);
-  color: var(--color-text-muted);
-  font: var(--type-caption);
 }
 
 .review-heading {
@@ -332,29 +89,6 @@
 .review-heading p {
   margin-top: var(--space-2);
   color: var(--color-text-muted);
-}
-
-.filter-chips {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-2);
-  margin-bottom: var(--space-4);
-}
-
-.filter-chips button {
-  min-height: 48px;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-full);
-  background: var(--color-surface);
-  color: var(--color-text-muted);
-  font: var(--type-label);
-}
-
-.filter-chips button.is-active {
-  border-color: var(--color-primary);
-  background: var(--color-primary-light);
-  color: var(--color-primary-dark);
 }
 
 .review-list {
@@ -463,37 +197,6 @@
   animation: review-fade 150ms ease;
 }
 
-.review-option > span {
-  display: block;
-  margin-bottom: var(--space-2);
-  color: var(--color-text-muted);
-  font: var(--type-caption);
-}
-
-.review-option .option-button {
-  pointer-events: none;
-}
-
-.no-answer-message {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3);
-  border: 1px solid var(--color-warning);
-  border-radius: var(--radius-card);
-  color: var(--color-warning);
-}
-
-.no-answer-message strong,
-.no-answer-message small {
-  display: block;
-}
-
-.no-answer-message small {
-  color: var(--color-text-muted);
-  font: var(--type-caption);
-}
-
 .explanation-area {
   padding: var(--space-4);
   border: 1px solid var(--color-ai);
@@ -523,26 +226,6 @@
   font: var(--type-caption);
 }
 
-.explanation-loading .skeleton-card {
-  border-color: var(--color-border);
-}
-
-.review-error-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: var(--space-4);
-  text-align: center;
-  border: 1px solid var(--color-error);
-  border-radius: var(--radius-card);
-  color: var(--color-error);
-}
-
-.review-error-state p {
-  margin: var(--space-2) 0 var(--space-3);
-  color: var(--color-text-muted);
-}
-
 @keyframes review-fade {
   from { opacity: 0; }
 }
@@ -550,26 +233,6 @@
 @media (max-height: 700px) {
   .lap-results-screen .results-heading {
     margin-bottom: var(--space-2);
-  }
-
-  .lap-results-screen .own-rank-card {
-    margin-bottom: var(--space-3);
-    padding-block: var(--space-3);
-  }
-
-  .lap-results-screen .own-rank-number {
-    margin-top: 0;
-    font: var(--type-display);
-  }
-
-  .lap-results-screen .rank-stats {
-    margin-top: var(--space-2);
-    padding-top: var(--space-2);
-  }
-
-  .lap-results-screen .ranking-rows {
-    max-height: 240px;
-    overflow-y: auto;
   }
 }
 
@@ -599,164 +262,6 @@
   letter-spacing: -.03em;
 }
 
-.own-rank-card {
-  overflow: hidden;
-  padding: 22px;
-  border: 0;
-  border-radius: 24px;
-  color: #fff;
-  background: linear-gradient(145deg, var(--color-student-sky), var(--color-primary-strong));
-  box-shadow: 0 18px 40px color-mix(in srgb, var(--color-student-sky) 25%, transparent);
-}
-
-.own-rank-card .own-rank-top,
-.own-rank-card .student-total,
-.own-rank-card .rank-stats span {
-  color: rgb(255 255 255 / 76%);
-}
-
-.own-rank-card .rank-change {
-  color: #fff;
-  background: rgb(255 255 255 / 14%);
-}
-
-.own-rank-card .rank-stats {
-  border-color: rgb(255 255 255 / 18%);
-}
-
-.ranking-list {
-  padding: 18px;
-  border: 1px solid var(--color-border);
-  border-radius: 26px;
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
-.ranking-podium {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  align-items: end;
-  gap: 6px;
-  min-height: 220px;
-  margin: 0 -4px 24px;
-  padding-top: 28px;
-}
-
-.podium-place {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-}
-
-.podium-place.is-rank-1 { order: 2; }
-.podium-place.is-rank-2 { order: 1; }
-.podium-place.is-rank-3 { order: 3; }
-
-.podium-avatar {
-  display: grid;
-  place-items: center;
-  width: 54px;
-  height: 54px;
-  margin-bottom: 8px;
-  border: 4px solid var(--color-student-sky);
-  border-radius: 50%;
-  color: var(--color-student-sky-dark);
-  background: color-mix(in srgb, var(--color-student-sky) 12%, var(--color-surface));
-  font-weight: 800;
-}
-
-.is-rank-1 .podium-avatar {
-  width: 68px;
-  height: 68px;
-  border-color: var(--color-student-orange);
-  color: #9a5b00;
-  background: color-mix(in srgb, var(--color-student-orange) 16%, var(--color-surface));
-}
-
-.is-rank-3 .podium-avatar {
-  border-color: var(--color-student-coral);
-}
-
-.podium-crown {
-  display: none;
-}
-
-.is-rank-1 .podium-crown {
-  position: absolute;
-  top: -22px;
-  display: block;
-  width: 30px;
-  height: 20px;
-  background: var(--color-student-orange);
-  clip-path: polygon(0 100%, 0 25%, 25% 55%, 50% 0, 75% 55%, 100% 25%, 100% 100%);
-}
-
-.podium-place > strong {
-  width: 100%;
-  overflow: hidden;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.podium-place > small {
-  margin: 2px 0 8px;
-  color: var(--color-text-muted);
-  font-size: 10px;
-}
-
-.podium-block {
-  display: grid;
-  place-items: start center;
-  width: 100%;
-  height: 58px;
-  padding-top: 10px;
-  border-radius: 12px 12px 0 0;
-  color: #fff;
-  background: var(--color-student-sky);
-  font-weight: 900;
-}
-
-.is-rank-1 .podium-block {
-  height: 84px;
-  background: var(--color-student-orange);
-}
-
-.is-rank-3 .podium-block {
-  height: 48px;
-  background: var(--color-student-coral);
-}
-
-.ranking-list-title {
-  margin-bottom: 10px;
-}
-
-.ranking-rows {
-  border: 0;
-  border-radius: 18px;
-  background: color-mix(in srgb, var(--color-background) 64%, var(--color-surface));
-}
-
-.ranking-rows .rank-row {
-  min-height: 60px;
-  border-color: color-mix(in srgb, var(--color-border) 70%, transparent);
-}
-
-.ranking-rows .rank-row.is-own {
-  border-left-color: var(--color-student-sky);
-  background: color-mix(in srgb, var(--color-student-sky) 12%, var(--color-surface));
-}
-
-.next-lap-countdown {
-  margin: 18px 0 0;
-  border: 0;
-  border-radius: 18px;
-  background: color-mix(in srgb, var(--color-surface) 94%, transparent);
-  box-shadow: var(--shadow-card);
-}
-
 .question-review-card {
   border: 0;
   border-radius: 20px;
@@ -782,34 +287,11 @@
 
 /* F19: the same contrast fix for "Your rank", and the winner always in the middle of the podium, even with only one
    or two students. */
-.own-rank-card {
-  background: var(--gradient-primary);
-  box-shadow: 0 18px 40px color-mix(in srgb, var(--color-primary-strong) 30%, transparent);
-}
-
-.podium-place { grid-row: 1; }
-.podium-place.is-rank-1 { grid-column: 2; }
-.podium-place.is-rank-2 { grid-column: 1; }
-.podium-place.is-rank-3 { grid-column: 3; }
 
 /* The ranking is revealed top-down once, so the eye lands on the leaders first. Transform and opacity only. */
-.ranking-rows > * {
-  animation: cq-rise-in var(--duration-slow) var(--ease-standard) both;
-}
-.ranking-rows > :nth-child(2) { animation-delay: 40ms; }
-.ranking-rows > :nth-child(3) { animation-delay: 80ms; }
-.ranking-rows > :nth-child(4) { animation-delay: 120ms; }
-.ranking-rows > :nth-child(5) { animation-delay: 160ms; }
-.ranking-rows > :nth-child(n + 6) { animation-delay: 200ms; }
-
-.podium-place {
-  animation: cq-rise-in var(--duration-slow) var(--ease-standard) both;
-}
-.podium-place.is-rank-2 { animation-delay: 80ms; }
-.podium-place.is-rank-3 { animation-delay: 140ms; }
 
 /* ── F32: results in the glass design ── */
-:is(.topic-results-card, .ranking-list, .answer-review-item) {
+:is(.topic-results-card) {
   border-color: var(--glass-border);
   background: var(--glass-fill);
   box-shadow: var(--glass-highlight), var(--shadow-sm);

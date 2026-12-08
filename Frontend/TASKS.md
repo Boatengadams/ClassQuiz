@@ -1257,3 +1257,62 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     screen "Lap 1 complete" with the check icon; waiting room "Lap 1 of 2", two segments, hourglass, progress,
     3 dots, "It opens here on its own. Keep this page open.", no pill, "starts soon" once, no sideways scroll, no
     page errors. 268 unit tests, `tsc`, `pnpm build`, `pnpm e2e` pass.
+
+## F43 – Cleanup: remove unused code and styles, and bring AGENTS.md up to date
+- **Depends on:** F39, F41, F42
+- **May change:** `package.json` + `pnpm-lock.yaml` (remove `@geoman-io/leaflet-geoman-free` only),
+  `src/admin/admin.css`, `src/student-flow.css`, `src/student-results.css`, `src/quiz-play.css`, `src/lecturer.css`
+  (unused rules only), `src/components/Foundation.tsx` (RankRow only, if nothing uses it), `src/api/history.ts` + its
+  test (use the initials helper from components/ui.ts), `src/api/client.ts` (the legacy PIN participant token and
+  session in sessionStorage, only if nothing sets or reads them outside client.ts), `AGENTS.md` (the "Known
+  issues" list and the geolocation line), this task's entry (approved by the user on 8 Dec 2026). Everything else
+  locked, incl. `../backend_DB`. No visible change for any user.
+- **Done when:**
+  - Every removal is proven unused (searched in all of `src/` and `e2e/`) and listed with that proof in Notes;
+    anything still used is kept and said so.
+  - Geoman removed; `.leaflet-pm-*`, `.venue-map-locate`, the old `.own-rank-card`, `.ranking-podium`/`.podium-*`,
+    `.next-lap-countdown` and `.checkin-location*` rules gone where unused.
+  - One initials helper (components/ui.ts); the profile avatar's initials are unchanged.
+  - AGENTS.md "Known issues" says what is still true; the geolocation line matches F38/F39.
+  - Gzipped sizes of the student entry and the CSS reported before and after.
+  - `pnpm install`, `pnpm test`, `tsc`, `pnpm build`, `pnpm e2e` pass; checked in Chrome at 360 px (front page,
+    check-in map, a lap result, the profile) and 1280 px (admin venue editor, lecturer quiz editor): no visual
+    change, no page errors.
+- **Status:** done
+- **Notes:**
+  - **How "unused" was proven.** A script (PostCSS) read every rule in the five stylesheets and searched every
+    `.ts`/`.tsx` file in `src/` and `e2e/` plus `index.html` for each class as a whole word. A selector was removed
+    only if a class it needs had 0 references. Never counted as unused: `is-*`/`has-*` state modifiers, classes
+    Leaflet adds at run time (`leaflet-*`, but not Geoman's `leaflet-pm-*`), and classes the code completes at run
+    time from a prefix (`button--${variant}` style). Inside `:is()`/`:where()` only the unused alternatives were
+    dropped (the glass groups in `student-flow.css`, `student-results.css` and `admin.css` keep their live
+    members); classes inside `:not()` don't count. Media queries left empty were removed. A second run of the
+    script finds nothing left.
+  - **Removed (0 references each):**
+    - `src/admin/admin.css`: 7 selectors removed; these 5 classes had 0 references: .admin-notice .button-container .leaflet-pm-toolbar .venue-card .venue-map-locate
+    - `src/student-flow.css`: 152 selectors removed; these 37 classes had 0 references: .before-card .card-title-row .checkin-location .checkin-location--button .checkin-location__open .checkin-location__pin .checkin-location__text .checkin-location__value .checkin-room__map .dialog-symbol .download-card .download-symbol .fallback-link .hero-delight-hint .landing-brand .landing-code__hint .landing-content .landing-divider .landing-error .landing-header .landing-profile .landing-steps .leave-button .minimal-ready-screen .sheet-grabber .sheet-position .student-code-input .student-dialog .student-form .student-hero-art .student-pin .student-pin-boxes .student-sheet .success-message .unlock-area .waiting-top .welcome-toast
+    - `src/student-results.css`: 103 selectors removed; these 31 classes had 0 references: .answer-review-item .connection-waiting .explanation-loading .filter-chips .last-updated .next-lap-countdown .no-answer-message .own-rank-card .own-rank-number .own-rank-top .pinned-divider .podium-avatar .podium-block .podium-crown .podium-place .provisional-note .rank-change .rank-change-arrow .rank-skeletons .rank-stats .ranking-list .ranking-list-title .ranking-loading-list .ranking-podium .ranking-rows .result-info-banner .review-error-state .review-helper .review-option .skeleton-card .student-total
+    - `src/quiz-play.css`: 20 selectors removed; these 8 classes had 0 references: .back-toast .low-time-message .next-lap-sheet .next-lap-status .phase-placeholder .shared-time-hint .student-code-input .sync-icon
+    - `src/lecturer.css`: 138 selectors removed; these 33 classes had 0 references: .ai-draft-preview .ai-file-icon .ai-generator-dialog .ai-generator-heading .ai-preview-row .ai-reference-list .automatic-lap-note .class-notice .generate-ready-orb .insight-alert .lecturer-dialog .lecturer-overlay .lecturer-placeholder .live-control-actions .live-control-card .live-control-icon .live-hero-grid .live-state-pill .mobile-tab-decoration .question-source-upload .quiz-notice .recent-sessions .selected-quiz-summary .session-access-card .session-checklist .session-complete .session-field-error .session-overview-grid .session-pin-card .session-qr-wrap .session-row-card .session-row-icon .session-setup-card
+  - **Removed keyframes** with no `animation` or code reference: `welcome-in`, `welcome-out`, `pin-caret`,
+    `splash-name-in` (student-flow.css), `generate-ready-pulse` (lecturer.css).
+  - **Geoman**: `@geoman-io/leaflet-geoman-free` had no import in `src/`, `e2e/`, `vite.config.ts` or `index.html`
+    (F39 replaced it); removed with `pnpm remove`. The lockfile lost Geoman and the packages only it needed
+    (`@turf/*`, `lodash`, `polyclip-ts`, …); nothing was upgraded (`tslib` is only marked optional now).
+  - **Kept, still used:** `RankRow` (used by the design-system page, `App.tsx`). The legacy PIN participant token
+    and session in `sessionStorage` (`client.ts`): `auth.ts` clears both on sign-out and `sessions.ts`/`results.ts`
+    send "participant" requests that read the token, so they stay.
+  - **Initials:** `api/history.ts` now re-exports the helper from `components/ui.ts` (one implementation;
+    `StudentEntryFlow.tsx`'s import is unchanged). Its test checks it is the same function; every name the old
+    helper handled gives the same initials ("Ama Mensah" → AM, "  kofi  " → K, "Esi Ama Owusu" → EO).
+  - **AGENTS.md:** all five known issues were already fixed (escaping, CSV cells and a real QR in F1; no tokens in
+    localStorage in F2; SSE instead of polling in F5) and are marked so; the geolocation line now describes live
+    `watchPosition` tracking (F39) and the map dot with its accuracy circle, no metres (F38/F39).
+  - **Sizes (gzipped):** all CSS 45.90 → 40.25 kB (StudentEntryFlow CSS 6.50 → 4.93, student-flow 7.15 → 4.80,
+    lecturer 11.84 → 10.24, admin 2.95 → 2.82). Student entry JS: `index` 15.52 → 15.53 kB, `StudentEntryFlow`
+    11.40 → 11.33 kB (Geoman was never in the bundle, so JS is unchanged).
+  - **No visual change:** screenshots of the front page, the check-in map, a lap result and the profile (360 px)
+    and the admin venue editor and lecturer quiz editor (1280 px) on the production build, before and after,
+    compared pixel by pixel: four identical; the map and profile differ only where two runs before the change
+    already differed (anti-aliasing in the map text; the profile's "Attended 0 of N lectures" grows by one lecture
+    per run). No page errors. `pnpm install`, 268 unit tests, `tsc`, `pnpm build`, `pnpm e2e` pass.
