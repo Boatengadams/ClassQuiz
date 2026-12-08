@@ -2281,8 +2281,15 @@ paths:
     post:
       tags: [Quiz control]
       operationId: unlockLap
-      summary: Unlock the next lap
-      description: Sets `unlockedLap` and `lapReleasedAt` and sends `lap_unlocked` to students.
+      summary: Unlock the next lap now (it also opens on its own)
+      description: |
+        Sets `unlockedLap` and `lapReleasedAt` and sends `lap_unlocked` to students.
+
+        Autopilot (B21): laps also open on their own. Once the lecture's check-in has closed, the server opens the
+        next lap when every checked-in student has finished the current one, or at the latest `app.quiz.lap-grace`
+        (default 1 minute) after the lap's question time, counted from when the lap opened or from when check-in
+        closed, whichever is later. While check-in is open nothing opens on its own. This route opens the next
+        lap earlier; it and the autopilot use the same guarded update, so a lap is never opened twice.
       x-roles: [LECTURER, ADMIN]
       requestBody:
         required: true
@@ -2314,8 +2321,14 @@ paths:
     post:
       tags: [Quiz control]
       operationId: endRun
-      summary: End the quiz (idempotent)
-      description: The ranking becomes final after the 15 s answer grace. Sends `run_ended` to students.
+      summary: End the quiz now (idempotent; it also ends on its own)
+      description: |
+        The ranking becomes final after the 15 s answer grace. Sends `run_ended` to students.
+
+        Autopilot (B21): the quiz also ends on its own after its last lap, by the same rule as opening a lap
+        (everyone finished, or the lap's question time plus `app.quiz.lap-grace`), and when nothing has happened
+        (no lap opened, no answer) for `app.quiz.idle-end` (default 30 minutes) after check-in closed. Automatic
+        steps are audited as SYSTEM and send the same events as this route.
       x-roles: [LECTURER, ADMIN]
       responses:
         "200":

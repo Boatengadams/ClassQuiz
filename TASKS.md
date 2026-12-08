@@ -968,3 +968,28 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - 316 backend tests pass (new: quality check, lap fitting, prompt parts, per-lap and style, repeats dropped,
     nothing usable retried, rewrite in place/approved refused/access/failure, near_edge, V14).
   - The frontend needs `pnpm gen:api` (F40).
+
+## B21 – Quiz autopilot: laps open and the quiz ends on their own
+- **Depends on:** B8 (runs), B6, B13
+- **May change:** `api/openapi.yaml` (descriptions of the unlock and end routes and the run state only),
+  `src/main/java/com/quiz/quiz/RunAutopilot.java` (new), `src/main/java/com/quiz/quiz/RunRepository.java` (the
+  autopilot's query), `src/main/java/com/quiz/quiz/RunControlService.java` (automatic unlock/end beside the
+  lecturer's), `src/main/resources/application.properties` (its timings), `src/test/java/com/quiz/quiz/RunAutopilot*Test.java`
+  (new), `AGENTS.md` (the quiz rules), this task's Status/Notes (asked for on 8 Dec 2026: students stayed stuck
+  in the waiting room after the lecture, because a quiz only ended when the lecturer ended it. Decisions: laps
+  fully automatic; the quiz ends after the last lap or when idle; the next lap opens when everyone is done, at
+  most 1 minute after the lap's question time)
+- **Done when:**
+  - Every few seconds the server checks each live run. Once the lecture's check-in has closed: the next lap opens
+    when every checked-in student has finished the current one, or at the latest 1 minute after the lap's question
+    time (counted from when the lap opened, or from when check-in closed if later); after the last lap the quiz ends
+    the same way. While check-in is open nothing opens on its own (late students still have lap 1).
+  - A quiz also ends when nothing has happened for 30 minutes after check-in closed.
+  - Automatic steps send the same events as the lecturer's (students and the live screen follow at once), are
+    audited as SYSTEM, and never race the lecturer (the same guarded updates). Lecturers can still open a lap
+    early or end the quiz.
+  - Timings are settings (`app.quiz.lap-grace`, `app.quiz.idle-end`, `app.quiz.autopilot-tick-ms`).
+  - Tests for every rule (all done, time up, check-in still open, nobody checked in, last lap ends, idle end,
+    already ended, lecturer and autopilot together).
+- **Status:** in progress
+- **Notes:**
