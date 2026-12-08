@@ -1008,3 +1008,26 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     lecturer and autopilot never act twice; lecturer can still open early). Their lectures close check-in an hour
     ahead, so the real scheduler shared by all test classes never touches them. 327 backend tests pass.
   - Frontend follow-up (F45): the lecturer's live screen should say laps open on their own.
+
+## B22 – Instant right/wrong feedback (the lecturer's choice per quiz) and a student haptics setting
+- **Depends on:** B8, B17
+- **May change:** `api/openapi.yaml` (Quiz/QuizInput settings, `AnswerAck`, the student's own profile and a route to
+  change their haptics setting), `src/main/resources/db/migration/V15__instant_feedback_and_haptics.sql` (new),
+  `src/main/java/com/quiz/quiz/**` (settings + the answer ack), the student profile code under
+  `src/main/java/com/quiz/**` that serves the student's own profile, their tests, `FlywayMigrationTest` and
+  `LegacyDatabaseBaselineTest` (expect version 15), this task's entry (approved on 8 Dec 2026. Sent as "B21";
+  numbered B22 because B21 was already the autopilot task)
+- **Done when:**
+  - Quizzes have `instantFeedback` (boolean, default false; existing quizzes false). Create/update/read like the
+    other quiz settings, with the same version/conflict rules.
+  - When the run's quiz has instantFeedback on, `AnswerAck` includes `results: [{questionId, correct}]` for the
+    answers in that request (duplicates too, from the stored mark); a timeout (null option) is not included.
+    When off, `results` is absent. Never send the correct letter, option or explanation.
+  - The setting is read from the run's quiz; changing it mid-run applies to later answers only.
+  - Students' own profile has `haptics` (boolean, default true); the student can change it (only their own).
+  - Tests: on/off, duplicates, timeout excluded, no correct letter in any ack, another student can't change my
+    haptics, lecturer access to the setting, V15. `./mvnw verify` passes.
+  - Server timing is unchanged: confirm in Notes that a short pause before the next question shows can't cost the
+    student time (`elapsedMs` only lowers the server time).
+- **Status:** in progress
+- **Notes:**

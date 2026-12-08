@@ -578,6 +578,27 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+  /students/me/settings:
+    put:
+      tags: [Students]
+      operationId: updateMySettings
+      summary: Change the signed-in student's own settings (vibration)
+      description: Only the caller's own settings; there is no student ID to pass.
+      x-roles: [STUDENT]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StudentSettings" }
+      responses:
+        "200":
+          description: The student's profile with the new setting.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /students/me/passkeys:
     get:
       tags: [Passkeys]
@@ -2169,7 +2190,7 @@ paths:
             schema: { $ref: "#/components/schemas/SubmitAnswersRequest" }
       responses:
         "200":
-          description: Stored IDs and the student's current ranking.
+          description: Stored IDs, the student's current ranking and, with instant feedback on, right/wrong per answer.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AnswerAck" }
@@ -2894,6 +2915,14 @@ components:
           minimum: 0
           maximum: 2
           description: Students only.
+        haptics:
+          type: boolean
+          description: Students only. Whether the app may vibrate the phone (default true).
+    StudentSettings:
+      type: object
+      required: [haptics]
+      properties:
+        haptics: { type: boolean }
     AuthResponse:
       type: object
       required: [token, expiresAt, user]
@@ -3540,6 +3569,12 @@ components:
         title: { type: string, minLength: 1, maxLength: 200 }
         status: { $ref: "#/components/schemas/QuizStatus" }
         randomise: { type: boolean, description: "Each student gets their own stable question order within each lap." }
+        instantFeedback:
+          type: boolean
+          default: false
+          description: |
+            Tell each student whether their answer was right as soon as it is stored (`AnswerAck.results`). Never
+            the correct option. Left out means false.
         defaultSeconds: { type: integer, minimum: 5, maximum: 300 }
         laps:
           type: array
@@ -3569,7 +3604,7 @@ components:
         approvedCount: { type: integer, minimum: 0 }
     QuizSummary:
       type: object
-      required: [id, courseId, courseCode, title, status, randomise, laps, questionCount, draftCount, updatedAt]
+      required: [id, courseId, courseCode, title, status, randomise, instantFeedback, laps, questionCount, draftCount, updatedAt]
       properties:
         id: { type: string }
         courseId: { type: string }
@@ -3577,6 +3612,7 @@ components:
         title: { type: string }
         status: { $ref: "#/components/schemas/QuizStatus" }
         randomise: { type: boolean }
+        instantFeedback: { type: boolean, description: "Students see right/wrong after each answer." }
         laps:
           type: array
           items: { $ref: "#/components/schemas/LapSummary" }
@@ -3682,7 +3718,20 @@ components:
           type: array
           description: Question IDs the server has stored (including earlier duplicates).
           items: { type: string }
+        results:
+          type: array
+          description: |
+            Only when the run's quiz has `instantFeedback` on (read at the time of this request): whether each
+            answer in this request was marked right, from the stored mark, so a repeat gets the first answer's
+            mark. A timeout (null option) is left out. Absent when the setting is off. Never the correct option.
+          items: { $ref: "#/components/schemas/AnswerResult" }
         ranking: { $ref: "#/components/schemas/RankingSnapshot" }
+    AnswerResult:
+      type: object
+      required: [questionId, correct]
+      properties:
+        questionId: { type: string }
+        correct: { type: boolean, description: "The stored mark. An answer under 300 ms gets no credit, so it is false." }
     RankRow:
       type: object
       required: [rank, displayName, correct, total, totalTimeMs, own]
