@@ -583,7 +583,7 @@ function LiveView({ session, onNew }: { session: LectureSession; onNew: () => vo
                       onClick={() => doAction(action)}
                     >
                       {action.kind === "unlock"
-                        ? `Unlock lap ${action.lap}`
+                        ? `Open lap ${action.lap} now`
                         : action.kind === "end"
                           ? "End quiz"
                           : "Release answers"}
@@ -591,6 +591,12 @@ function LiveView({ session, onNew }: { session: LectureSession; onNew: () => vo
                   ),
                 )}
               </div>
+              {quiz.status !== "ended" && (
+                <p className="live-lecture__quiet">
+                  Laps open on their own once check-in has closed: when everyone has finished, or a
+                  minute after the lap's time. The quiz ends after the last lap.
+                </p>
+              )}
             </>
           ) : (
             <>

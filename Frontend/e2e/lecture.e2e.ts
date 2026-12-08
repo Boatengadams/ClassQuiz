@@ -234,7 +234,7 @@ test("a whole lecture: check-in, flags, two laps and the results", async ({ brow
     const droppedAt = Date.now();
     expect(await dropStreams(a.page)).toBeGreaterThan(0);
     await expect(desk.locator(".live-quiz__stats")).toContainText("1");
-    await desk.getByRole("button", { name: "Unlock lap 2" }).click();
+    await desk.getByRole("button", { name: "Open lap 2 now" }).click();
     await expect(desk.locator(".live-quiz__lap")).toHaveText("Lap 2 of 2 open");
     // stay down ~9 s, long enough for any growing wait to pass 3 s; the student can't see lap 2 meanwhile
     await a.page.waitForTimeout(Math.max(0, 9_000 - (Date.now() - droppedAt)));

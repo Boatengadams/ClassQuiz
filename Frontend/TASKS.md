@@ -1329,3 +1329,19 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - No test or e2e step used the removed sentence. 268 unit tests, `tsc`, `pnpm build` pass. Not checked in
     Chrome: the passkey step needs a real Google sign-in, which the local test setup can't do; the change is
     one sentence of static text.
+
+## F45 – Live lecture: say that laps open on their own
+- **Depends on:** B21, F38
+- **May change:** `src/lecturer/LiveLecture.tsx` (the quiz card's button label and a note), `e2e/lecture.e2e.ts` (that
+  button's name), this task's entry (asked for on 8 Dec 2026, with B21)
+- **Done when:** while the quiz runs, the button reads "Open lap N now" and a short note says laps open on their own
+  once check-in has closed and the quiz ends after the last lap; `pnpm test`, `tsc`, `pnpm build`, `pnpm e2e` pass;
+  checked in Chrome.
+- **Status:** done
+- **Notes:**
+  - Checked in Chrome against the B21 backend: a student finished lap 1 and waited; the lecturer only closed
+    check-in; lap 2 opened on its own about 2 s later (next autopilot tick) and the student was moved into it; after
+    the last answer the quiz ended on its own about 2 s later (audit: SYSTEM auto_unlock, SYSTEM auto_end); a refresh
+    then showed "Enter code to join" instead of the waiting room. The live screen shows "Open lap 2 now" and the
+    note. No page errors. 268 unit tests, `tsc`, `pnpm build`, `pnpm e2e` pass (the e2e opens lap 2 while check-in
+    is open, so the autopilot stays out of its way).
