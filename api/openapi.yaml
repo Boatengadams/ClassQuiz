@@ -1520,6 +1520,31 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /venues/check-point:
+    post:
+      tags: [Venues]
+      operationId: checkVenuePoint
+      summary: Would check-in count this point as inside this outline?
+      description: |
+        For the admin's "test a spot" while drawing: the outline (saved or not), its margin and a point. The same
+        polygon checks as saving a venue and the same rule as check-in (inside the outline, or within the margin of
+        its edge). Stores nothing.
+      x-roles: [ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VenuePointCheck" }
+      responses:
+        "200":
+          description: The answer.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VenuePointResult" }
+        "400": { $ref: "#/components/responses/InvalidPolygon" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
   /venues/{venueId}:
     parameters: [{ $ref: "#/components/parameters/VenueId" }]
     get:
@@ -1816,7 +1841,7 @@ paths:
            with that index → `not_enrolled`
         4. Under the attempt limit (5 failed attempts per student per session) → `too_many_attempts`
         5. `accuracy` ≤ 50 m → `gps_accuracy_too_low`
-        6. The point is inside the venue polygon → `outside_venue`
+        6. The point is inside the venue polygon, or within its `marginM` metres of the edge → `outside_venue`
 
         Then one insert, unique per (session, student) → `already_checked_in`. Failures at steps 3, 5 and 6 count
         as attempts. Only the inside/outside result, the accuracy and the location rounded to 3 decimals are
@@ -3204,14 +3229,42 @@ components:
       properties:
         name: { type: string, minLength: 2, maxLength: 120 }
         area: { $ref: "#/components/schemas/GeoJsonPolygon" }
+        marginM:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: |
+            Metres around the outline that still count as inside, for indoor GPS drift. Left out: 20 on create,
+            unchanged on update.
     Venue:
       type: object
-      required: [id, name, area, updatedAt]
+      required: [id, name, area, marginM, updatedAt]
       properties:
         id: { type: string }
         name: { type: string }
         area: { $ref: "#/components/schemas/GeoJsonPolygon" }
+        marginM: { type: integer, minimum: 0, maximum: 100, description: "Metres around the outline that count as inside." }
         updatedAt: { type: string, format: date-time }
+    VenuePointCheck:
+      type: object
+      required: [area, marginM, lat, lng]
+      properties:
+        area: { $ref: "#/components/schemas/GeoJsonPolygon" }
+        marginM: { type: integer, minimum: 0, maximum: 100 }
+        lat: { type: number, minimum: -90, maximum: 90 }
+        lng: { type: number, minimum: -180, maximum: 180 }
+    VenuePointResult:
+      type: object
+      required: [result, distanceM]
+      properties:
+        result:
+          type: string
+          enum: [inside, margin, outside]
+          description: "`inside` the outline, within the `margin`, or `outside` both. Check-in accepts the first two."
+        distanceM:
+          type: number
+          minimum: 0
+          description: Metres from the point to the outline's edge; 0 when inside.
 
     # ── Lecture sessions and check-in ──
     LectureSessionStatus:
@@ -3330,10 +3383,11 @@ components:
           description: The quiz run to play next (lap 1 is already unlocked), or null when the lecture has no quiz.
     CheckInVenue:
       type: object
-      required: [venueName, area]
+      required: [venueName, area, marginM]
       properties:
         venueName: { type: string }
         area: { $ref: "#/components/schemas/GeoJsonPolygon" }
+        marginM: { type: integer, minimum: 0, maximum: 100, description: "Metres around the outline that count as inside." }
     LectureLive:
       type: object
       required: [lectureSessionId, status, code, closesAt, checkedIn, registerSize, flagged, refused, flags, quiz]

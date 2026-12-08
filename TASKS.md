@@ -895,3 +895,24 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     rows). A lecturer may still delete a class-added row by hand on a course register, as before; it returns only
     if the student is re-added or the course re-assigned.
   - 296 backend tests pass (8 new, incl. the V12 migration).
+
+## B19 – Geofence margin per room, and a "test a spot" check for admins
+- **Depends on:** B5 (venues), B6 (check-in), B15
+- **May change:** `api/openapi.yaml` (`Venue`, `VenueInput`, `CheckInVenue`, the new `/venues/check-point` route and
+  its schemas), `src/main/resources/db/migration/V13__venue_margin.sql` (new), `src/main/java/com/quiz/venue/*`
+  (incl. a new `VenueGeometry.java`), `src/main/java/com/quiz/attendance/AttendanceDtos.java` (`CheckInVenue`),
+  `src/main/java/com/quiz/attendance/CheckInService.java` (the venue lookup only), `src/test/java/com/quiz/venue/*`,
+  `src/test/java/com/quiz/attendance/AttendanceApiTest.java`, `src/test/java/com/quiz/FlywayMigrationTest.java` and
+  `LegacyDatabaseBaselineTest.java` (expect version 13), `AGENTS.md` (check-in rule 6), this task's Status/Notes
+  (asked for on 8 Dec 2026. Decisions: a margin per room set by the admin, default 20 m; GPS limit stays 50 m)
+- **Done when:**
+  - A venue has `marginM` (0–100, default 20). Create without it uses 20; update without it keeps the current one.
+  - Check-in counts a point inside the outline (MariaDB `ST_Contains`, as before) or within `marginM` metres of its
+    edge as inside; anything else is `outside_venue`. Distances are metres on the ground (local projection).
+  - `GET /checkin/venue` returns `marginM` so the student's map can draw the margin.
+  - `POST /venues/check-point` (admin only) takes an outline (saved or not), a margin and a point and answers
+    `inside`, `margin` (within the margin) or `outside`, with the distance to the edge. Stores nothing; same
+    polygon checks as saving. Same rule as check-in.
+  - Tests for every rule, both roles' access, and the V13 migration.
+- **Status:** in progress
+- **Notes:**
