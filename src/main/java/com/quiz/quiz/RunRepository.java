@@ -18,7 +18,7 @@ public class RunRepository {
 
     /** A run with what play and control need about its quiz, lecture session and course. */
     public record Run(long id, long quizId, long lectureSessionId, long courseId, String title,
-                      String courseCode, boolean randomise, int laps, int unlockedLap, Instant lapReleasedAt,
+                      String courseCode, boolean randomise, boolean instantFeedback, int laps, int unlockedLap, Instant lapReleasedAt,
                       Instant endedAt, boolean answersReleased) {
 
         boolean ended() {
@@ -28,7 +28,7 @@ public class RunRepository {
 
     private static final String RUN_SELECT = """
             SELECT r.id, r.quiz_id, r.lecture_session_id, ls.course_id, q.title, c.code AS course_code,
-                   q.randomise, r.laps, r.unlocked_lap, r.lap_released_at, r.ended_at, r.answers_released
+                   q.randomise, q.instant_feedback, r.laps, r.unlocked_lap, r.lap_released_at, r.ended_at, r.answers_released
             FROM quiz_runs r
             JOIN quizzes q ON q.id = r.quiz_id
             JOIN lecture_sessions ls ON ls.id = r.lecture_session_id
@@ -36,7 +36,8 @@ public class RunRepository {
 
     private static final RowMapper<Run> RUN = (rs, n) -> new Run(rs.getLong("id"), rs.getLong("quiz_id"),
             rs.getLong("lecture_session_id"), rs.getLong("course_id"), rs.getString("title"),
-            rs.getString("course_code"), rs.getBoolean("randomise"), rs.getInt("laps"), rs.getInt("unlocked_lap"),
+            rs.getString("course_code"), rs.getBoolean("randomise"),
+            rs.getBoolean("instant_feedback"), rs.getInt("laps"), rs.getInt("unlocked_lap"),
             rs.getTimestamp("lap_released_at").toInstant(),
             rs.getTimestamp("ended_at") == null ? null : rs.getTimestamp("ended_at").toInstant(),
             rs.getBoolean("answers_released"));
@@ -215,9 +216,12 @@ public class RunRepository {
 
     // ── answering ──
 
-    /** What an answer needs about a served question. */
+    /**
+     * What an answer needs about a served question. For one already answered, {@code chosen} (null for a timeout)
+     * and {@code marked} are what was stored.
+     */
     public record Target(long questionId, int lap, String correct, int seconds, Instant servedAt,
-                         Instant lastAnswerAt, boolean answered) {
+                         Instant lastAnswerAt, boolean answered, String chosen, boolean marked) {
     }
 
     public List<Target> targets(long runId, long studentId) {
@@ -225,9 +229,10 @@ public class RunRepository {
                 SELECT sq.question_id, sq.lap, q.correct_option, q.seconds, sl.served_at,
                        (SELECT MAX(a2.received_at) FROM run_answers a2 WHERE a2.run_id = sq.run_id
                           AND a2.student_id = sq.student_id AND a2.lap = sq.lap) AS last_answer_at,
-                       EXISTS (SELECT 1 FROM run_answers a WHERE a.run_id = sq.run_id AND a.student_id = sq.student_id
-                               AND a.question_id = sq.question_id) AS answered
+                       a.question_id IS NOT NULL AS answered, a.chosen, a.correct AS marked
                 FROM served_questions sq
+                LEFT JOIN run_answers a ON a.run_id = sq.run_id AND a.student_id = sq.student_id
+                      AND a.question_id = sq.question_id
                 JOIN served_laps sl ON sl.run_id = sq.run_id AND sl.student_id = sq.student_id AND sl.lap = sq.lap
                 JOIN questions q ON q.id = sq.question_id
                 WHERE sq.run_id = ? AND sq.student_id = ?""",
@@ -235,8 +240,18 @@ public class RunRepository {
                         rs.getInt("seconds"), rs.getTimestamp("served_at").toInstant(),
                         rs.getTimestamp("last_answer_at") == null ? null
                                 : rs.getTimestamp("last_answer_at").toInstant(),
-                        rs.getBoolean("answered")),
+                        rs.getBoolean("answered"), rs.getString("chosen"), rs.getBoolean("marked")),
                 runId, studentId);
+    }
+
+    /** A stored answer's letter (null for a timeout) and mark. */
+    public record Mark(String chosen, boolean correct) {
+    }
+
+    public Optional<Mark> mark(long runId, long studentId, long questionId) {
+        return jdbc.query("SELECT chosen, correct FROM run_answers WHERE run_id = ? AND student_id = ? "
+                        + "AND question_id = ?", (rs, n) -> new Mark(rs.getString("chosen"), rs.getBoolean("correct")),
+                runId, studentId, questionId).stream().findFirst();
     }
 
     /** Stores an answer once; a retry is ignored. Returns true when it was new. */

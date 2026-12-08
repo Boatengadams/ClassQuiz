@@ -71,17 +71,18 @@ public class QuizRepository {
     // ── summaries ──
 
     private static final String SUMMARY_SELECT = """
-            SELECT q.id, q.course_id, c.code AS course_code, q.title, q.status, q.randomise, q.default_seconds,
+            SELECT q.id, q.course_id, c.code AS course_code, q.title, q.status, q.randomise, q.instant_feedback,
+                   q.default_seconds,
                    q.version, q.updated_at
             FROM quizzes q JOIN courses c ON c.id = q.course_id""";
 
     private record Head(long id, long courseId, String courseCode, String title, String status, boolean randomise,
-                        int defaultSeconds, int version, String updatedAt) {
+                        boolean instantFeedback, int defaultSeconds, int version, String updatedAt) {
     }
 
     private static final RowMapper<Head> HEAD = (rs, n) -> new Head(rs.getLong("id"), rs.getLong("course_id"),
             rs.getString("course_code"), rs.getString("title"), rs.getString("status"), rs.getBoolean("randomise"),
-            rs.getInt("default_seconds"), rs.getInt("version"), rs.getTimestamp("updated_at").toInstant().toString());
+            rs.getBoolean("instant_feedback"), rs.getInt("default_seconds"), rs.getInt("version"), rs.getTimestamp("updated_at").toInstant().toString());
 
     /** {@code lecturerId} null for an admin, else the courses that lecturer teaches. Most recently updated first. */
     public List<QuizSummary> list(Long lecturerId, Long courseId) {
@@ -112,7 +113,7 @@ public class QuizRepository {
         int questions = laps.stream().mapToInt(LapSummary::questionCount).sum();
         int approved = laps.stream().mapToInt(LapSummary::approvedCount).sum();
         return new QuizSummary(String.valueOf(h.id()), String.valueOf(h.courseId()), h.courseCode(), h.title(),
-                h.status(), h.randomise(), laps, questions, questions - approved, h.updatedAt());
+                h.status(), h.randomise(), h.instantFeedback(), laps, questions, questions - approved, h.updatedAt());
     }
 
     public List<LapSummary> laps(long quizId) {
@@ -134,7 +135,7 @@ public class QuizRepository {
                     q.lap(), q.position(), q.topic(), q.text(), q.options(), q.correct(), q.explanation(), q.seconds(),
                     q.status(), q.aiGenerated())).toList();
             return new QuizDtos.Quiz(s.id(), s.courseId(), s.courseCode(), s.title(), s.status(), s.randomise(),
-                    s.laps(), s.questionCount(), s.draftCount(), s.updatedAt(), h.defaultSeconds(), h.version(),
+                    s.instantFeedback(), s.laps(), s.questionCount(), s.draftCount(), s.updatedAt(), h.defaultSeconds(), h.version(),
                     questions);
         });
     }
@@ -148,17 +149,20 @@ public class QuizRepository {
 
     // ── writes ──
 
-    public long insertQuiz(long courseId, String title, String status, boolean randomise, int defaultSeconds) {
+    public long insertQuiz(long courseId, String title, String status, boolean randomise, boolean instantFeedback,
+                           int defaultSeconds) {
         GeneratedKeyHolder keys = new GeneratedKeyHolder();
         jdbc.update(con -> {
             PreparedStatement ps = con.prepareStatement("""
-                    INSERT INTO quizzes (title, owner, course_id, status, randomise, default_seconds, updated_at)
-                    VALUES (?, '', ?, ?, ?, ?, CURRENT_TIMESTAMP(3))""", Statement.RETURN_GENERATED_KEYS);
+                    INSERT INTO quizzes (title, owner, course_id, status, randomise, instant_feedback,
+                                         default_seconds, updated_at)
+                    VALUES (?, '', ?, ?, ?, ?, ?, CURRENT_TIMESTAMP(3))""", Statement.RETURN_GENERATED_KEYS);
             ps.setString(1, title);
             ps.setLong(2, courseId);
             ps.setString(3, status);
             ps.setBoolean(4, randomise);
-            ps.setInt(5, defaultSeconds);
+            ps.setBoolean(5, instantFeedback);
+            ps.setInt(6, defaultSeconds);
             return ps;
         }, keys);
         return keys.getKey().longValue();
@@ -166,12 +170,12 @@ public class QuizRepository {
 
     /** Updates the settings if {@code version} still matches; returns false on a stale version. */
     public boolean updateQuiz(long quizId, int version, long courseId, String title, String status, boolean randomise,
-                              int defaultSeconds) {
+                              boolean instantFeedback, int defaultSeconds) {
         return jdbc.update("""
-                UPDATE quizzes SET course_id = ?, title = ?, status = ?, randomise = ?, default_seconds = ?,
-                       version = version + 1, updated_at = CURRENT_TIMESTAMP(3)
-                WHERE id = ? AND version = ?""", courseId, title, status, randomise, defaultSeconds, quizId,
-                version) == 1;
+                UPDATE quizzes SET course_id = ?, title = ?, status = ?, randomise = ?, instant_feedback = ?,
+                       default_seconds = ?, version = version + 1, updated_at = CURRENT_TIMESTAMP(3)
+                WHERE id = ? AND version = ?""", courseId, title, status, randomise, instantFeedback, defaultSeconds,
+                quizId, version) == 1;
     }
 
     public void touch(long quizId) {

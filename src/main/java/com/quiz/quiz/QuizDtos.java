@@ -1,5 +1,6 @@
 package com.quiz.quiz;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -36,18 +37,24 @@ public final class QuizDtos {
                             @NotBlank @Size(max = 200) String title,
                             @NotNull @Pattern(regexp = "draft|ready") String status,
                             @NotNull Boolean randomise,
+                            Boolean instantFeedback,
                             @NotNull @Min(5) @Max(300) Integer defaultSeconds,
                             @NotNull @Size(min = 1, max = 10) List<@Valid @NotNull LapSetting> laps,
                             @NotNull @Size(max = 500) List<@Valid @NotNull QuestionInput> questions,
                             Integer version) {
+
+        /** B22: left out means off. */
+        boolean instantFeedbackOn() {
+            return Boolean.TRUE.equals(instantFeedback);
+        }
     }
 
     public record LapSummary(int lap, Integer questionsPerStudent, int questionCount, int approvedCount) {
     }
 
     public record QuizSummary(String id, String courseId, String courseCode, String title, String status,
-                              boolean randomise, List<LapSummary> laps, int questionCount, int draftCount,
-                              String updatedAt) {
+                              boolean randomise, boolean instantFeedback, List<LapSummary> laps, int questionCount,
+                              int draftCount, String updatedAt) {
     }
 
     public record QuizQuestion(String id, int lap, int position, String topic, String text, List<String> options,
@@ -56,7 +63,7 @@ public final class QuizDtos {
     }
 
     public record Quiz(String id, String courseId, String courseCode, String title, String status, boolean randomise,
-                       List<LapSummary> laps, int questionCount, int draftCount, String updatedAt,
+                       boolean instantFeedback, List<LapSummary> laps, int questionCount, int draftCount, String updatedAt,
                        int defaultSeconds, int version, List<QuizQuestion> questions) {
     }
 
@@ -96,7 +103,14 @@ public final class QuizDtos {
                                   boolean answersReleased) {
     }
 
-    public record AnswerAck(List<String> acknowledged, RankingSnapshot ranking) {
+    /** B22: whether a stored answer was marked right. Never the correct option. */
+    public record AnswerResult(String questionId, boolean correct) {
+    }
+
+    /** {@code results} only when the run's quiz has instant feedback on (B22); otherwise the field is absent. */
+    public record AnswerAck(List<String> acknowledged,
+                            @JsonInclude(JsonInclude.Include.NON_NULL) List<AnswerResult> results,
+                            RankingSnapshot ranking) {
     }
 
     public record TopicAccuracy(String topic, double accuracy) {

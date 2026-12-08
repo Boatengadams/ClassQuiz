@@ -1029,5 +1029,37 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     haptics, lecturer access to the setting, V15. `./mvnw verify` passes.
   - Server timing is unchanged: confirm in Notes that a short pause before the next question shows can't cost the
     student time (`elapsedMs` only lowers the server time).
-- **Status:** in progress
+- **Status:** done
 - **Notes:**
+  - Contract: `QuizInput.instantFeedback` (optional, left out = false), `QuizSummary`/`Quiz.instantFeedback`
+    (always there), `AnswerAck.results` of `AnswerResult {questionId, correct}`, `User.haptics` (students only) and
+    `PUT /students/me/settings` with `StudentSettings {haptics}`, which returns the student's `User`. The frontend
+    needs `pnpm gen:api`.
+  - A quiz update replaces the settings, so an update that leaves `instantFeedback` out turns it off. Today's
+    frontend never sends it, so it can't be on before the frontend task adds the switch.
+  - `results` holds the stored mark: a repeat gets the first answer's mark whatever it sends, a stored timeout never
+    has a result, and when two requests race for one answer both report the stored one. With the setting on and
+    only timeouts in a request, `results` is an empty list; with it off the field is absent.
+  - A right letter under 300 ms is stored without credit (the existing rule), so its result is `correct: false`.
+    The pop-up would say "Not this time" for it. Not changed.
+  - "Changing it mid-run": the setting is read from the quiz on every answers request. A quiz can't be edited
+    while it has a live run (`quiz_in_use`, unchanged), so through the API the change can only land in the 15 s
+    after the run ends, while answers are still accepted; the test does exactly that.
+  - The settings route is for any signed-in linked student, passkey or not (it is not a check-in). It takes no
+    student ID; one sent in the body or the query is ignored. Lecturers and admins get 403, and their profile has
+    no `haptics`. Changing it is not audited (not an account link, reset, override or export).
+  - **Server timing, not quite as the task words it.** Nothing in the timing code changed. An answer's time runs
+    on the server from the student's previous stored answer (or from when the lap was served) to this one;
+    `elapsedMs` may lower it, but each request must still account for that window less 1.5 s
+    (`PlayService.TOLERANCE_MS`). So a pause before the next question is free only while the pause plus the network
+    round trip stays within 1.5 s: a 900 ms pop-up is free on a connection with a round trip up to about 600 ms.
+    On a slower one the extra is added to that answer's time (capped at the question's seconds). It can never
+    change right/wrong, only the time used to split equal scores. For the frontend task: keep the pause at 900 ms
+    or less, and skip the pop-up when the result is slow (its 800 ms rule does this). Raising the tolerance would
+    make it free for everyone but is a timing change, so it was left for a decision.
+  - Tests: the setting (default, create, update, version conflict, list, admin, another lecturer, a student);
+    results on (right, wrong, timeout left out, repeats from the stored mark, a lone timeout, only
+    `questionId` + `correct` in a result and no letter, option or explanation in any ack); under 300 ms; off and
+    read per request; haptics (default, change, another student, lecturer/admin, unlinked, bad body); V15 in
+    `FlywayMigrationTest` and `LegacyDatabaseBaselineTest`. 341 backend tests, `./mvnw verify` passes.
+  - New files: `identity/StudentSettingsController.java`, `identity/StudentSettingsApiTest.java`.

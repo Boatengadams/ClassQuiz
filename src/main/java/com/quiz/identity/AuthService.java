@@ -224,7 +224,15 @@ public class AuthService {
     User studentUser(Student student, boolean passkeyVerified) {
         String name = student.displayName() == null ? student.indexNumber() : student.displayName();
         return new User(String.valueOf(student.id()), name, "STUDENT", null, student.indexNumber(), passkeyVerified,
-                passkeyCount.of(student.id()));
+                passkeyCount.of(student.id()), student.haptics());
+    }
+
+    /** B22: the signed-in student's own vibration setting. Only ever the caller's row. */
+    @Transactional
+    public User updateStudentSettings(long studentId, boolean passkeyVerified, boolean haptics) {
+        studentMe(studentId, passkeyVerified);
+        students.setHaptics(studentId, haptics);
+        return studentMe(studentId, passkeyVerified);
     }
 
     /** The signed-in student, if still linked. */

@@ -733,6 +733,171 @@ class QuizPlayApiTest extends MariaDbTestBase {
         throw new AssertionError("no data");
     }
 
+    // ── B22: instant right/wrong ──
+
+    /** The quiz as an update body that keeps its questions (their IDs), with the setting changed. */
+    private Map<String, Object> withInstantFeedback(JsonNode quiz, Boolean on) {
+        List<Map<String, Object>> questions = new ArrayList<>();
+        quiz.get("questions").forEach(q -> {
+            Map<String, Object> kept = question(q.get("lap").asInt(), q.get("text").asString(),
+                    q.get("correct").asString());
+            kept.put("id", q.get("id").asString());
+            questions.add(kept);
+        });
+        Map<String, Object> body = quizBody(false, null, 0, 0, quiz.get("status").asString());
+        body.put("questions", questions);
+        body.put("version", quiz.get("version").asInt());
+        if (on != null) {
+            body.put("instantFeedback", on);
+        }
+        return body;
+    }
+
+    private static List<String> fieldNames(JsonNode node) {
+        return new ArrayList<>(node.propertyNames());
+    }
+
+    @Test
+    void instantFeedbackIsAQuizSettingOffUnlessTheLecturerTurnsItOn() throws Exception {
+        // left out: off (as for every quiz made before B22)
+        JsonNode quiz = createQuiz(quizBody(false, null, 2, 0, "ready"));
+        String id = quiz.get("id").asString();
+        assertThat(quiz.get("instantFeedback").asBoolean()).isFalse();
+
+        Map<String, Object> onAtCreate = quizBody(false, null, 1, 0, "draft");
+        onAtCreate.put("instantFeedback", true);
+        assertThat(createQuiz(onAtCreate).get("instantFeedback").asBoolean()).isTrue();
+
+        // update: the same version rule as the other settings
+        Map<String, Object> on = withInstantFeedback(quiz, true);
+        JsonNode updated = json(send(put("/quizzes/" + id), lecturer, on).andExpect(status().isOk()));
+        assertThat(updated.get("instantFeedback").asBoolean()).isTrue();
+        assertThat(updated.get("version").asInt()).isEqualTo(quiz.get("version").asInt() + 1);
+        send(put("/quizzes/" + id), lecturer, on).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("quiz_edit_conflict"));
+        assertThat(json(call(get("/quizzes/" + id), lecturer)).get("instantFeedback").asBoolean()).isTrue();
+        JsonNode list = json(mvc.perform(get("/quizzes").param("courseId", String.valueOf(courseId))
+                .header("Authorization", lecturer)).andExpect(status().isOk()));
+        assertThat(list.findValuesAsString("instantFeedback")).containsExactlyInAnyOrder("true", "true");
+        send(put("/quizzes/" + id), lecturer, Map.of("instantFeedback", "yes")).andExpect(status().isBadRequest());
+
+        // who may: the course's lecturers and admins; not another lecturer, not a student
+        call(get("/quizzes/" + id), admin).andExpect(status().isOk())
+                .andExpect(jsonPath("$.instantFeedback").value(true));
+        Map<String, Object> off = withInstantFeedback(updated, false);
+        send(put("/quizzes/" + id), otherLecturer, off).andExpect(status().isNotFound());
+        send(put("/quizzes/" + id), token(student(prefix + "90", "Ama Owusu")), off)
+                .andExpect(status().isForbidden());
+        assertThat(json(send(put("/quizzes/" + id), admin, off).andExpect(status().isOk()))
+                .get("instantFeedback").asBoolean()).isFalse();
+        // leaving it out of an update turns it off too (the body replaces the settings)
+        JsonNode again = json(send(put("/quizzes/" + id), lecturer, withInstantFeedback(json(call(get("/quizzes/" + id),
+                lecturer)), true)).andExpect(status().isOk()));
+        assertThat(json(send(put("/quizzes/" + id), lecturer, withInstantFeedback(again, null))
+                .andExpect(status().isOk())).get("instantFeedback").asBoolean()).isFalse();
+    }
+
+    @Test
+    void withInstantFeedbackTheAckSaysRightOrWrongAndNothingElse() throws Exception {
+        Map<String, Object> body = quizBody(false, null, 4, 0, "ready");
+        body.put("instantFeedback", true);
+        JsonNode session = openWithQuiz(createQuiz(body).get("id").asString());
+        String runId = session.get("runId").asString();
+        String s = checkedIn(session, prefix + "81", "Kwame Asante");
+        List<String> ids = lapIds(s, runId, 1);
+        servedSecondsAgo(runId, s, 1, 5);
+
+        List<JsonNode> acks = new ArrayList<>();
+        // right ("A" is correct for every lap 1 question)
+        JsonNode right = answer(s, runId, List.of(ans(ids.get(0), "A", 1500)));
+        acks.add(right);
+        assertThat(right.get("results").size()).isEqualTo(1);
+        assertThat(right.get("results").get(0).get("questionId").asString()).isEqualTo(ids.get(0));
+        assertThat(right.get("results").get(0).get("correct").asBoolean()).isTrue();
+
+        // wrong, and a timeout in the same request: the timeout is acknowledged but has no result
+        answeredSecondsAgo(runId, 5);
+        JsonNode mixed = answer(s, runId, List.of(ans(ids.get(1), "C", 1500), ans(ids.get(2), null, null)));
+        acks.add(mixed);
+        assertThat(mixed.get("acknowledged").size()).isEqualTo(2);
+        assertThat(mixed.get("results").size()).isEqualTo(1);
+        assertThat(mixed.get("results").get(0).get("questionId").asString()).isEqualTo(ids.get(1));
+        assertThat(mixed.get("results").get(0).get("correct").asBoolean()).isFalse();
+
+        // repeats get the stored mark, whatever they send now; a stored timeout still has no result
+        JsonNode repeat = answer(s, runId, List.of(ans(ids.get(0), "D", 1500), ans(ids.get(1), "A", 1500),
+                ans(ids.get(2), "A", 1500)));
+        acks.add(repeat);
+        assertThat(repeat.get("acknowledged").size()).isEqualTo(3);
+        assertThat(repeat.get("results").size()).isEqualTo(2);
+        assertThat(repeat.get("results").get(0).get("questionId").asString()).isEqualTo(ids.get(0));
+        assertThat(repeat.get("results").get(0).get("correct").asBoolean()).isTrue();
+        assertThat(repeat.get("results").get(1).get("questionId").asString()).isEqualTo(ids.get(1));
+        assertThat(repeat.get("results").get(1).get("correct").asBoolean()).isFalse();
+        assertThat(repeat.get("ranking").get("own").get("correct").asInt()).isEqualTo(1);
+
+        // a lone timeout: the list is there (the setting is on) and empty
+        answeredSecondsAgo(runId, 5);
+        JsonNode timeout = answer(s, runId, List.of(ans(ids.get(3), null, null)));
+        acks.add(timeout);
+        assertThat(timeout.get("results").isArray()).isTrue();
+        assertThat(timeout.get("results").size()).isZero();
+
+        // no ack ever carries the correct letter, the options or the explanation
+        for (JsonNode ack : acks) {
+            assertThat(fieldNames(ack)).containsExactlyInAnyOrder("acknowledged", "results", "ranking");
+            ack.get("results").forEach(r ->
+                    assertThat(fieldNames(r)).containsExactlyInAnyOrder("questionId", "correct"));
+            assertThat(ack.toString()).doesNotContain("correctOption", "correctAnswer", "explanation",
+                    "Because of demand", "Raise prices", "options");
+        }
+    }
+
+    @Test
+    void aRightLetterUnder300MsIsStoredWithoutCreditSoItsResultIsNotCorrect() throws Exception {
+        Map<String, Object> body = quizBody(false, null, 1, 0, "ready");
+        body.put("instantFeedback", true);
+        JsonNode session = openWithQuiz(createQuiz(body).get("id").asString());
+        String runId = session.get("runId").asString();
+        String s = checkedIn(session, prefix + "82", "Kwame Asante");
+        List<String> ids = lapIds(s, runId, 1);
+        // answered the instant the lap was served: the server's own time is under 300 ms
+        JsonNode ack = answer(s, runId, List.of(ans(ids.get(0), "A", null)));
+        assertThat(ack.get("results").get(0).get("correct").asBoolean()).isFalse();
+        assertThat(ack.get("ranking").get("own").get("correct").asInt()).isZero();
+    }
+
+    @Test
+    void withoutInstantFeedbackTheAckHasNoResultsAndTheSettingIsReadOnEachRequest() throws Exception {
+        JsonNode quiz = createQuiz(quizBody(false, null, 3, 0, "ready"));
+        String quizId = quiz.get("id").asString();
+        JsonNode session = openWithQuiz(quizId);
+        String runId = session.get("runId").asString();
+        String s = checkedIn(session, prefix + "83", "Kwame Asante");
+        List<String> ids = lapIds(s, runId, 1);
+        servedSecondsAgo(runId, s, 1, 5);
+
+        JsonNode off = answer(s, runId, List.of(ans(ids.get(0), "A", 1500)));
+        assertThat(off.has("results")).isFalse();
+        assertThat(fieldNames(off)).containsExactlyInAnyOrder("acknowledged", "ranking");
+        assertThat(answer(s, runId, List.of(ans(ids.get(0), "A", 1500))).has("results")).isFalse();
+
+        // a quiz can't be edited while it is played; once the run has ended, answers still arrive for 15 s
+        send(put("/quizzes/" + quizId), lecturer, withInstantFeedback(quiz, true)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("quiz_in_use"));
+        call(post("/quiz-runs/" + runId + "/end"), lecturer).andExpect(status().isOk());
+        JsonNode on = json(send(put("/quizzes/" + quizId), lecturer, withInstantFeedback(quiz, true))
+                .andExpect(status().isOk()));
+        answeredSecondsAgo(runId, 5);
+        JsonNode later = answer(s, runId, List.of(ans(ids.get(1), "A", 1500)));
+        assertThat(later.get("results").size()).isEqualTo(1);
+        assertThat(later.get("results").get(0).get("correct").asBoolean()).isTrue();
+
+        // and off again for the answers after that
+        send(put("/quizzes/" + quizId), lecturer, withInstantFeedback(on, false)).andExpect(status().isOk());
+        assertThat(answer(s, runId, List.of(ans(ids.get(2), "A", 1500))).has("results")).isFalse();
+    }
+
     @Test
     void offlineModeIsGone() {
         List<String> columns = jdbc.queryForList("SELECT column_name FROM information_schema.columns "

@@ -47,7 +47,8 @@ public class QuizService {
     public Quiz create(Me me, QuizInput in) {
         long courseId = ownCourse(me, in.courseId());
         checkLaps(in);
-        long id = quizzes.insertQuiz(courseId, Text.line(in.title()), in.status(), in.randomise(), in.defaultSeconds());
+        long id = quizzes.insertQuiz(courseId, Text.line(in.title()), in.status(), in.randomise(),
+                in.instantFeedbackOn(), in.defaultSeconds());
         quizzes.replaceLaps(id, sortedLaps(in));
         writeQuestions(id, in.questions(), Map.of());
         return quizzes.quiz(id).orElseThrow();
@@ -80,7 +81,7 @@ public class QuizService {
             throw ApiException.badRequest("question_not_in_quiz", "A question doesn't belong to this quiz.");
         }
         if (!quizzes.updateQuiz(owner.quizId(), in.version(), courseId, Text.line(in.title()), in.status(),
-                in.randomise(), in.defaultSeconds())) {
+                in.randomise(), in.instantFeedbackOn(), in.defaultSeconds())) {
             throw ApiException.conflict("quiz_edit_conflict", "Someone changed this quiz. Reload it and try again.");
         }
         quizzes.replaceLaps(owner.quizId(), sortedLaps(in));

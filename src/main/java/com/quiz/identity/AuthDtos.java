@@ -51,11 +51,15 @@ public final class AuthDtos {
     /** The signed-in user. {@code email} for lecturers and admins; the student fields come with B5. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record User(String id, String name, String role, String email, String indexNumber,
-                       Boolean passkeyVerified, Integer passkeyCount) {
+                       Boolean passkeyVerified, Integer passkeyCount, Boolean haptics) {
 
         public static User lecturer(LecturerRepository.Lecturer l) {
-            return new User(String.valueOf(l.id()), l.displayName(), l.role(), l.email(), null, null, null);
+            return new User(String.valueOf(l.id()), l.displayName(), l.role(), l.email(), null, null, null, null);
         }
+    }
+
+    /** PUT /students/me/settings (B22). */
+    public record StudentSettings(@NotNull Boolean haptics) {
     }
 
     public record AuthResponse(String token, String expiresAt, User user) {

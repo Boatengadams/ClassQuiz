@@ -5,6 +5,7 @@ import com.quiz.common.RateLimiter;
 import com.quiz.common.RateLimiter.Limit;
 import com.quiz.quiz.QuizDtos.AnswerAck;
 import com.quiz.quiz.QuizDtos.AnswerItem;
+import com.quiz.quiz.QuizDtos.AnswerResult;
 import com.quiz.quiz.QuizDtos.LapAccuracy;
 import com.quiz.quiz.QuizDtos.PlayState;
 import com.quiz.quiz.QuizDtos.RankingSnapshot;
@@ -14,6 +15,7 @@ import com.quiz.quiz.QuizDtos.ServedQuestion;
 import com.quiz.quiz.QuizDtos.StudentResult;
 import com.quiz.quiz.QuizDtos.SubmitAnswersRequest;
 import com.quiz.quiz.QuizDtos.TopicAccuracy;
+import com.quiz.quiz.RunRepository.Mark;
 import com.quiz.quiz.RunRepository.Run;
 import com.quiz.quiz.RunRepository.Scored;
 import com.quiz.quiz.RunRepository.Target;
@@ -165,21 +167,37 @@ public class PlayService {
         });
         boolean stored = false;
         List<String> acknowledged = new ArrayList<>();
+        // B22: right/wrong per answer, from the stored mark, only while the run's quiz asks for it
+        List<AnswerResult> results = run.instantFeedback() ? new ArrayList<>() : null;
         for (Map.Entry<Long, AnswerItem> entry : items.entrySet()) {
             Target t = served.get(entry.getKey());
             AnswerItem item = entry.getValue();
+            String chosen = t.chosen();
+            boolean marked = t.marked();
             if (!t.answered()) {
                 int timeMs = times.get(t.questionId());
                 boolean correct = item.option() != null && item.option().equals(t.correct()) && timeMs >= MIN_CREDIT_MS;
-                stored |= runs.insertAnswer(run.id(), me.id(), t.questionId(), t.lap(), item.option(), timeMs, correct,
-                        now);
+                if (runs.insertAnswer(run.id(), me.id(), t.questionId(), t.lap(), item.option(), timeMs, correct,
+                        now)) {
+                    stored = true;
+                    chosen = item.option();
+                    marked = correct;
+                } else if (results != null) {
+                    // another request stored this answer first: report that one's mark
+                    Mark first = runs.mark(run.id(), me.id(), t.questionId()).orElse(new Mark(null, false));
+                    chosen = first.chosen();
+                    marked = first.correct();
+                }
             }
             acknowledged.add(String.valueOf(t.questionId()));
+            if (results != null && chosen != null) {
+                results.add(new AnswerResult(String.valueOf(t.questionId()), marked));
+            }
         }
         if (stored) {
             ranking.changed(run.id());
         }
-        return new AnswerAck(acknowledged, ranking.forStudent(run, me.id()));
+        return new AnswerAck(acknowledged, results, ranking.forStudent(run, me.id()));
     }
 
     /** How much of the server's window a request may leave unaccounted for (network and rendering delays). */
