@@ -1231,3 +1231,29 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     `.next-lap-countdown` and `RankRow` styles are now unused by these screens. "Provisional" shows in the hero only
     on lap screens (the final page already has it in its header).
   - 268 unit tests (5 new), `tsc`, `pnpm build` and `pnpm e2e` pass.
+
+## F42 – Waiting room: keep F40's calm wait
+- **Depends on:** F40, F41
+- **May change:** `src/StudentResults.tsx` (WaitingScreen only), `src/QuizPlay.tsx` (BetweenLaps only),
+  `src/student-results.css`, `src/quiz-play.css` (the styles of those two only), this task's entry
+  (approved by the user on 8 Dec 2026). Everything else locked.
+- **Done when:**
+  - WaitingScreen has no Live/Reconnecting pill and no "Your lecturer opens the next lap" line; the bottom line
+    reads "It opens here on its own. Keep this page open." The unused `live` prop and its pill styles are removed.
+    Lap N of M, the segments, the hourglass, "Your progress so far" and the answered/missed dots stay.
+  - BetweenLaps (only while a lap's answers save) says just "Lap N complete" with the check icon, so "Lap N+1
+    starts soon" appears once, on the waiting room.
+  - The "Your answers are safe" retry screen is unchanged.
+  - Tests updated if any assert the removed text; `pnpm test`, `tsc`, `pnpm build`, `pnpm e2e` pass; checked in
+    Chrome at 360 px.
+- **Status:** done
+- **Notes:**
+  - Removing the `live` prop also removed its one line at the call site in QuizPlay's "waiting" case
+    (`live={live}`), which the task's own "remove the prop" needs; nothing else there changed. QuizPlay keeps its
+    `live` state (still set by the event stream; no longer shown).
+  - BetweenLaps now takes only `offline` and `lap`; its unused `.next-lap-note` style and the `.live-pill` styles
+    were removed. No tests asserted the removed text.
+  - Checked in Chrome at 360 px against the local backend (answers held 2.5 s so the saving screen shows): saving
+    screen "Lap 1 complete" with the check icon; waiting room "Lap 1 of 2", two segments, hourglass, progress,
+    3 dots, "It opens here on its own. Keep this page open.", no pill, "starts soon" once, no sideways scroll, no
+    page errors. 268 unit tests, `tsc`, `pnpm build`, `pnpm e2e` pass.

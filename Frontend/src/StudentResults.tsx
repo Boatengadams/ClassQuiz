@@ -313,7 +313,6 @@ export function WaitingScreen({
   offline,
   lap,
   totalLaps,
-  live,
   snapshot,
   answered,
 }: {
@@ -321,7 +320,6 @@ export function WaitingScreen({
   /** The lap just played (0 before the first). */
   lap: number;
   totalLaps: number;
-  live: boolean;
   snapshot: RunRanking | null;
   /** Per question of the lap just played: answered (true) or missed (false); null when not known here. */
   answered: boolean[] | null;
@@ -337,10 +335,6 @@ export function WaitingScreen({
             {lap > 0
               ? `Lap ${lap} of ${totalLaps}`
               : `${totalLaps} lap${totalLaps === 1 ? "" : "s"}`}
-          </span>
-          <span className={`live-pill ${live ? "is-live" : "is-reconnecting"}`} role="status">
-            <span aria-hidden="true" />
-            {live ? "Live" : "Reconnecting…"}
           </span>
         </div>
         <ol className="lap-segments" aria-label={`${lap} of ${totalLaps} laps played`}>
@@ -393,7 +387,7 @@ export function WaitingScreen({
             </small>
           </div>
         )}
-        <p className="waiting-room__note">Your lecturer opens the next lap. Keep this page open.</p>
+        <p className="waiting-room__note">It opens here on its own. Keep this page open.</p>
       </div>
     </StudentLayout>
   );

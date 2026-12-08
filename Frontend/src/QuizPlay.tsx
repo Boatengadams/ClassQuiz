@@ -505,7 +505,6 @@ export default function QuizPlayFlow({
           offline={offline}
           lap={screen.lap}
           totalLaps={totalLaps}
-          live={live}
           snapshot={ranking}
           answered={
             lapMarks && servedCount !== null && lapMarks.length === servedCount ? lapMarks : null
@@ -526,7 +525,7 @@ export default function QuizPlayFlow({
           </div>
         </StudentLayout>
       ) : (
-        <BetweenLaps offline={offline} lap={served?.lap ?? 1} totalLaps={totalLaps} />
+        <BetweenLaps offline={offline} lap={served?.lap ?? 1} />
       );
     case "results":
       return (
@@ -593,35 +592,15 @@ export default function QuizPlayFlow({
 }
 
 /** The end of a lap and the calm wait for the next one; the next lap replaces it as soon as it opens. */
-function BetweenLaps({
-  offline,
-  lap,
-  totalLaps,
-}: {
-  offline: boolean;
-  lap: number;
-  totalLaps: number;
-}) {
-  const next = lap + 1;
+function BetweenLaps({ offline, lap }: { offline: boolean; lap: number }) {
+  // only while the lap's answers save (F42): "Lap N+1 starts soon" is said once, on the waiting room
   return (
     <StudentLayout offline={offline}>
       <div className="next-lap-screen">
         <span className="next-lap-icon">
           <Icon name="check" />
         </span>
-        <span className="screen-kicker">{lap > 0 ? `Lap ${lap} complete` : "Get ready"}</span>
-        <h1>
-          {lap === 0
-            ? "The quiz starts soon"
-            : next <= totalLaps
-              ? `Lap ${next} starts soon`
-              : "Your results are next"}
-        </h1>
-        <p className="next-lap-note">
-          {next <= totalLaps || lap === 0
-            ? "It opens here on its own. Keep this page open."
-            : "They show here in a moment."}
-        </p>
+        <h1>{`Lap ${lap} complete`}</h1>
       </div>
     </StudentLayout>
   );

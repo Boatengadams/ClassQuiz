@@ -534,11 +534,6 @@
   min-height: 50dvh;
 }
 
-.next-lap-note {
-  margin: 0;
-  color: var(--color-text-muted);
-  text-align: center;
-}
 
 /* ── F41: the waiting room between laps ── */
 .waiting-room {
@@ -561,27 +556,6 @@
   font: var(--type-label);
 }
 
-.live-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 28px;
-  padding: 0 var(--space-3);
-  border: 1px solid currentColor;
-  border-radius: var(--radius-full);
-  font: var(--type-caption);
-  font-weight: 700;
-}
-
-.live-pill > span {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.live-pill.is-live { color: var(--color-success); }
-.live-pill.is-reconnecting { color: var(--color-warning); }
 
 .lap-segments {
   display: grid;
