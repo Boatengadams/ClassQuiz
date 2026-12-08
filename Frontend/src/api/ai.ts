@@ -92,8 +92,8 @@ export function aiErrorMessage(error: unknown, locale?: string): string {
   if (!(error instanceof ApiError)) return "Something went wrong. Try again.";
   switch (error.code) {
     case "ai_cap_reached": {
-      const details = (error.body as { details?: { resetsAt?: unknown } } | undefined)?.details;
-      const resetsAt = details?.resetsAt;
+      // client.ts stores the error's `details` object as `body`.
+      const resetsAt = (error.body as { resetsAt?: unknown } | undefined)?.resetsAt;
       return typeof resetsAt === "string"
         ? `You've reached this month's AI limit. It resets on ${resetDate(resetsAt, locale)}.`
         : "You've reached this month's AI limit.";

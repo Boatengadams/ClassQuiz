@@ -89,9 +89,9 @@ describe("usage and errors", () => {
   it("explains every AI error code", () => {
     const err = (code: string, body?: unknown) =>
       aiErrorMessage(new ApiError("", 400, code, body), "en-GB");
-    expect(
-      err("ai_cap_reached", { details: { used: 30, cap: 30, resetsAt: "2027-01-01T00:00:00Z" } }),
-    ).toBe("You've reached this month's AI limit. It resets on 1 January.");
+    expect(err("ai_cap_reached", { used: 30, cap: 30, resetsAt: "2027-01-01T00:00:00Z" })).toBe(
+      "You've reached this month's AI limit. It resets on 1 January.",
+    );
     expect(err("ai_cap_reached")).toBe("You've reached this month's AI limit.");
     expect(err("ai_bad_output")).toContain("didn't count");
     expect(err("ai_unavailable")).toContain("isn't available");

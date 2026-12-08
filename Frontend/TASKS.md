@@ -995,3 +995,17 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - Checked in Chrome: lecturer at 375 px (six 56/52 px tabs, no sideways scroll, active Classes), lecturer
     desktop (glass sidebar, active Courses), admin class page with a toast and no inline notice. No page errors.
     248 unit tests pass; `tsc`, `pnpm build` and `pnpm e2e` pass.
+
+## F34 – AI cap message shows its reset date
+- **Depends on:** F27
+- **May change:** `src/api/ai.ts` (`aiErrorMessage` only), `src/api/ai.test.ts`, this task's Status/Notes
+  (found during F27/F33, picked up on 8 Dec 2026)
+- **Done when:**
+  - `ai_cap_reached` reads `resetsAt` from the error's details (`ApiError.body` already holds them), so the
+    message says the reset date.
+  - The test builds the error the way `client.ts` does (details as the body).
+  - `pnpm test`, `tsc` pass.
+- **Status:** done
+- **Notes:**
+  - The old test passed `{ details: {...} }` as the body, matching the bug rather than `client.ts`, so it never
+    caught it. 248 unit tests and `tsc` pass.
