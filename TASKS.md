@@ -991,5 +991,20 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - Timings are settings (`app.quiz.lap-grace`, `app.quiz.idle-end`, `app.quiz.autopilot-tick-ms`).
   - Tests for every rule (all done, time up, check-in still open, nobody checked in, last lap ends, idle end,
     already ended, lecturer and autopilot together).
-- **Status:** in progress
+- **Status:** done
 - **Notes:**
+  - The cause of the bug: a quiz run stayed live until the lecturer pressed End quiz / End lecture. Check-in closing
+    (by the lecturer or when the 10-minute window ran out) never ended it, so a student who refreshed went back
+    into a live run and waited for a lap nobody opened.
+  - "The lap's question time" is the longest total of question seconds served to any student in that lap (so a
+    question pool counts what was served); before anyone is served, the lap's whole approved total.
+  - "Everyone finished" counts students checked in to the lecture who answered every question served to them in
+    the lap. A checked-in student who never opens the lap holds it only until the time is up. With nobody checked
+    in, only the time counts.
+  - The step runs every 5 s (`app.quiz.autopilot-tick-ms`), one run at a time; a failing run is logged and skipped.
+    `RunRepository.end` now returns whether it ended the run (the lecturer's route ignores it, as before).
+  - Tests: the rule alone (check-in open, all done, time up, start from check-in closing, nobody checked in, last
+    lap, idle) and end to end (lap opens and quiz ends with events, state and SYSTEM audit; nobody checked in;
+    lecturer and autopilot never act twice; lecturer can still open early). Their lectures close check-in an hour
+    ahead, so the real scheduler shared by all test classes never touches them. 327 backend tests pass.
+  - Frontend follow-up (F45): the lecturer's live screen should say laps open on their own.

@@ -72,6 +72,30 @@ public class RunControlService {
         return state(run.id());
     }
 
+    /**
+     * B21: the autopilot opens the next lap, with the same guarded update, events and ranking refresh as the
+     * lecturer's unlock; audited as SYSTEM. False when the lap was opened meanwhile or the run ended.
+     */
+    boolean autoUnlock(long runId, int lap) {
+        if (!runs.unlock(runId, lap, clock.instant())) {
+            return false;
+        }
+        ranking.changed(runId);
+        audit.record(Actor.SYSTEM, "quiz_run.auto_unlock", "quiz_run:" + runId, null, Map.of("lap", lap));
+        events.publish(runId, "lap_unlocked");
+        return true;
+    }
+
+    /** B21: the autopilot ends the run ({@code reason}: last_lap or idle). False when it had already ended. */
+    boolean autoEnd(long runId, String reason) {
+        if (!runs.end(runId, clock.instant())) {
+            return false;
+        }
+        audit.record(Actor.SYSTEM, "quiz_run.auto_end", "quiz_run:" + runId, null, Map.of("reason", reason));
+        events.publish(runId, "run_ended");
+        return true;
+    }
+
     public RunState releaseAnswers(Me me, String runId) {
         Run run = managed(me, runId);
         if (!run.ended()) {

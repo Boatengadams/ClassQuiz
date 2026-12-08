@@ -139,6 +139,11 @@ number of 5 m or less), or outside the outline but within the venue's margin (`n
   Remove the "second device takes over the index" behaviour.
 - The correct option is never included in any student response.
 - Store the currently unlocked lap on the session. Serve and accept answers only for unlocked laps.
+- Laps open and quizzes end on their own (B21, `RunAutopilot`). Once check-in has closed, the next lap opens when
+  every checked-in student has finished the current one, or at the latest `app.quiz.lap-grace` (1 minute) after
+  the lap's question time; after the last lap the quiz ends the same way, and a quiz idle for `app.quiz.idle-end`
+  (30 minutes) after check-in closed ends too. Nothing opens on its own while check-in is open. Automatic steps
+  use the lecturer's guarded updates and events and are audited as SYSTEM; lecturers can still act earlier.
 - Measure answer time on the server, from when the lap was released. Client-sent times may only make it
   shorter, never longer, and get no credit under 300 ms.
 - Keep `INSERT IGNORE` on the answers primary key, so retries never count twice.

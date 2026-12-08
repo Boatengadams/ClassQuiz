@@ -103,8 +103,53 @@ public class RunRepository {
                 lap, Timestamp.from(at), runId, lap, lap) == 1;
     }
 
-    public void end(long runId, Instant at) {
-        jdbc.update("UPDATE quiz_runs SET ended_at = ? WHERE id = ? AND ended_at IS NULL", Timestamp.from(at), runId);
+    /** Ends the run if it is still live; false when it had already ended. */
+    public boolean end(long runId, Instant at) {
+        return jdbc.update("UPDATE quiz_runs SET ended_at = ? WHERE id = ? AND ended_at IS NULL", Timestamp.from(at),
+                runId) == 1;
+    }
+
+    // ── B21: the autopilot ──
+
+    /**
+     * What the autopilot needs about a live run: its laps, when the current lap opened, when its lecture's check-in
+     * closed (or will close), the lap's question time, who is checked in, who finished the lap, and the last answer.
+     */
+    public record Due(long id, int laps, int unlockedLap, Instant lapReleasedAt, Instant checkInEnd, int lapSeconds,
+                      int present, int finished, Instant lastAnswer) {
+    }
+
+    public List<Due> liveForAutopilot() {
+        return jdbc.query("""
+                SELECT r.id, r.quiz_id, r.lecture_session_id, r.laps, r.unlocked_lap, r.lap_released_at,
+                       COALESCE(ls.closed_at, ls.closes_at) AS checkin_end
+                FROM quiz_runs r JOIN lecture_sessions ls ON ls.id = r.lecture_session_id
+                WHERE r.ended_at IS NULL ORDER BY r.id""", (rs, n) -> new long[] {
+                rs.getLong("id"), rs.getLong("quiz_id"), rs.getLong("lecture_session_id"), rs.getInt("laps"),
+                rs.getInt("unlocked_lap"), rs.getTimestamp("lap_released_at").getTime(),
+                rs.getTimestamp("checkin_end").getTime()})
+                .stream().map(r -> due(r[0], r[1], r[2], (int) r[3], (int) r[4], Instant.ofEpochMilli(r[5]),
+                        Instant.ofEpochMilli(r[6]))).toList();
+    }
+
+    private Due due(long runId, long quizId, long sessionId, int laps, int lap, Instant releasedAt,
+                    Instant checkInEnd) {
+        // the longest question time a student was served in this lap; before anyone is served, the whole lap's
+        Integer served = jdbc.queryForObject("""
+                SELECT MAX(t) FROM (SELECT SUM(q.seconds) AS t FROM served_questions sq
+                                    JOIN questions q ON q.id = sq.question_id
+                                    WHERE sq.run_id = ? AND sq.lap = ? GROUP BY sq.student_id) per_student""",
+                Integer.class, runId, lap);
+        int seconds = served != null ? served : jdbc.queryForObject("""
+                SELECT COALESCE(SUM(seconds), 0) FROM questions
+                WHERE quiz_id = ? AND lap = ? AND status = 'approved' AND deleted_at IS NULL""",
+                Integer.class, quizId, lap);
+        int present = jdbc.queryForObject("SELECT COUNT(*) FROM attendance WHERE lecture_session_id = ? "
+                + "AND status = 'present'", Integer.class, sessionId);
+        Timestamp last = jdbc.queryForObject("SELECT MAX(received_at) FROM run_answers WHERE run_id = ?",
+                Timestamp.class, runId);
+        return new Due(runId, laps, lap, releasedAt, checkInEnd, seconds, present, finishedLap(runId, lap),
+                last == null ? null : last.toInstant());
     }
 
     public void releaseAnswers(long runId) {
