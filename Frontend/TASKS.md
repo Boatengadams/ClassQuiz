@@ -1137,3 +1137,39 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     "Within the margin"; add corner where I stand fits into the nearest edge; phone (390 px, touch): tools ≥ 44 px,
     tapping "+" adds a corner; student 12–15 m outside a 25 m-margin room: map shows the band, the dot moves live,
     check-in accepted and stored as inside. No page errors. 260 unit tests, `tsc`, `pnpm build`, `pnpm e2e` pass.
+
+## F40 – Straight into the lap with no visible loading; near-edge flag; AI style, per-lap, rewrite one draft
+- **Depends on:** B20 (contract), F38, F39, F27
+- **May change:** `src/api/schema.d.ts` (`pnpm gen:api`), `src/api/lecture.ts` (`FLAG_TEXT`) + `src/api/lecture.test.ts` (its list), `src/StudentEntryFlow.tsx`
+  (after check-in), `src/QuizPlay.tsx` (loading, saving and waiting screens), `src/quiz-play.css`,
+  `src/api/ai.ts` + `src/api/ai.test.ts`, `src/api/endpoints.ts` (the rewrite path), `src/LecturerApp.tsx` (the AI dialog and the draft editor's rewrite
+  buttons), `src/lecturer.css` (those parts), `e2e/lecture.e2e.ts` (the check-in → lap 1 and waiting steps), this
+  task's Status/Notes (asked for on 8 Dec 2026. Decisions: straight into lap 1; lap ranking then an automatic
+  jump; all four AI improvements)
+- **Done when:**
+  - Students: after check-in the first question of lap 1 shows at once with a "Checked in" toast (no "Checked in"
+    screen, no Start button, no "Loading quiz"); lectures without a quiz keep the "Checked in" screen. The next lap
+    is fetched while the current screen stays, so no loading screen shows. Between laps: the lap ranking, then a
+    calm "Lap N complete · Lap N+1 starts soon" (no spinner, no "waiting for your lecturer", no connection
+    status); it opens on its own. Only answers that can't be sent show a message.
+  - Lecturers see the `near_edge` flag as "Near the room's edge".
+  - The AI dialog has a question style (mixed, scenario, concept, calculation) and "the same number in every lap";
+    each AI draft in the editor has Rewrite, Harder and Easier, which replace just that draft.
+  - `pnpm test`, `tsc`, `pnpm build`, `pnpm e2e` pass; checked in Chrome.
+- **Status:** done
+- **Notes:**
+  - Student: the quiz screen no longer shows "Loading quiz" (a blank, screen-reader-only "Opening the quiz" for the
+    moment it takes); the next lap is fetched while the current screen stays. The end of a lap shows "Lap N
+    complete", then the ranking, then "Lap N+1 starts soon" (after the last lap: "Your results are next"). The
+    "Saved/Saving" label over each question is gone; only "Kept, resending" shows when answers can't be sent, and
+    a lap's end then says the answers are safe on the device.
+  - Already checked in (a second tap) also goes straight into the quiz, with "You're already checked in".
+  - Rewrite / Make harder / Make easier show on saved AI drafts and wait until the quiz's changes are saved
+    (the quiz is reloaded afterwards, so its version stays current). The AI dialog has Question style and "The same
+    number in every lap" (with more than one lap); the summary shows the total.
+  - Checked in Chrome against the local backend: check-in 12 m outside a 20 m-margin room → first question in
+    under 0.3 s with the "Checked in" toast, no loading words or spinner seen while polling every 50 ms through
+    lap 1 to "Lap 2 starts soon"; stored flag `near_edge`, shown to the lecturer as "Near the room's edge (in the
+    margin)"; dialog "4 in each of 2 laps (8 in all)"; rewrite without an AI key shows the not-set-up message, a
+    (mocked) success shows "Draft rewritten". No page errors. 263 unit tests, `tsc`, `pnpm build`, `pnpm e2e` pass
+    (its steps now expect the toast and question, and "Lap 2 starts soon").

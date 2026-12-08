@@ -154,6 +154,7 @@ export const FLAG_TEXT: Record<FlagReason, string> = {
   last_minute: "In the last minute",
   same_coordinates: "Same exact spot as another student",
   suspicious_accuracy: "Accuracy looks made up",
+  near_edge: "Near the room's edge (in the margin)",
 };
 
 /** The next thing the lecturer can do with the quiz. */

@@ -528,3 +528,14 @@
   border-color: var(--color-primary);
   background: var(--color-primary-light);
 }
+
+/* F40: opening the quiz shows nothing to read; between laps is calm (no spinner, no connection talk) */
+.quiz-opening {
+  min-height: 50dvh;
+}
+
+.next-lap-note {
+  margin: 0;
+  color: var(--color-text-muted);
+  text-align: center;
+}

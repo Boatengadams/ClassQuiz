@@ -1443,7 +1443,12 @@ export interface paths {
          *     title, description). With `realWorld` (default true) questions are framed around real-world business
          *     situations or problems. Each draft has 4 options, a correct letter, an explanation and a topic. Drafts are
          *     sanitised and saved into the quiz with status `draft` and `aiGenerated: true`, spread over laps
-         *     1..`laps`. Each draft's options are shuffled on the server before saving (the correct letter follows its
+         *     1..`laps` (exactly `perLap` per lap when given). `style` steers the kind of question.
+         *
+         *     Quality (B20): the prompt asks for application and analysis as well as understanding, distractors drawn
+         *     from common mistakes, and the quiz's existing questions are sent as "don't repeat". The server drops drafts
+         *     that repeat an existing question or each other, or use "all/none of the above"; it asks the model for a few
+         *     extra so the number asked for is usually met, and may return fewer. Each draft's options are shuffled on the server before saving (the correct letter follows its
          *     option), so the model's habit of putting the answer first doesn't show. They cannot be played until
          *     approved. A successful call counts as one generation against the monthly cap.
          *
@@ -1452,6 +1457,31 @@ export interface paths {
          *     at most 20 seconds and may have at most 200 pages.
          */
         post: operations["generateQuestions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/questions/{questionId}/rewrite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rewrite one draft question with AI, or make it harder or easier
+         * @description Replaces the draft in place (same id, lap, position and time): new text, options (shuffled), correct letter,
+         *     explanation and topic. It stays a draft with `aiGenerated: true` and must be approved before it is played.
+         *     Only drafts can be rewritten, so a question students may have played never changes. The prompt carries the
+         *     course offering and the quiz's other questions (not to be repeated). Same access as generating (the quiz's
+         *     lecturers or an admin), the same rate limit, daily attempts and monthly cap, and the same AI errors as
+         *     `POST /ai/questions`; a success counts as one generation.
+         */
+        post: operations["rewriteQuestion"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2016,10 +2046,10 @@ export interface components {
             nextCursor: string | null;
         };
         /**
-         * @description `off_campus_ip`: IP outside `app.campus-cidrs` (off while that is empty, the default). `low_accuracy`: accuracy over 30 m. `last_minute`: in the last minute of the window. `same_coordinates`: raw latitude and longitude identical to another student's check-in in the same session (both are flagged; raw values are compared in memory and never stored). `suspicious_accuracy`: accuracy under 3 m, or a whole number of 5 m or less.
+         * @description `near_edge`: outside the venue's outline but within its margin (accepted, B20). `off_campus_ip`: IP outside `app.campus-cidrs` (off while that is empty, the default). `low_accuracy`: accuracy over 30 m. `last_minute`: in the last minute of the window. `same_coordinates`: raw latitude and longitude identical to another student's check-in in the same session (both are flagged; raw values are compared in memory and never stored). `suspicious_accuracy`: accuracy under 3 m, or a whole number of 5 m or less.
          * @enum {string}
          */
-        FlagReason: "off_campus_ip" | "low_accuracy" | "last_minute" | "same_coordinates" | "suspicious_accuracy";
+        FlagReason: "off_campus_ip" | "low_accuracy" | "last_minute" | "same_coordinates" | "suspicious_accuracy" | "near_edge";
         /** @enum {string} */
         AttendanceStatus: "present" | "absent" | "excused";
         /**
@@ -2379,6 +2409,30 @@ export interface components {
              * @default true
              */
             realWorld: boolean;
+            /**
+             * @description The kind of question: `scenario` (apply an idea to a situation), `concept` (understanding of ideas and
+             *     how they relate, not word-for-word definitions), `calculation` (a short calculation; wrong options from
+             *     typical mistakes), or a `mixed` set.
+             * @default mixed
+             * @enum {string}
+             */
+            style: "mixed" | "scenario" | "concept" | "calculation";
+            /**
+             * @description Give each lap exactly this many drafts (`perLap` × `laps` at most 20; `count` is then ignored). Left out,
+             *     `count` drafts keep the laps the model gives them.
+             */
+            perLap?: number;
+        };
+        AiRewriteRequest: {
+            /**
+             * @description `rewrite` (same idea and level, written better), `harder` or `easier`.
+             * @enum {string}
+             */
+            mode: "rewrite" | "harder" | "easier";
+        };
+        AiRewriteResult: {
+            question: components["schemas"]["QuizQuestion"];
+            usage: components["schemas"]["AiUsage"];
         };
         AiUsage: {
             /** @example 2026-12 */
@@ -5689,6 +5743,80 @@ export interface operations {
              *     provider's own quota or rate limit for this server's key is used up), `ai_unavailable` (the provider
              *     is down or failed otherwise). None of them uses up a monthly generation.
              */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    rewriteQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                questionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiRewriteRequest"];
+            };
+        };
+        responses: {
+            /** @description The rewritten draft and the usage after this call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiRewriteResult"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `question_not_found` (no such question, deleted, or not in a quiz the caller manages) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `question_not_draft` (approved questions can't be rewritten: edit them by hand) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `ai_cap_reached`, `ai_daily_limit`, `rate_limited` (as for `POST /ai/questions`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `ai_bad_output` (nothing changed or counted) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `ai_not_configured`, `ai_provider_limit`, `ai_unavailable` (nothing changed or counted) */
             503: {
                 headers: {
                     [name: string]: unknown;

@@ -4,6 +4,7 @@ import { restoreStudent, signOutStudent, type StudentUser } from "./api/student"
 import { initials } from "./api/history";
 import { currentPlay } from "./api/checkin";
 import CheckIn, { CheckedInScreen, type CheckedIn } from "./student/CheckIn";
+import { showToast } from "./components/toast";
 import { SignInLayout, SignInMessage } from "./student/SignInParts";
 import QuizPlayFlow from "./QuizPlay";
 import Landing from "./student/Landing";
@@ -53,9 +54,6 @@ type Screen =
 
 /** The splash stays at least this long on the first load of a visit, so it never just flashes. */
 const SPLASH_MIN_MS = 1_200;
-
-/** How long "Checked in" shows before lap 1 opens on its own. */
-const CHECKED_IN_PAUSE_MS = 2_000;
 
 /**
  * The student entry: a signed-in student (Google + passkey, set up at /student) checks in to a lecture with the
@@ -113,7 +111,16 @@ export default function StudentEntryFlow() {
     };
   }, [attempt]);
 
+  // a lecture with a quiz goes straight into lap 1 (F40): a toast says the check-in worked, and the quiz screen
+  // shows the first question as soon as it has it, with no loading screen of its own
   const onCheckedIn = useCallback(async ({ result, checkedInAt }: CheckedIn) => {
+    if (result?.runId) {
+      showToast("Checked in", {
+        description: `${result.courseCode} · your attendance is recorded.`,
+      });
+      setScreen({ name: "quiz", runId: result.runId });
+      return;
+    }
     if (result) {
       setScreen({
         name: "checked-in",
@@ -126,6 +133,11 @@ export default function StudentEntryFlow() {
     }
     // already checked in: find the lecture's quiz, if it has one
     const play = await currentPlay().catch(() => null);
+    if (play && play.status !== "ended") {
+      showToast("You're already checked in");
+      setScreen({ name: "quiz", runId: play.runId });
+      return;
+    }
     setScreen({
       name: "checked-in",
       courseCode: play?.courseCode,
@@ -133,17 +145,6 @@ export default function StudentEntryFlow() {
       runId: play && play.status !== "ended" ? play.runId : null,
     });
   }, []);
-
-  // after "Checked in", lap 1 opens on its own
-  const autoRun = screen.name === "checked-in" ? screen.runId : null;
-  useEffect(() => {
-    if (!autoRun) return;
-    const timer = window.setTimeout(
-      () => setScreen({ name: "quiz", runId: autoRun }),
-      CHECKED_IN_PAUSE_MS,
-    );
-    return () => window.clearTimeout(timer);
-  }, [autoRun]);
 
   // the bottom bar on signed-in pages (F32); never over check-in progress, a quiz or results
   const tabs = (active: StudentTab) =>
@@ -197,8 +198,7 @@ export default function StudentEntryFlow() {
           courseCode={screen.courseCode}
           courseTitle={screen.courseTitle}
           checkedInAt={screen.checkedInAt}
-          hasQuiz={autoRun !== null}
-          onStartQuiz={autoRun ? () => setScreen({ name: "quiz", runId: autoRun }) : undefined}
+          hasQuiz={false}
         />
       );
     case "quiz":

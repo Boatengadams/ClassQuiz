@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aiErrorMessage, aiFormData, usageText, validateAiForm, type AiForm } from "./ai";
+import { aiErrorMessage, aiFormData, aiTotal, usageText, validateAiForm, type AiForm } from "./ai";
 import { ApiError } from "./client";
 
 const base: AiForm = {
@@ -13,6 +13,8 @@ const base: AiForm = {
   laps: 2,
   seconds: 30,
   realWorld: true,
+  style: "mixed",
+  perLap: false,
 };
 
 const pdf = (size: number, name = "notes.pdf", type = "application/pdf") =>
@@ -107,5 +109,29 @@ describe("usage and errors", () => {
     expect(err("ai_source_unreadable")).toContain("couldn't be read");
     expect(err("request_too_large")).toContain("too much");
     expect(aiErrorMessage(new Error("x"))).toBe("Something went wrong. Try again.");
+  });
+});
+
+describe("F40: style, per lap and rewriting", () => {
+  it("sends the style, and with per lap the total and the per-lap number", () => {
+    const plain = aiFormData({ ...base, style: "calculation" });
+    expect(plain.get("style")).toBe("calculation");
+    expect(plain.get("count")).toBe("5");
+    expect(plain.get("perLap")).toBeNull();
+    const each = aiFormData({ ...base, perLap: true, count: 3, laps: 4 });
+    expect(each.get("perLap")).toBe("3");
+    expect(each.get("count")).toBe("12");
+  });
+
+  it("refuses more than 20 in all when every lap gets the same number", () => {
+    expect(validateAiForm({ ...base, perLap: true, count: 7, laps: 3 }).count).toMatch(/21 in all/);
+    expect(validateAiForm({ ...base, perLap: true, count: 5, laps: 4 }).count).toBeUndefined();
+    expect(aiTotal({ count: 5, laps: 4, perLap: false })).toBe(5);
+  });
+
+  it("explains the rewrite errors", () => {
+    const err = (code: string) => aiErrorMessage(new ApiError("", 409, code));
+    expect(err("question_not_draft")).toMatch(/Only drafts/);
+    expect(err("question_not_found")).toMatch(/no longer exists/);
   });
 });

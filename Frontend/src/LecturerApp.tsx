@@ -45,6 +45,11 @@ import {
 import {
   AI_MAX_COUNT,
   aiErrorMessage,
+  aiTotal,
+  AI_STYLES,
+  rewriteQuestion,
+  type AiRewriteMode,
+  type AiStyle,
   generateQuestions,
   getAiUsage,
   usageText,
@@ -769,8 +774,12 @@ function AIQuestionGeneratorDialog({
     laps: quiz.laps.length,
     seconds: quiz.defaultSeconds,
     realWorld: true,
+    style: "mixed",
+    perLap: false,
   });
   const [errors, setErrors] = useState<AiFormErrors>({});
+  // with "the same number in every lap" the choice is per lap, within what the quiz can still hold
+  const maxChoice = form.perLap ? Math.floor(room / Math.max(1, form.laps)) : room;
   const [usage, setUsage] = useState<AiUsage | null>(null);
   const [usageError, setUsageError] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -927,12 +936,12 @@ function AIQuestionGeneratorDialog({
         </fieldset>
         <div className="ai-generator-grid">
           <label className={errors.count ? "has-error" : ""}>
-            <span>Questions</span>
+            <span>{form.perLap ? "Questions per lap" : "Questions"}</span>
             <select
               value={form.count}
               onChange={(event) => update({ count: Number(event.currentTarget.value) })}
             >
-              {Array.from({ length: room }, (_, i) => i + 1).map((value) => (
+              {Array.from({ length: Math.max(1, maxChoice) }, (_, i) => i + 1).map((value) => (
                 <option value={value} key={value}>
                   {value}
                 </option>
@@ -960,7 +969,41 @@ function AIQuestionGeneratorDialog({
               ))}
             </select>
           </label>
+          <label>
+            <span>Question style</span>
+            <select
+              value={form.style}
+              onChange={(event) => update({ style: event.currentTarget.value as AiStyle })}
+            >
+              {AI_STYLES.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+            <small className="field-hint">
+              {AI_STYLES.find((s) => s.value === form.style)?.hint}
+            </small>
+          </label>
         </div>
+        {form.laps > 1 && (
+          <label className="quiz-switch">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={form.perLap}
+              onChange={(event) => {
+                const perLap = event.currentTarget.checked;
+                const most = perLap ? Math.floor(room / form.laps) : room;
+                update({ perLap, count: Math.max(1, Math.min(form.count, most)) });
+              }}
+            />
+            <span>
+              <strong>The same number in every lap</strong>
+              <small>Each of the {form.laps} laps gets exactly the number you choose.</small>
+            </span>
+          </label>
+        )}
         <label className="quiz-switch">
           <input
             type="checkbox"
@@ -976,7 +1019,9 @@ function AIQuestionGeneratorDialog({
         <p className="ai-generator-summary">
           <Icon name="info" size={16} />
           <span>
-            Spread over {form.laps} lap{form.laps === 1 ? "" : "s"}, {form.seconds} seconds each.
+            {form.perLap
+              ? `${form.count} in each of ${form.laps} laps (${aiTotal(form)} in all), ${form.seconds} seconds each.`
+              : `Spread over ${form.laps} lap${form.laps === 1 ? "" : "s"}, ${form.seconds} seconds each.`}
           </span>
         </p>
         {room === 0 && (
@@ -1076,6 +1121,20 @@ function QuestionListItem({
   );
 }
 
+/** B20: ask the AI to redo one saved draft. `disabled` says why it can't right now. */
+type RewriteControl = {
+  busy: AiRewriteMode | null;
+  disabled: string;
+  error: string;
+  onRewrite: (mode: AiRewriteMode) => void;
+};
+
+const REWRITE_MODES: ReadonlyArray<{ mode: AiRewriteMode; label: string }> = [
+  { mode: "rewrite", label: "Rewrite" },
+  { mode: "harder", label: "Make harder" },
+  { mode: "easier", label: "Make easier" },
+];
+
 function QuestionForm({
   question,
   laps,
@@ -1083,6 +1142,7 @@ function QuestionForm({
   onSave,
   onCancel,
   errors,
+  rewrite,
 }: {
   question: EditableQuestion;
   laps: number;
@@ -1090,6 +1150,7 @@ function QuestionForm({
   onSave: () => void;
   onCancel: () => void;
   errors: QuestionErrors;
+  rewrite?: RewriteControl;
 }) {
   const updateOption = (index: number, value: string) => {
     const options = [...question.options] as Options;
@@ -1119,6 +1180,34 @@ function QuestionForm({
           <Icon name="info" size={16} />
           An AI draft. It stays a draft after you edit it, and isn't played until you approve it.
         </p>
+      )}
+      {question.status === "draft" && question.id && rewrite && (
+        <div className="ai-rewrite" role="group" aria-label="Ask AI to change this draft">
+          <span className="ai-rewrite__label">
+            <Icon name="sparkles" size={16} /> Ask AI
+          </span>
+          {REWRITE_MODES.map(({ mode, label }) => (
+            <Button
+              key={mode}
+              type="button"
+              variant="secondary"
+              size="sm"
+              loading={rewrite.busy === mode}
+              disabled={rewrite.busy !== null || Boolean(rewrite.disabled)}
+              onClick={() => rewrite.onRewrite(mode)}
+            >
+              {label}
+            </Button>
+          ))}
+          {(rewrite.error || rewrite.disabled) && (
+            <small
+              className={rewrite.error ? "ai-rewrite__error" : "field-hint"}
+              role={rewrite.error ? "alert" : undefined}
+            >
+              {rewrite.error || rewrite.disabled}
+            </small>
+          )}
+        </div>
       )}
       <label className={errors.text ? "has-error" : ""}>
         <span>Question</span>
@@ -1312,6 +1401,8 @@ export function QuizEditorScreen({
   const [errors, setErrors] = useState<QuestionErrors>({});
   const [deleteKey, setDeleteKey] = useState<string | null>(null);
   const [aiOpen, setAiOpen] = useState(false);
+  const [rewriting, setRewriting] = useState<AiRewriteMode | null>(null);
+  const [rewriteError, setRewriteError] = useState("");
   const notify = (text: string) => {
     if (text) showToast(text);
   };
@@ -1439,6 +1530,38 @@ export function QuizEditorScreen({
     }
   }
 
+  /** B20: the AI redoes the open draft on the server; the quiz is reloaded so its version stays current. */
+  async function rewriteDraft(mode: AiRewriteMode) {
+    const id = draft?.id;
+    if (!ready || !id) return;
+    busy.current = true;
+    setWorking(true);
+    setRewriting(mode);
+    setRewriteError("");
+    try {
+      await rewriteQuestion(id, mode);
+      const fresh = fromDetail(await getQuiz(quizRef.current.id));
+      setQuiz(fresh);
+      const same = fresh.questions.find((q) => q.id === id);
+      if (same) {
+        setSelectedKey(same.key);
+        setDraft({ ...same, options: [...same.options] as Options });
+        setErrors({});
+      }
+      notify(
+        mode === "rewrite"
+          ? "Draft rewritten. Check it, then approve it."
+          : `Draft made ${mode}. Check it, then approve it.`,
+      );
+    } catch (error) {
+      setRewriteError(aiErrorMessage(error));
+    } finally {
+      busy.current = false;
+      setWorking(false);
+      setRewriting(null);
+    }
+  }
+
   function saveQuestion() {
     if (!draft) return;
     const found = validateQuestion(draft);
@@ -1460,6 +1583,7 @@ export function QuizEditorScreen({
   }
 
   function editQuestion(question: EditableQuestion) {
+    setRewriteError("");
     setSelectedKey(question.key);
     setDraft({ ...question, options: [...question.options] as Options });
     setErrors({});
@@ -1759,6 +1883,13 @@ export function QuizEditorScreen({
               onSave={saveQuestion}
               onCancel={() => setFormOpen(false)}
               errors={errors}
+              rewrite={{
+                busy: rewriting,
+                error: rewriteError,
+                disabled:
+                  rewriting !== null ? "" : !ready ? "Wait until your changes are saved." : "",
+                onRewrite: (mode) => void rewriteDraft(mode),
+              }}
             />
           ) : (
             <div className="select-question-state">

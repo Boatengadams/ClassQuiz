@@ -141,6 +141,7 @@ describe("the live screen", () => {
     expect(Object.keys(FLAG_TEXT).sort()).toEqual([
       "last_minute",
       "low_accuracy",
+      "near_edge",
       "off_campus_ip",
       "same_coordinates",
       "suspicious_accuracy",

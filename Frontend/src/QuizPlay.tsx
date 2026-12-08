@@ -160,11 +160,12 @@ function QuestionScreen({
         <div className="question-scroll-region">
           <div className="question-meta">
             <span>{question.topic ?? ""}</span>
-            <span className="sync-status" role="status">
-              <strong>
-                {sync === "saved" ? "Saved" : sync === "saving" ? "Saving" : "Kept, resending"}
-              </strong>
-            </span>
+            {/* saving is silent (F40); only answers that can't be sent right now are mentioned */}
+            {sync === "retrying" && (
+              <span className="sync-status" role="status">
+                <strong>Kept, resending</strong>
+              </span>
+            )}
           </div>
           <Card className="question-card">
             <p>{question.text}</p>
@@ -294,7 +295,7 @@ export default function QuizPlayFlow({
 
   const loadLap = useCallback(
     async (lap: number) => {
-      setScreen({ name: "loading" });
+      // the current screen stays until the lap's questions are here: the student never sees it load (F40)
       try {
         const next = await getLap(runId, lap);
         const at = resumeIndex(next);
@@ -487,38 +488,22 @@ export default function QuizPlayFlow({
         />
       );
     case "waiting":
-      return (
-        <StudentLayout offline={offline}>
-          <div className="next-lap-screen">
-            <span className="next-lap-icon">
-              <Icon name="refresh" />
-            </span>
-            <span className="screen-kicker">
-              {screen.lap > 0 ? `Lap ${screen.lap} complete` : "Get ready"}
-            </span>
-            <h1>Waiting for the next lap</h1>
-            <Card className="next-lap-status">
-              <strong>Your lecturer opens the next lap</strong>
-              <p role="status">
-                <Icon name="refresh" size={16} />
-                {live ? "Connected. It starts here on its own." : "Reconnecting…"}
-              </p>
-              <small>Keep this page open.</small>
-            </Card>
-          </div>
-        </StudentLayout>
-      );
+      // between laps (F40): calm, no spinner or connection talk; the next lap opens here on its own
+      return <BetweenLaps offline={offline} lap={screen.lap} totalLaps={totalLaps} />;
     case "saving":
-      return (
+      // the answers are being stored: shown as the lap's end, unless they really can't be sent
+      return sync === "retrying" ? (
         <StudentLayout offline={offline}>
           <div className="system-state" role="status">
-            <span className="spinner" aria-hidden="true" />
-            <h1>{sync === "retrying" ? "Waiting to send your answers" : "Saving your answers"}</h1>
-            {sync === "retrying" && (
-              <p>Your answers are kept on this device and sent when the connection is back.</p>
-            )}
+            <span className="system-state-icon">
+              <Icon name="wifiOff" />
+            </span>
+            <h1>Your answers are safe</h1>
+            <p>They're kept on this device and sent as soon as the connection is back.</p>
           </div>
         </StudentLayout>
+      ) : (
+        <BetweenLaps offline={offline} lap={served?.lap ?? 1} totalLaps={totalLaps} />
       );
     case "results":
       return (
@@ -573,13 +558,48 @@ export default function QuizPlayFlow({
         </StudentLayout>
       );
     default:
+      // opening the quiz: nothing to read for the moment it takes (F40)
       return (
         <StudentLayout offline={offline}>
-          <div className="system-state" role="status">
-            <span className="spinner" aria-hidden="true" />
-            <h1>Loading quiz</h1>
+          <div className="quiz-opening" role="status">
+            <span className="visually-hidden">Opening the quiz</span>
           </div>
         </StudentLayout>
       );
   }
+}
+
+/** The end of a lap and the calm wait for the next one; the next lap replaces it as soon as it opens. */
+function BetweenLaps({
+  offline,
+  lap,
+  totalLaps,
+}: {
+  offline: boolean;
+  lap: number;
+  totalLaps: number;
+}) {
+  const next = lap + 1;
+  return (
+    <StudentLayout offline={offline}>
+      <div className="next-lap-screen">
+        <span className="next-lap-icon">
+          <Icon name="check" />
+        </span>
+        <span className="screen-kicker">{lap > 0 ? `Lap ${lap} complete` : "Get ready"}</span>
+        <h1>
+          {lap === 0
+            ? "The quiz starts soon"
+            : next <= totalLaps
+              ? `Lap ${next} starts soon`
+              : "Your results are next"}
+        </h1>
+        <p className="next-lap-note">
+          {next <= totalLaps || lap === 0
+            ? "It opens here on its own. Keep this page open."
+            : "They show here in a moment."}
+        </p>
+      </div>
+    </StudentLayout>
+  );
 }

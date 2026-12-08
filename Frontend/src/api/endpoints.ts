@@ -48,7 +48,7 @@ export const endpoints = {
   lectureSession: (id: string) => `/lecture-sessions/${encodeURIComponent(id)}`,
   lectureClose: (id: string) => `/lecture-sessions/${encodeURIComponent(id)}/close`,
   lectureLive: (id: string) => `/lecture-sessions/${encodeURIComponent(id)}/live`,
-  aiQuestions: "/ai/questions", aiUsage: "/ai/usage", aiReport: (id: string) => `/ai/reports/${encodeURIComponent(id)}`,
+  aiQuestions: "/ai/questions", aiRewrite: (id: string) => `/ai/questions/${encodeURIComponent(id)}/rewrite`, aiUsage: "/ai/usage", aiReport: (id: string) => `/ai/reports/${encodeURIComponent(id)}`,
   adminInvites: "/admin/invites", adminInvite: (id: string) => `/admin/invites/${encodeURIComponent(id)}`,
   adminStudents: "/admin/students",
   adminLecturers: "/admin/lecturers",

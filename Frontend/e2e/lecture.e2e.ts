@@ -184,7 +184,10 @@ test("a whole lecture: check-in, flags, two laps and the results", async ({ brow
 
   await test.step("the student inside checks in (rough fix, so flagged)", async () => {
     await checkIn(a.page, session!.code, inside);
-    await expect(a.page.getByRole("heading", { name: "Checked in" })).toBeVisible();
+    // straight into lap 1 (F40): a "Checked in" toast over the first question, no screen or button between
+    await expect(a.page.getByText("Checked in", { exact: true })).toBeVisible();
+    await expect(a.page.locator(".question-card p")).toBeVisible();
+    await expect(a.page.getByRole("button", { name: "Start lap 1" })).toHaveCount(0);
   });
 
   await test.step("lecturer sees a headcount of one and the flag", async () => {
@@ -195,22 +198,17 @@ test("a whole lecture: check-in, flags, two laps and the results", async ({ brow
   });
 
   await test.step("the student plays lap 1 in their own order", async () => {
-    // the app may move on to lap 1 by itself; press Start only if it is still offered
-    const start = a.page.getByRole("button", { name: "Start lap 1" });
-    await expect(start.or(a.page.locator(".question-card p"))).toBeVisible();
-    // the app may move on in the same moment: a short click timeout, never an endless wait
-    if (await start.isVisible()) await start.click({ timeout: 2_000 }).catch(() => undefined);
     const order = await playLap(a.page, 1, 3);
     expect([...order].sort()).toEqual(
       [1, 2, 3].map((n) => `E2E lap 1 question ${n}: which option is right?`),
     );
     await expect(a.page.getByRole("heading", { name: "Lap 1 complete" })).toBeVisible();
-    await expect(a.page.getByRole("heading", { name: "Waiting for the next lap" })).toBeVisible({
+    await expect(a.page.getByRole("heading", { name: "Lap 2 starts soon" })).toBeVisible({
       timeout: 30_000,
     });
     // the order is the server's and survives a reload: the student comes back to the wait, not to a new lap 1
     await a.page.reload();
-    await expect(a.page.getByRole("heading", { name: "Waiting for the next lap" })).toBeVisible({
+    await expect(a.page.getByRole("heading", { name: "Lap 2 starts soon" })).toBeVisible({
       timeout: 30_000,
     });
   });

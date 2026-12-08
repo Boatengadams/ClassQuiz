@@ -1,6 +1,10 @@
 import { ApiError, request } from "./client";
 import { endpoints } from "./endpoints";
 import type { AiGenerationResult, AiReport, AiUsage } from "./types";
+import type { components } from "./schema";
+
+export type AiRewriteResult = components["schemas"]["AiRewriteResult"];
+export type AiRewriteMode = components["schemas"]["AiRewriteRequest"]["mode"];
 
 /**
  * AI question drafts (api/openapi.yaml, tag "AI"). Drafts are saved straight into a quiz as `draft` questions;
@@ -11,6 +15,31 @@ export const AI_MAX_PDF_BYTES = 20 * 1024 * 1024;
 export const AI_MAX_COUNT = 20;
 export type AiSourceKind = "topic" | "notes" | "pdf";
 export type AiDifficulty = "easy" | "medium" | "hard";
+export type AiStyle = "mixed" | "scenario" | "concept" | "calculation";
+
+/** The kinds of question the AI can be asked for (B20). */
+export const AI_STYLES: ReadonlyArray<{ value: AiStyle; label: string; hint: string }> = [
+  {
+    value: "mixed",
+    label: "Mixed",
+    hint: "Scenarios, concepts and, where there are figures, calculations.",
+  },
+  {
+    value: "scenario",
+    label: "Scenarios",
+    hint: "A short situation where the student applies an idea.",
+  },
+  {
+    value: "concept",
+    label: "Concepts",
+    hint: "How ideas relate and when they apply, not definitions.",
+  },
+  {
+    value: "calculation",
+    label: "Calculations",
+    hint: "Short calculations; wrong options from typical mistakes.",
+  },
+];
 
 export type AiForm = {
   quizId: string;
@@ -23,7 +52,14 @@ export type AiForm = {
   laps: number;
   seconds: number;
   realWorld: boolean;
+  style: AiStyle;
+  /** When true, `count` is per lap: every lap gets exactly that many. */
+  perLap: boolean;
 };
+
+/** How many drafts the request asks for in all. */
+export const aiTotal = (form: Pick<AiForm, "count" | "laps" | "perLap">) =>
+  form.perLap ? form.count * form.laps : form.count;
 
 export type AiFormErrors = Partial<Record<"topic" | "notes" | "file" | "count", string>>;
 
@@ -51,6 +87,8 @@ export function validateAiForm(form: AiForm): AiFormErrors {
   }
   if (!Number.isInteger(form.count) || form.count < 1 || form.count > AI_MAX_COUNT) {
     errors.count = `Ask for 1 to ${AI_MAX_COUNT} questions.`;
+  } else if (aiTotal(form) > AI_MAX_COUNT) {
+    errors.count = `That's ${aiTotal(form)} in all; the most is ${AI_MAX_COUNT}. Ask for fewer per lap.`;
   }
   return errors;
 }
@@ -61,7 +99,9 @@ export function aiFormData(form: AiForm): FormData {
   if (form.source === "topic") data.set("topic", form.topic.trim());
   else if (form.source === "notes") data.set("notes", form.notes.trim());
   else if (form.file) data.set("file", form.file);
-  data.set("count", String(form.count));
+  data.set("count", String(aiTotal(form)));
+  if (form.perLap) data.set("perLap", String(form.count));
+  data.set("style", form.style);
   data.set("difficulty", form.difficulty);
   data.set("laps", String(form.laps));
   data.set("seconds", String(form.seconds));
@@ -73,6 +113,13 @@ export const generateQuestions = (form: AiForm) =>
   request<AiGenerationResult>(endpoints.aiQuestions, { method: "POST", body: aiFormData(form) });
 
 export const getAiUsage = () => request<AiUsage>(endpoints.aiUsage);
+
+/** Rewrites one draft in place, or makes it harder or easier (one generation). */
+export const rewriteQuestion = (questionId: string, mode: AiRewriteMode) =>
+  request<AiRewriteResult>(endpoints.aiRewrite(questionId), {
+    method: "POST",
+    body: JSON.stringify({ mode }),
+  });
 
 export const getAiReport = (sessionId: string) => request<AiReport>(endpoints.aiReport(sessionId));
 
@@ -124,6 +171,10 @@ export function aiErrorMessage(error: unknown, locale?: string): string {
       return "The PDF must be 20 MB or smaller.";
     case "unsupported_file_type":
       return "That file isn't a PDF.";
+    case "question_not_draft":
+      return "Only drafts can be rewritten with AI. Edit an approved question by hand.";
+    case "question_not_found":
+      return "That question no longer exists. Reload the quiz.";
     case "quiz_not_found":
       return "This quiz no longer exists.";
     case "validation_failed":
