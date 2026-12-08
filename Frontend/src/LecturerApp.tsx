@@ -334,7 +334,10 @@ export function LoginScreen({ onSuccess }: { onSuccess: (user: AppUser) => void 
         </form>
         <p className="account-link">Have an invite link? Check your email from the admin.</p>
         <p className="account-link">
-          Admin? Use the <a href="/admin">admin portal</a>.
+          {/* One span, so the flex row keeps the space before the link. */}
+          <span>
+            Admin? Use the <a href="/admin">admin portal</a>.
+          </span>
         </p>
       </div>
     </main>

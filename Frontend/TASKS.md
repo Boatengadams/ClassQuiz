@@ -1028,3 +1028,16 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - Checked in Chrome (student join at 390 px, lecturer sign-in at 1280 px), no page errors. 248 unit tests,
     `tsc` and `pnpm build` pass.
   - Found, not changed: the lecturer sign-in footer reads "Use theadmin portal." (missing space).
+
+## F36 – Lecturer sign-in: "Use the admin portal" keeps its space
+- **Depends on:** F35 (found there)
+- **May change:** `src/LecturerApp.tsx` (the "Admin? Use the admin portal." line only), this task's Status/Notes
+  (asked for on 8 Dec 2026)
+- **Done when:**
+  - The footer reads "Admin? Use the admin portal." with a space before the link (`.account-link` is a flex row,
+    which trimmed the space at the end of the text before the link; the sentence is now one inline span).
+  - `pnpm test`, `tsc`, `pnpm build` pass; checked in Chrome.
+- **Status:** done
+- **Notes:**
+  - Chrome renders "Admin? Use the admin portal." at 1280 px and 375 px. 248 unit tests, `tsc` and `pnpm build`
+    pass. The other `.account-link` uses (sign-up links) hold only link text, so they were unaffected.
