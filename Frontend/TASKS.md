@@ -1316,3 +1316,16 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     compared pixel by pixel: four identical; the map and profile differ only where two runs before the change
     already differed (anti-aliasing in the map text; the profile's "Attended 0 of N lectures" grows by one lecture
     per run). No page errors. `pnpm install`, 268 unit tests, `tsc`, `pnpm build`, `pnpm e2e` pass.
+
+## F44 – Student sign-up: drop "You can have 2 devices." from the passkey step
+- **Depends on:** F28
+- **May change:** `src/student/PasskeyStep.tsx` (that sentence only), this task's entry (asked for on 8 Dec 2026)
+- **Done when:** the passkey step's intro ends at "…you're signed in without Google."; nothing else changes.
+  `pnpm test`, `tsc`, `pnpm build` pass.
+- **Status:** done
+- **Notes:**
+  - Kept on purpose: "You already have 2 devices. Lost one? Ask your admin to reset your passkeys." It only shows
+    when a student has reached the limit and needs to know what to do.
+  - No test or e2e step used the removed sentence. 268 unit tests, `tsc`, `pnpm build` pass. Not checked in
+    Chrome: the passkey step needs a real Google sign-in, which the local test setup can't do; the change is
+    one sentence of static text.

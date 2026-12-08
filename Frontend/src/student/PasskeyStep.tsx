@@ -64,7 +64,7 @@ export default function PasskeyStep({
           <h1>Make this phone yours</h1>
           <p>
             A passkey uses your fingerprint, face or screen lock. Next time you open ClassQuiz on
-            this phone, you're signed in without Google. You can have 2 devices.
+            this phone, you're signed in without Google.
           </p>
         </div>
         {error && <SignInMessage>{error}</SignInMessage>}
