@@ -4216,3 +4216,164 @@
   color: var(--color-text-muted);
   font-size: var(--text-sm);
 }
+
+/* ── F33: lecturer area in the glass design ─────────────────────────────────────────────── */
+
+/* The ambient light from index.css shows through; no own corner circle. */
+.lecturer-shell,
+.lecturer-login {
+  background: transparent;
+}
+
+/* Floating chrome: the top bar is a glass layer content scrolls under. */
+.lecturer-topbar {
+  border-bottom-color: var(--glass-border);
+  background: var(--glass-fill-strong);
+  -webkit-backdrop-filter: blur(var(--blur-md)) saturate(160%);
+  backdrop-filter: blur(var(--blur-md)) saturate(160%);
+}
+
+/* Structural navigation: a heavier, quieter material than the content. */
+.lecturer-desktop-sidebar,
+.lecturer-tablet-rail {
+  border-color: var(--glass-border);
+  background: rgb(20 15 40 / 82%);
+  -webkit-backdrop-filter: blur(var(--blur-md));
+  backdrop-filter: blur(var(--blur-md));
+}
+
+.lecturer-brand-mark {
+  background: var(--gradient-primary);
+  box-shadow: var(--glass-highlight), var(--shadow-glow);
+}
+
+:is(.lecturer-nav-items, .lecturer-tablet-rail) button {
+  transition:
+    background-color var(--duration-base) var(--ease-standard),
+    color var(--duration-base) var(--ease-standard),
+    transform var(--duration-spring) var(--ease-spring);
+}
+
+:is(.lecturer-nav-items, .lecturer-tablet-rail) button:active {
+  transform: scale(0.97);
+  transition-duration: var(--duration-press);
+}
+
+:is(.lecturer-nav-items, .lecturer-tablet-rail) button.is-active {
+  background: var(--color-primary-light);
+  color: var(--color-primary-dark);
+  box-shadow:
+    inset 3px 0 0 var(--color-primary),
+    0 6px 18px rgb(124 58 237 / 18%);
+}
+
+.lecturer-page-heading {
+  border-color: var(--glass-border);
+}
+
+/* ── The phone menu: a floating glass pill ── */
+.lecturer-mobile-nav {
+  right: max(var(--space-3), env(safe-area-inset-right));
+  bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+  left: max(var(--space-3), env(safe-area-inset-left));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: center;
+  width: auto;
+  min-height: 64px;
+  padding: 6px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-full);
+  background: var(--glass-fill-strong);
+  box-shadow: var(--glass-highlight), var(--shadow-lg);
+  -webkit-backdrop-filter: blur(var(--blur-lg)) saturate(170%);
+  backdrop-filter: blur(var(--blur-lg)) saturate(170%);
+}
+
+/* One row in this order: Home · Quizzes · Reports · Sessions · Courses · Classes. */
+.lecturer-mobile-nav .mobile-home-tab { grid-column: auto; order: 1; }
+.lecturer-mobile-nav .mobile-nav-item.is-quizzes { grid-column: auto; order: 2; }
+.lecturer-mobile-nav .mobile-nav-item.is-reports { grid-column: auto; order: 3; }
+.lecturer-mobile-nav .mobile-session-tab { order: 4; }
+.lecturer-mobile-nav .mobile-nav-item.is-courses { grid-column: auto; order: 5; }
+.lecturer-mobile-nav .mobile-nav-item.is-classes { grid-column: auto; order: 6; }
+
+.lecturer-mobile-nav :is(.mobile-home-tab, button) {
+  min-height: 52px;
+  border-radius: var(--radius-full);
+  font-size: 11px;
+  transition:
+    background-color var(--duration-base) var(--ease-standard),
+    color var(--duration-base) var(--ease-standard),
+    transform var(--duration-spring) var(--ease-spring);
+}
+
+.lecturer-mobile-nav :is(.mobile-home-tab, button):active {
+  transform: scale(0.94);
+  transition-duration: var(--duration-press);
+}
+
+.lecturer-mobile-nav button.is-active {
+  background: var(--color-primary-light);
+  color: var(--color-primary-dark);
+}
+
+.lecturer-mobile-nav button.is-active::before,
+.mobile-home-tab::after {
+  display: none;
+}
+
+/* Sessions keeps its emphasis as a gradient circle inside the pill, no longer raised over it. */
+.lecturer-mobile-nav .mobile-session-tab {
+  position: relative;
+  top: auto;
+  left: auto;
+  justify-self: center;
+  width: 52px;
+  height: 52px;
+  min-height: 52px;
+  border: 0;
+  border-radius: var(--radius-full);
+  color: var(--color-on-gradient);
+  background: var(--gradient-primary);
+  box-shadow: var(--glass-highlight), var(--shadow-glow);
+  transform: none;
+}
+
+.lecturer-mobile-nav .mobile-session-tab::after {
+  inset: 4px;
+  border-radius: var(--radius-full);
+}
+
+.lecturer-mobile-nav .mobile-session-tab:hover {
+  box-shadow: var(--glass-highlight), var(--shadow-glow);
+  transform: none;
+}
+
+.lecturer-mobile-nav .mobile-session-tab:active {
+  transform: scale(0.94);
+}
+
+.lecturer-mobile-nav .mobile-session-tab.is-active {
+  outline: 2px solid var(--color-primary-dark);
+  outline-offset: 2px;
+}
+
+/* The page scrolls clear of the floating pill (the pill only shows below 600 px). */
+@media (max-width: 599px) {
+  .lecturer-content {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+
+  body:has(.lecturer-mobile-nav) {
+    --toast-offset: calc(88px);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .lecturer-mobile-nav,
+  .lecturer-topbar,
+  .lecturer-desktop-sidebar,
+  .lecturer-tablet-rail {
+    background: var(--color-surface-raised);
+  }
+}

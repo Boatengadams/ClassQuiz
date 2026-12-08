@@ -24,6 +24,7 @@ import Modal from "../components/Modal";
 import { SkeletonList } from "../components/Skeleton";
 import RegisterImportDialog from "../lecturer/RegisterImportDialog";
 import "../lecturer.css";
+import { showToast } from "../components/toast";
 
 /**
  * Classes (F30): the list, and one class's courses and students. The same screens serve the admin portal and the
@@ -157,7 +158,9 @@ type Confirm =
 function ClassPage({ classId, onBack }: { classId: string; onBack: () => void }) {
   const [load, setLoad] = useState<Load<ClassDetail>>({ state: "loading" });
   const [myCourses, setMyCourses] = useState<Course[]>([]);
-  const [notice, setNotice] = useState("");
+  const notify = (text: string) => {
+    if (text) showToast(text);
+  };
   const [problem, setProblem] = useState("");
   const [renaming, setRenaming] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -224,10 +227,10 @@ function ClassPage({ classId, onBack }: { classId: string; onBack: () => void })
   async function act(work: () => Promise<string | void>) {
     setBusy(true);
     setProblem("");
-    setNotice("");
+    notify("");
     try {
       const message = await work();
-      if (message) setNotice(message);
+      if (message) notify(message);
       refresh();
     } catch (error) {
       setProblem(classErrorMessage(error));
@@ -259,9 +262,9 @@ function ClassPage({ classId, onBack }: { classId: string; onBack: () => void })
         )}
       </header>
 
-      {(notice || problem) && (
-        <p className={problem ? "form-error" : "class-notice"} role={problem ? "alert" : "status"}>
-          {problem || notice}
+      {problem && (
+        <p className="form-error" role="alert">
+          {problem}
         </p>
       )}
 
@@ -404,7 +407,7 @@ function ClassPage({ classId, onBack }: { classId: string; onBack: () => void })
           onSave={async (body) => {
             await addClassMember(c.id, body);
             setAdding(false);
-            setNotice(`${body.name} added to ${c.name} and its courses.`);
+            notify(`${body.name} added to ${c.name} and its courses.`);
             refresh();
           }}
         />
@@ -415,7 +418,7 @@ function ClassPage({ classId, onBack }: { classId: string; onBack: () => void })
           onClose={(report) => {
             setPicking(false);
             if (report) {
-              setNotice(`${students(report.imported)} added.${report.skipped ? ` ${report.skipped} skipped.` : ""}`);
+              notify(`${students(report.imported)} added.${report.skipped ? ` ${report.skipped} skipped.` : ""}`);
               refresh();
             }
           }}
@@ -429,7 +432,7 @@ function ClassPage({ classId, onBack }: { classId: string; onBack: () => void })
           reasonText={classReasonText}
           onClose={(imported) => {
             setImporting(false);
-            if (imported) setNotice(`${students(imported)} added to ${c.name} and its courses.`);
+            if (imported) notify(`${students(imported)} added to ${c.name} and its courses.`);
             refresh();
           }}
         />
@@ -442,11 +445,11 @@ function ClassPage({ classId, onBack }: { classId: string; onBack: () => void })
           onConfirm={async (reason) => {
             if (confirm.kind === "member") {
               await removeClassMember(c.id, confirm.indexNumber, reason);
-              setNotice(`${confirm.name} removed from ${c.name} and the registers it added them to.`);
+              notify(`${confirm.name} removed from ${c.name} and the registers it added them to.`);
               refresh();
             } else if (confirm.kind === "course") {
               const sync = await unassignClassCourse(c.id, confirm.courseId, reason);
-              setNotice(syncText(sync, confirm.code));
+              notify(syncText(sync, confirm.code));
               refresh();
             } else {
               await deleteClass(c.id, reason);

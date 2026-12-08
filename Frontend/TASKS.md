@@ -971,3 +971,27 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - Checked in Chrome at 360 and 390 px: action button ends above the bar (no overlap), tabs 52 px, no sideways
     scroll, active tab `aria-current`, bar hidden during the quiz. No page errors. 248 unit tests pass; `tsc`,
     `pnpm build` (student entry 9.98 kB gzipped) and `pnpm e2e` pass.
+
+## F33 – Lecturer area and admin portal in the glass design; confirmations as toasts
+- **Depends on:** F31, F32
+- **May change:** `src/lecturer.css`, `src/admin/admin.css` (styles), `src/LecturerApp.tsx` (the quiz editor's
+  success notice only), `src/admin/AdminStudents.tsx` (success notice only), `src/classes/ClassesArea.tsx`
+  (success notices only), `src/lecturer/CourseLecturersPanel.tsx` ("Lecturers saved." only), this task's
+  Status/Notes (asked for on 7 Dec 2026, step 3 of 3)
+- **Done when:**
+  - The lecturer phone menu is a floating glass pill: Home · Quizzes · Reports · Sessions (gradient) · Courses ·
+    Classes, 44 px+ targets, the active tab highlighted; the page scrolls above it. The top bar, sidebar and
+    tablet rail are glass; the active item glows softly.
+  - The admin header and menus are glass; the active tab is violet.
+  - Confirmations in the quiz editor, Admin → Students, Classes and the course Lecturers panel are toasts; their
+    errors stay inline.
+  - `pnpm test`, `tsc`, `pnpm build`, `pnpm e2e` pass; checked in Chrome on phone and desktop sizes.
+- **Status:** done
+- **Notes:**
+  - The phone pill replaces the raised Sessions button with a gradient circle inside the row (Classes, added in
+    F30, had broken the old fixed column layout). Toasts sit above the pill below 600 px.
+  - Successes became `showToast(...)` through a local `notify()`; the inline success lines are gone, errors stay.
+    `RegisterPanel` and the quiz library already had their own toasts and keep them.
+  - Checked in Chrome: lecturer at 375 px (six 56/52 px tabs, no sideways scroll, active Classes), lecturer
+    desktop (glass sidebar, active Courses), admin class page with a toast and no inline notice. No page errors.
+    248 unit tests pass; `tsc`, `pnpm build` and `pnpm e2e` pass.

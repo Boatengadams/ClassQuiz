@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { courseErrorMessage, listLecturerAccounts, setCourseLecturers } from "../api/courses";
 import type { Course, LecturerAccount } from "../api/types";
 import { Button, Card, Icon } from "../components/Foundation";
+import { showToast } from "../components/toast";
 
 /**
  * Admin only: who teaches this course. Ticking a lecturer gives them the whole course (register, quizzes, lectures,
@@ -44,7 +45,7 @@ export default function CourseLecturersPanel({
     try {
       const saved = await setCourseLecturers(course.id, picked);
       setPicked(saved.lecturers.map((l) => l.id));
-      setMessage({ tone: "ok", text: "Lecturers saved." });
+      showToast("Lecturers saved.");
       onSaved(saved);
     } catch (error) {
       setMessage({ tone: "error", text: courseErrorMessage(error) });

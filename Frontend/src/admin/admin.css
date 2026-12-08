@@ -694,3 +694,64 @@
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
 }
+
+/* ── F33: admin portal in the glass design ── */
+.admin-shell {
+  background: transparent;   /* the ambient light from index.css shows through */
+}
+
+.admin-header {
+  border-bottom-color: var(--glass-border);
+  background: var(--glass-fill-strong);
+  -webkit-backdrop-filter: blur(var(--blur-md)) saturate(160%);
+  backdrop-filter: blur(var(--blur-md)) saturate(160%);
+}
+
+.admin-badge {
+  border: 1px solid color-mix(in srgb, var(--color-primary) 40%, transparent);
+  background: var(--color-primary-light);
+}
+
+.admin-nav {
+  border-bottom-color: var(--glass-border);
+}
+
+.admin-nav a {
+  transition: color var(--duration-base) var(--ease-standard), border-color var(--duration-base) var(--ease-standard);
+}
+
+.admin-nav a.is-active {
+  border-bottom-color: var(--color-primary);
+  text-shadow: 0 0 18px rgb(167 139 250 / 45%);
+}
+
+.admin-subnav a {
+  border-color: var(--glass-border);
+  background: var(--glass-fill);
+  transition:
+    background-color var(--duration-base) var(--ease-standard),
+    transform var(--duration-spring) var(--ease-spring);
+}
+
+.admin-subnav a:active {
+  transform: scale(0.96);
+  transition-duration: var(--duration-press);
+}
+
+.admin-subnav a.is-active {
+  border-color: color-mix(in srgb, var(--color-primary) 60%, transparent);
+  background: var(--color-primary-light);
+  box-shadow: 0 6px 18px rgb(124 58 237 / 22%);
+}
+
+:is(.admin-list__item, .venue-card, .admin-card) {
+  border-color: var(--glass-border);
+  background: var(--glass-fill);
+  box-shadow: var(--glass-highlight);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .admin-header {
+    background: var(--color-surface-raised);
+  }
+}

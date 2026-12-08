@@ -60,6 +60,7 @@ import CourseListScreen from "./lecturer/CourseListScreen";
 import CourseScreen from "./lecturer/CourseScreen";
 import ClassesArea from "./classes/ClassesArea";
 import "./lecturer.css";
+import { showToast } from "./components/toast";
 
 type LecturerPage =
   | "login"
@@ -1308,7 +1309,9 @@ export function QuizEditorScreen({
   const [errors, setErrors] = useState<QuestionErrors>({});
   const [deleteKey, setDeleteKey] = useState<string | null>(null);
   const [aiOpen, setAiOpen] = useState(false);
-  const [notice, setNotice] = useState("");
+  const notify = (text: string) => {
+    if (text) showToast(text);
+  };
   const [actionError, setActionError] = useState("");
   const [lapError, setLapError] = useState("");
 
@@ -1378,7 +1381,7 @@ export function QuizEditorScreen({
   function change(next: EditableQuiz, delay = 600) {
     setQuiz(normalise(next));
     dirty.current = true;
-    setNotice("");
+    notify("");
     setActionError("");
     if (saveState !== "conflict") {
       setSaveState("unsaved");
@@ -1418,9 +1421,9 @@ export function QuizEditorScreen({
     try {
       const result = await approveQuestions(quizRef.current.id, ids);
       setQuiz(applyApproval(quizRef.current, result));
-      setNotice(`${ids.length} question${ids.length === 1 ? "" : "s"} approved.`);
+      notify(`${ids.length} question${ids.length === 1 ? "" : "s"} approved.`);
     } catch (error) {
-      setNotice("");
+      notify("");
       if (error instanceof ApiError && error.code === "quiz_edit_conflict") {
         setSaveMessage(quizErrorMessage(error));
         setSaveState("conflict");
@@ -1521,7 +1524,7 @@ export function QuizEditorScreen({
         setSelectedKey(firstDraft.key);
         setDraft(firstDraft);
       }
-      setNotice(
+      notify(
         `${count} draft question${count === 1 ? "" : "s"} added. Check each one, then approve it.`,
       );
     } catch (error) {
@@ -1663,12 +1666,6 @@ export function QuizEditorScreen({
         <p className="quiz-action-error" role="alert">
           <Icon name="warning" size={16} />
           {actionError}
-        </p>
-      )}
-      {notice && (
-        <p className="quiz-notice" role="status">
-          <Icon name="check" size={16} />
-          {notice}
         </p>
       )}
       <div className="editor-layout">

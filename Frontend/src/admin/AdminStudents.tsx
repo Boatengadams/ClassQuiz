@@ -12,6 +12,7 @@ import type { StudentAccount } from "../api/types";
 import { Button, EmptyState, Icon } from "../components/Foundation";
 import Modal from "../components/Modal";
 import { SkeletonList } from "../components/Skeleton";
+import { showToast } from "../components/toast";
 
 type Results =
   | { state: "idle" }
@@ -47,11 +48,13 @@ export default function AdminStudents() {
   const [reason, setReason] = useState("");
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
+  const notify = (text: string) => {
+    if (text) showToast(text);
+  };
 
   function run(next: StudentSearch) {
     setSearch(next);
-    setNotice("");
+    notify("");
     setResults({ state: "loading" });
     searchStudents(next)
       .then((page) =>
@@ -120,7 +123,7 @@ export default function AdminStudents() {
             }
           : current,
       );
-      setNotice(
+      notify(
         action.kind === "unlink"
           ? `Unlinked ${updated.indexNumber}. The student can link again.`
           : `Passkeys reset for ${updated.indexNumber}.`,
@@ -188,11 +191,6 @@ export default function AdminStudents() {
         </Button>
       </form>
 
-      {notice && (
-        <p className="admin-notice" role="status">
-          <Icon name="check" size={20} /> {notice}
-        </p>
-      )}
 
       {results.state === "loading" && <SkeletonList rows={3} label="Searching students" />}
       {results.state === "error" && (
