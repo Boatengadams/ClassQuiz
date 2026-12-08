@@ -2361,7 +2361,12 @@ paths:
         title, description). With `realWorld` (default true) questions are framed around real-world business
         situations or problems. Each draft has 4 options, a correct letter, an explanation and a topic. Drafts are
         sanitised and saved into the quiz with status `draft` and `aiGenerated: true`, spread over laps
-        1..`laps`. Each draft's options are shuffled on the server before saving (the correct letter follows its
+        1..`laps` (exactly `perLap` per lap when given). `style` steers the kind of question.
+
+        Quality (B20): the prompt asks for application and analysis as well as understanding, distractors drawn
+        from common mistakes, and the quiz's existing questions are sent as "don't repeat". The server drops drafts
+        that repeat an existing question or each other, or use "all/none of the above"; it asks the model for a few
+        extra so the number asked for is usually met, and may return fewer. Each draft's options are shuffled on the server before saving (the correct letter follows its
         option), so the model's habit of putting the answer first doesn't show. They cannot be played until
         approved. A successful call counts as one generation against the monthly cap.
 
@@ -2419,6 +2424,61 @@ paths:
             must set `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` in the server's settings), `ai_provider_limit` (the
             provider's own quota or rate limit for this server's key is used up), `ai_unavailable` (the provider
             is down or failed otherwise). None of them uses up a monthly generation.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /ai/questions/{questionId}/rewrite:
+    post:
+      tags: [AI]
+      operationId: rewriteQuestion
+      summary: Rewrite one draft question with AI, or make it harder or easier
+      description: |
+        Replaces the draft in place (same id, lap, position and time): new text, options (shuffled), correct letter,
+        explanation and topic. It stays a draft with `aiGenerated: true` and must be approved before it is played.
+        Only drafts can be rewritten, so a question students may have played never changes. The prompt carries the
+        course offering and the quiz's other questions (not to be repeated). Same access as generating (the quiz's
+        lecturers or an admin), the same rate limit, daily attempts and monthly cap, and the same AI errors as
+        `POST /ai/questions`; a success counts as one generation.
+      x-roles: [LECTURER, ADMIN]
+      parameters:
+        - { name: questionId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AiRewriteRequest" }
+      responses:
+        "200":
+          description: The rewritten draft and the usage after this call.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AiRewriteResult" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "`question_not_found` (no such question, deleted, or not in a quiz the caller manages)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "`question_not_draft` (approved questions can't be rewritten: edit them by hand)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429":
+          description: "`ai_cap_reached`, `ai_daily_limit`, `rate_limited` (as for `POST /ai/questions`)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          description: "`ai_bad_output` (nothing changed or counted)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: "`ai_not_configured`, `ai_provider_limit`, `ai_unavailable` (nothing changed or counted)"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -3308,8 +3368,9 @@ components:
         nextCursor: { type: [string, "null"] }
     FlagReason:
       type: string
-      enum: [off_campus_ip, low_accuracy, last_minute, same_coordinates, suspicious_accuracy]
-      description: "`off_campus_ip`: IP outside `app.campus-cidrs` (off while that is empty, the default).
+      enum: [off_campus_ip, low_accuracy, last_minute, same_coordinates, suspicious_accuracy, near_edge]
+      description: "`near_edge`: outside the venue's outline but within its margin (accepted, B20).
+        `off_campus_ip`: IP outside `app.campus-cidrs` (off while that is empty, the default).
         `low_accuracy`: accuracy over 30 m. `last_minute`: in the last minute of the window. `same_coordinates`:
         raw latitude and longitude identical to another student's check-in in the same session (both are
         flagged; raw values are compared in memory and never stored). `suspicious_accuracy`: accuracy under 3 m,
@@ -3781,6 +3842,35 @@ components:
           type: boolean
           default: true
           description: Frame questions around real-world business situations or problems.
+        style:
+          type: string
+          enum: [mixed, scenario, concept, calculation]
+          default: mixed
+          description: |
+            The kind of question: `scenario` (apply an idea to a situation), `concept` (understanding of ideas and
+            how they relate, not word-for-word definitions), `calculation` (a short calculation; wrong options from
+            typical mistakes), or a `mixed` set.
+        perLap:
+          type: integer
+          minimum: 1
+          maximum: 20
+          description: |
+            Give each lap exactly this many drafts (`perLap` × `laps` at most 20; `count` is then ignored). Left out,
+            `count` drafts keep the laps the model gives them.
+    AiRewriteRequest:
+      type: object
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          enum: [rewrite, harder, easier]
+          description: "`rewrite` (same idea and level, written better), `harder` or `easier`."
+    AiRewriteResult:
+      type: object
+      required: [question, usage]
+      properties:
+        question: { $ref: "#/components/schemas/QuizQuestion" }
+        usage: { $ref: "#/components/schemas/AiUsage" }
     AiUsage:
       type: object
       required: [month, used, cap, remaining, resetsAt]

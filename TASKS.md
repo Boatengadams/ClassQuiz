@@ -925,3 +925,31 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - 301 backend tests pass (new: margin default/keep/limits, margin rule incl. beyond a corner, check-point results,
     roles and validation, geometry unit tests, a check-in within and beyond the margin, V13).
   - The frontend needs `pnpm gen:api` (F39).
+
+## B20 – "Near the edge" flag; better AI questions, no repeats, more control, and rewriting one draft
+- **Depends on:** B19, B9 (AI), B16
+- **May change:** `api/openapi.yaml` (`FlagReason`, `AiQuestionsRequest`, the `/ai/questions` description, the new
+  `/ai/questions/{questionId}/rewrite` route and its schemas), `src/main/resources/db/migration/V14__near_edge_flag.sql`
+  (new), `src/main/java/com/quiz/venue/VenueService.java` (a "where is this point" method),
+  `src/main/java/com/quiz/attendance/CheckInService.java` (the venue step and flags), `src/main/java/com/quiz/ai/*`
+  (incl. a new `QualityCheck.java`), `src/test/java/com/quiz/ai/*`, `src/test/java/com/quiz/attendance/AttendanceApiTest.java`,
+  `src/test/java/com/quiz/FlywayMigrationTest.java` and `LegacyDatabaseBaselineTest.java` (expect version 14),
+  `AGENTS.md` (the flag list), this task's Status/Notes (asked for on 8 Dec 2026. Decisions: better questions, no
+  repeats of the quiz, rewrite one question, more control)
+- **Done when:**
+  - A check-in outside the outline but within the margin is accepted and flagged `near_edge`; inside the outline it
+    isn't.
+  - The prompt asks for a mix of application, analysis and understanding (not bare recall), distractors from
+    common mistakes of similar length, no "all/none of the above", clear positive stems, Ghanaian context where it
+    fits, and an explanation of why the tempting wrong answer is wrong. `style` (mixed, scenario, concept,
+    calculation; default mixed) steers the kind of question.
+  - The quiz's existing questions go into the prompt as "don't repeat"; the server drops drafts that repeat them or
+    each other, or use "all/none of the above". It asks the model for a few extra so the lecturer still gets the
+    number asked for; a reply with no usable question is retried once like an invalid one.
+  - `perLap` (optional) gives each lap exactly that many (at most 20 in all); without it, drafts keep their laps.
+  - `POST /ai/questions/{questionId}/rewrite` with `mode` rewrite, harder or easier replaces one draft question in
+    place (still a draft, AI-made); approved questions can't be rewritten (`question_not_draft`). Same access,
+    limits, errors and counting as generating (one generation).
+  - Tests for every rule, both routes' access, and the V14 migration.
+- **Status:** in progress
+- **Notes:**
