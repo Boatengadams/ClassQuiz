@@ -65,7 +65,7 @@ public final class AttendanceDtos {
     }
 
     /** The room of a lecture, for the student's check-in map (B15). */
-    public record CheckInVenue(String venueName, com.quiz.venue.VenueDtos.GeoJsonPolygon area) {
+    public record CheckInVenue(String venueName, com.quiz.venue.VenueDtos.GeoJsonPolygon area, int marginM) {
     }
 
     public record StreamTicketRequest(@NotNull @Pattern(regexp = "lecture|play") String stream,

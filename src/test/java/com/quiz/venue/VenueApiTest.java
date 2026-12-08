@@ -26,7 +26,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** B6 venues against MariaDB: CRUD, roles, polygon checks and ST_Contains on a campus-sized outline. */
+/** B6 venues against MariaDB: CRUD, roles, polygon checks, ST_Contains, and B19's margin and "test a spot". */
 class VenueApiTest extends MariaDbTestBase {
 
     /** About 1.1 km × 0.9 km around a campus in Kumasi, counter-clockwise, [lng, lat]. */
@@ -63,8 +63,28 @@ class VenueApiTest extends MariaDbTestBase {
                 .content(mapper.writeValueAsString(body)));
     }
 
+    /** A room about 110 m × 111 m, [lng, lat]. Its south edge is latitude 6.6730. */
+    static final List<List<Double>> ROOM = List.of(List.of(-1.5730, 6.6730), List.of(-1.5720, 6.6730),
+            List.of(-1.5720, 6.6740), List.of(-1.5730, 6.6740), List.of(-1.5730, 6.6730));
+
+    /** Metres of latitude per degree on the IUGG mean sphere. */
+    static final double M_PER_DEG = Math.toRadians(1) * VenueGeometry.EARTH_RADIUS_M;
+
+    /** The latitude {@code metres} south of the room's south edge. */
+    static double southOfRoom(double metres) {
+        return 6.6730 - metres / M_PER_DEG;
+    }
+
     private long create(String name, List<?> ring) throws Exception {
-        JsonNode body = mapper.readTree(send(post("/venues"), admin, Map.of("name", name, "area", polygon(ring)))
+        return create(name, ring, null);
+    }
+
+    private long create(String name, List<?> ring, Integer marginM) throws Exception {
+        Map<String, Object> input = new java.util.HashMap<>(Map.of("name", name, "area", polygon(ring)));
+        if (marginM != null) {
+            input.put("marginM", marginM);
+        }
+        JsonNode body = mapper.readTree(send(post("/venues"), admin, input)
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
         return Long.parseLong(body.get("id").asString());
     }
@@ -146,7 +166,8 @@ class VenueApiTest extends MariaDbTestBase {
 
     @Test
     void containsIsTrueInsideAndOnTheEdgeAndFalseOutside() throws Exception {
-        long id = create(name(), CAMPUS);
+        // margin 0: the outline alone, as before B19
+        long id = create(name(), CAMPUS, 0);
         assertThat(venues.contains(id, 6.6740, -1.5710)).as("middle").isTrue();
         assertThat(venues.contains(id, 6.67001, -1.57599)).as("just inside a corner").isTrue();
         assertThat(venues.contains(id, 6.6790, -1.5710)).as("north of it").isFalse();
@@ -161,5 +182,77 @@ class VenueApiTest extends MariaDbTestBase {
                 .hasMessageContaining("No such venue");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() "
                 + "AND table_name = 'venues' AND index_type = 'SPATIAL'", Integer.class)).isEqualTo(1);
+    }
+
+    // ── B19: margin and "test a spot" ──
+
+    @Test
+    void theMarginDefaultsTo20AndAnUpdateWithoutOneKeepsIt() throws Exception {
+        String name = name();
+        long id = create(name, ROOM);
+        mvc.perform(get("/venues/" + id).header("Authorization", lecturer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.marginM").value(20));
+        send(put("/venues/" + id), admin, Map.of("name", name, "area", polygon(ROOM), "marginM", 35))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.marginM").value(35));
+        send(put("/venues/" + id), admin, Map.of("name", name, "area", polygon(ROOM)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.marginM").value(35));
+        send(put("/venues/" + id), admin, Map.of("name", name, "area", polygon(ROOM), "marginM", 101))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("validation_failed"));
+        send(post("/venues"), admin, Map.of("name", name(), "area", polygon(ROOM), "marginM", -1))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("validation_failed"));
+        assertThat(jdbc.queryForObject("SELECT margin_m FROM venues WHERE id = ?", Integer.class, id)).isEqualTo(35);
+    }
+
+    @Test
+    void aPointWithinTheMarginCountsAsInsideAndOneBeyondItDoesNot() throws Exception {
+        long withMargin = create(name(), ROOM, 20);
+        long strict = create(name(), ROOM, 0);
+        assertThat(venues.contains(withMargin, 6.6735, -1.5725)).as("inside").isTrue();
+        assertThat(venues.contains(withMargin, southOfRoom(15), -1.5725)).as("15 m out, margin 20").isTrue();
+        assertThat(venues.contains(withMargin, southOfRoom(19.5), -1.5725)).as("19.5 m out, margin 20").isTrue();
+        assertThat(venues.contains(withMargin, southOfRoom(21), -1.5725)).as("21 m out, margin 20").isFalse();
+        assertThat(venues.contains(strict, southOfRoom(15), -1.5725)).as("15 m out, margin 0").isFalse();
+        // beyond a corner the distance is to the corner, not to the edge's line
+        double cornerLat = southOfRoom(12);
+        double cornerLng = -1.5730 - 12 / (M_PER_DEG * Math.cos(Math.toRadians(cornerLat)));
+        assertThat(venues.contains(withMargin, cornerLat, cornerLng)).as("12 m south and 12 m west: ~17 m").isTrue();
+        double farLng = -1.5730 - 16 / (M_PER_DEG * Math.cos(Math.toRadians(cornerLat)));
+        assertThat(venues.contains(withMargin, southOfRoom(16), farLng)).as("16 m south and 16 m west: ~22.6 m")
+                .isFalse();
+    }
+
+    @Test
+    void anAdminTestsASpotAgainstAnUnsavedOutline() throws Exception {
+        long before = jdbc.queryForObject("SELECT COUNT(*) FROM venues", Long.class);
+        send(post("/venues/check-point"), admin, Map.of("area", polygon(ROOM), "marginM", 20, "lat", 6.6735, "lng", -1.5725))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").value("inside")).andExpect(jsonPath("$.distanceM").value(0.0));
+        JsonNode margin = mapper.readTree(send(post("/venues/check-point"), admin,
+                Map.of("area", polygon(ROOM), "marginM", 20, "lat", southOfRoom(15), "lng", -1.5725))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.result").value("margin"))
+                .andReturn().getResponse().getContentAsString());
+        assertThat(margin.get("distanceM").asDouble()).isBetween(14.9, 15.1);
+        send(post("/venues/check-point"), admin,
+                Map.of("area", polygon(ROOM), "marginM", 10, "lat", southOfRoom(15), "lng", -1.5725))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.result").value("outside"));
+        // the same checks as saving an outline
+        send(post("/venues/check-point"), admin, Map.of("area", polygon(ROOM.subList(0, 4)), "marginM", 20,
+                "lat", 6.6735, "lng", -1.5725))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("invalid_polygon"))
+                .andExpect(jsonPath("$.details.reason").value("not_closed"));
+        send(post("/venues/check-point"), admin, Map.of("area", polygon(ROOM), "marginM", 20, "lat", 91, "lng", -1.5725))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("validation_failed"));
+        send(post("/venues/check-point"), admin, Map.of("area", polygon(ROOM), "lat", 6.6735, "lng", -1.5725))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("validation_failed"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM venues", Long.class)).as("stores nothing").isEqualTo(before);
+    }
+
+    @Test
+    void onlyAdminsTestSpots() throws Exception {
+        Map<String, Object> body = Map.of("area", polygon(ROOM), "marginM", 20, "lat", 6.6735, "lng", -1.5725);
+        send(post("/venues/check-point"), lecturer, body).andExpect(status().isForbidden());
+        send(post("/venues/check-point"), TestAuth.studentBearer(jwt), body).andExpect(status().isForbidden());
+        mvc.perform(post("/venues/check-point").contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsString(body))).andExpect(status().isUnauthorized());
     }
 }

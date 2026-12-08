@@ -94,7 +94,7 @@ public class CheckInService {
             throw ApiException.forbidden("not_enrolled", "You aren't on this course's register. Ask your lecturer.");
         }
         Venue room = venues.get(session.venueId());
-        return new CheckInVenue(room.name(), room.area());
+        return new CheckInVenue(room.name(), room.area(), room.marginM());
     }
 
     /** Not transactional: a failed attempt is counted even though the check-in is refused. */

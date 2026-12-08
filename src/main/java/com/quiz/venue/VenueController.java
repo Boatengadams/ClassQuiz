@@ -3,6 +3,8 @@ package com.quiz.venue;
 import com.quiz.common.AuditService.Actor;
 import com.quiz.venue.VenueDtos.Venue;
 import com.quiz.venue.VenueDtos.VenueInput;
+import com.quiz.venue.VenueDtos.VenuePointCheck;
+import com.quiz.venue.VenueDtos.VenuePointResult;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -36,6 +38,13 @@ public class VenueController {
     @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
     public List<Venue> list() {
         return venues.list();
+    }
+
+    /** "Test a spot" while drawing: would check-in count this point as inside? Stores nothing. */
+    @PostMapping("/check-point")
+    @PreAuthorize("hasRole('ADMIN')")
+    public VenuePointResult checkPoint(@Valid @RequestBody VenuePointCheck body) {
+        return venues.checkPoint(body);
     }
 
     @GetMapping("/{venueId}")

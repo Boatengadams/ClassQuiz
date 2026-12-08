@@ -288,6 +288,23 @@ class AttendanceApiTest extends MariaDbTestBase {
                 .isEqualTo(3);
     }
 
+    @Test
+    void aCheckInWithinTheRoomsMarginCountsAsInsideAndOneBeyondItDoesNot() throws Exception {
+        // the hall's north edge is latitude 6.6748; its margin is the default 20 m
+        double metresPerDegree = Math.toRadians(1) * 6_371_008.8;
+        String code = open(Map.of()).get("code").asString();
+        String near = prefix + "61";
+        long nearId = student(near, "Yaw Near");
+        checkIn(studentToken(nearId, true), checkInBody(code, near, 6.6748 + 12 / metresPerDegree, IN_LNG, 10.7),
+                CAMPUS_IP).andExpect(status().isCreated());
+        assertThat(jdbc.queryForObject("SELECT inside_venue FROM attendance WHERE student_id = ?", Boolean.class, nearId))
+                .isTrue();
+        String far = prefix + "62";
+        long farId = student(far, "Efua Far");
+        checkIn(studentToken(farId, true), checkInBody(code, far, 6.6748 + 28 / metresPerDegree, IN_LNG, 10.7),
+                CAMPUS_IP).andExpect(status().is(422)).andExpect(jsonPath("$.code").value("outside_venue"));
+    }
+
     // ── the check-in map (B15) ──
 
     private ResultActions venueLookup(String token, String code) throws Exception {
@@ -302,6 +319,7 @@ class AttendanceApiTest extends MariaDbTestBase {
                 .andExpect(jsonPath("$.venueName").value("Hall " + prefix))
                 .andExpect(jsonPath("$.area.type").value("Polygon"))
                 .andExpect(jsonPath("$.area.coordinates[0].length()").value(5))
+                .andExpect(jsonPath("$.marginM").value(20))
                 .andExpect(jsonPath("$.lectureSessionId").doesNotExist());
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM check_in_attempts WHERE student_id = ?", Integer.class,
                 sid)).isZero();

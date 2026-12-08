@@ -122,7 +122,8 @@ Run the checks in this order. The first failure rejects the check-in with a spec
 3. The index number matches the one linked to this account.
 4. The student is under the attempt limit.
 5. GPS accuracy is 50 m or better.
-6. The point is inside the venue polygon (`ST_Contains` on a `POLYGON` column with a `SPATIAL INDEX`).
+6. The point is inside the venue polygon (`ST_Contains` on a `POLYGON` column with a `SPATIAL INDEX`), or within
+   the venue's `margin_m` metres of its edge (B19, default 20 m, set per venue by the admin, for indoor GPS drift).
 
 Then do one insert, protected by a unique `(attendance_session_id, student_id)` constraint. Store the
 inside/outside result, the accuracy and the location rounded to 3 decimals. Never store the client IP: students

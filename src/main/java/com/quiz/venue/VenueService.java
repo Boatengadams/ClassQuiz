@@ -6,6 +6,8 @@ import com.quiz.common.AuditService.Actor;
 import com.quiz.venue.VenueDtos.GeoJsonPolygon;
 import com.quiz.venue.VenueDtos.Venue;
 import com.quiz.venue.VenueDtos.VenueInput;
+import com.quiz.venue.VenueDtos.VenuePointCheck;
+import com.quiz.venue.VenueDtos.VenuePointResult;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -16,13 +18,17 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.sql.PreparedStatement;
 import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/** Venues: named WGS 84 outlines, and whether a point lies inside one. */
+/** Venues: named WGS 84 outlines with a margin, and whether a point counts as inside one. */
 @Service
 public class VenueService {
+
+    /** Metres around the outline that count as inside when the admin doesn't say (B19). */
+    public static final int DEFAULT_MARGIN_M = 20;
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
@@ -37,11 +43,11 @@ public class VenueService {
     }
 
     private final RowMapper<Venue> mapper = (rs, n) -> new Venue(String.valueOf(rs.getLong("id")),
-            rs.getString("name"), readPolygon(rs.getString("area_json")),
+            rs.getString("name"), readPolygon(rs.getString("area_json")), rs.getInt("margin_m"),
             rs.getTimestamp("updated_at").toInstant().toString());
 
     private static final String SELECT =
-            "SELECT id, name, ST_AsGeoJSON(area, 9) AS area_json, updated_at FROM venues";
+            "SELECT id, name, ST_AsGeoJSON(area, 9) AS area_json, margin_m, updated_at FROM venues";
 
     private GeoJsonPolygon readPolygon(String text) {
         return json.readValue(text, GeoJsonPolygon.class);
@@ -67,10 +73,11 @@ public class VenueService {
         try {
             jdbc.update(con -> {
                 PreparedStatement ps = con.prepareStatement(
-                        "INSERT INTO venues (name, area) VALUES (?, ST_PolygonFromText(?, 4326))",
+                        "INSERT INTO venues (name, area, margin_m) VALUES (?, ST_PolygonFromText(?, 4326), ?)",
                         Statement.RETURN_GENERATED_KEYS);
                 ps.setString(1, name);
                 ps.setString(2, wkt);
+                ps.setInt(3, input.marginM() == null ? DEFAULT_MARGIN_M : input.marginM());
                 return ps;
             }, keys);
         } catch (DuplicateKeyException e) {
@@ -87,8 +94,10 @@ public class VenueService {
         String name = cleanName(input.name());
         String wkt = VenuePolygons.toWkt(VenuePolygons.check(input.area()));
         try {
-            jdbc.update("UPDATE venues SET name = ?, area = ST_PolygonFromText(?, 4326), updated_at = CURRENT_TIMESTAMP(3) "
-                    + "WHERE id = ?", name, wkt, id);
+            // a margin left out keeps the current one
+            jdbc.update("UPDATE venues SET name = ?, area = ST_PolygonFromText(?, 4326), "
+                    + "margin_m = COALESCE(?, margin_m), updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?",
+                    name, wkt, input.marginM(), id);
         } catch (DuplicateKeyException e) {
             throw nameTaken();
         }
@@ -107,19 +116,51 @@ public class VenueService {
     }
 
     /**
-     * Whether the point is inside the venue's outline. MariaDB's ST_Contains counts a point exactly on an edge or
-     * corner as inside (the OGC rule says outside); VenueApiTest pins this down. The check-in decides with this;
-     * the client never does.
+     * Whether check-in counts the point as inside the venue: inside its outline, or within its margin of the edge.
+     * MariaDB's ST_Contains decides "inside the outline" and counts a point exactly on an edge or corner as inside
+     * (the OGC rule says outside); VenueApiTest pins this down. The check-in decides with this; the client never does.
      */
     public boolean contains(long venueId, double lat, double lng) {
         String point = VenuePolygons.pointWkt(lat, lng);
-        List<Boolean> inside = jdbc.queryForList(
-                "SELECT ST_Contains(area, ST_PointFromText(?, 4326)) FROM venues WHERE id = ?", Boolean.class,
+        List<Room> rooms = jdbc.query(
+                "SELECT ST_Contains(area, ST_PointFromText(?, 4326)) AS inside, ST_AsGeoJSON(area, 9) AS area_json, "
+                        + "margin_m FROM venues WHERE id = ?",
+                (rs, n) -> new Room(rs.getBoolean("inside"), readPolygon(rs.getString("area_json")),
+                        rs.getInt("margin_m")),
                 point, venueId);
-        if (inside.isEmpty()) {
+        if (rooms.isEmpty()) {
             throw notFound();
         }
-        return Boolean.TRUE.equals(inside.getFirst());
+        Room room = rooms.getFirst();
+        return !"outside".equals(decide(room.inside(), positions(room.area()), room.marginM(), lat, lng).result());
+    }
+
+    /** "Test a spot" (admin): the same polygon checks as saving and the same rule as check-in. Stores nothing. */
+    public VenuePointResult checkPoint(VenuePointCheck check) {
+        VenuePolygons.Ring ring = VenuePolygons.check(check.area());
+        Boolean inside = jdbc.queryForObject(
+                "SELECT ST_Contains(ST_PolygonFromText(?, 4326), ST_PointFromText(?, 4326))", Boolean.class,
+                VenuePolygons.toWkt(ring), VenuePolygons.pointWkt(check.lat(), check.lng()));
+        return decide(Boolean.TRUE.equals(inside), ring.positions(), check.marginM(), check.lat(), check.lng());
+    }
+
+    private record Room(boolean inside, GeoJsonPolygon area, int marginM) {
+    }
+
+    private static VenuePointResult decide(boolean inside, List<double[]> ring, int marginM, double lat, double lng) {
+        if (inside) {
+            return new VenuePointResult("inside", 0);
+        }
+        double distance = Math.round(VenueGeometry.distanceToEdgeM(ring, lat, lng) * 10) / 10.0;
+        return new VenuePointResult(distance <= marginM ? "margin" : "outside", distance);
+    }
+
+    private static List<double[]> positions(GeoJsonPolygon area) {
+        List<double[]> ring = new ArrayList<>();
+        for (List<Double> p : area.coordinates().getFirst()) {
+            ring.add(new double[] {p.get(0), p.get(1)});
+        }
+        return ring;
     }
 
     private static String cleanName(String name) {

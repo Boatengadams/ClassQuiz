@@ -914,5 +914,14 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     `inside`, `margin` (within the margin) or `outside`, with the distance to the edge. Stores nothing; same
     polygon checks as saving. Same rule as check-in.
   - Tests for every rule, both roles' access, and the V13 migration.
-- **Status:** in progress
+- **Status:** done
 - **Notes:**
+  - "Inside the outline" still comes from MariaDB `ST_Contains` (edges count as inside); only the margin is measured
+    in Java (`VenueGeometry`, a local flat projection, exact to well under a metre at room sizes). The check-point
+    route runs `ST_Contains` on the unsaved outline, so admins see exactly what check-in would decide.
+  - A check-in within the margin is stored as `inside_venue = true` with no extra flag. A `near_edge` flag would
+    need a contract change; not added.
+  - Existing venues get 20 m from the migration. The strict-outline test now sets margin 0.
+  - 301 backend tests pass (new: margin default/keep/limits, margin rule incl. beyond a corner, check-point results,
+    roles and validation, geometry unit tests, a check-in within and beyond the margin, V13).
+  - The frontend needs `pnpm gen:api` (F39).
