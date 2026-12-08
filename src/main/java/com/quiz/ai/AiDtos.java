@@ -27,7 +27,16 @@ public final class AiDtos {
             @NotNull @Pattern(regexp = "easy|medium|hard") String difficulty,
             @NotNull @Min(1) @Max(10) Integer laps,
             @NotNull @Min(5) @Max(300) Integer seconds,
-            Boolean realWorld) {
+            Boolean realWorld,
+            @Pattern(regexp = "mixed|scenario|concept|calculation") String style,
+            @Min(1) @Max(20) Integer perLap) {
+    }
+
+    /** B20: rewrite one draft, or make it harder or easier. */
+    public record AiRewriteRequest(@NotNull @Pattern(regexp = "rewrite|harder|easier") String mode) {
+    }
+
+    public record AiRewriteResult(QuizQuestion question, AiUsage usage) {
     }
 
     public record AiUsage(String month, int used, int cap, int remaining, String resetsAt) {

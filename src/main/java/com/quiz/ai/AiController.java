@@ -2,6 +2,8 @@ package com.quiz.ai;
 
 import com.quiz.ai.AiDtos.AiGenerationResult;
 import com.quiz.ai.AiDtos.AiQuestionsRequest;
+import com.quiz.ai.AiDtos.AiRewriteRequest;
+import com.quiz.ai.AiDtos.AiRewriteResult;
 import com.quiz.ai.AiDtos.AiUsage;
 import com.quiz.common.ApiException;
 import jakarta.validation.Valid;
@@ -13,6 +15,8 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -37,6 +41,13 @@ public class AiController {
     public AiGenerationResult generate(@Valid @ModelAttribute AiQuestionsRequest request,
                                        @AuthenticationPrincipal Jwt jwt) {
         return ai.generate(staff(jwt), request);
+    }
+
+    /** B20: rewrite one draft, or make it harder or easier. */
+    @PostMapping(path = "/ai/questions/{questionId}/rewrite", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public AiRewriteResult rewrite(@PathVariable String questionId, @Valid @RequestBody AiRewriteRequest request,
+                                   @AuthenticationPrincipal Jwt jwt) {
+        return ai.rewrite(staff(jwt), questionId, request);
     }
 
     @GetMapping("/ai/usage")

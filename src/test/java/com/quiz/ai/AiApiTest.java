@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -39,6 +40,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -301,7 +303,10 @@ class AiApiTest extends MariaDbTestBase {
 
     @Test
     void generationIsRateLimitedPerLecturer() throws Exception {
-        when(generator.generate(any())).thenReturn(REPLY);
+        // new questions each time: a reply that only repeats the quiz is refused (B20)
+        java.util.concurrent.atomic.AtomicInteger call = new java.util.concurrent.atomic.AtomicInteger();
+        when(generator.generate(any())).thenAnswer(inv -> REPLY.replace("Second", "Second " + call.get())
+                .replace("Third", "Third " + call.get()).replace("What should he do?", "What now " + call.getAndIncrement()));
         for (int i = 0; i < 3; i++) {
             send(form(Map.of("topic", "Pricing")), lecturer).andExpect(status().isCreated());
         }
@@ -401,5 +406,157 @@ class AiApiTest extends MariaDbTestBase {
         List<Map<String, Object>> rows = jdbc.queryForList("SELECT position FROM questions WHERE quiz_id = ? "
                 + "ORDER BY position", quizId);
         assertThat(rows).extracting(r -> r.get("position")).containsExactly(1, 2, 3);
+    }
+
+    // ── B20: quality, no repeats, more control, rewriting one draft ──
+
+    private static String reply(String... texts) {
+        StringBuilder r = new StringBuilder("{\"questions\":[");
+        for (int i = 0; i < texts.length; i++) {
+            r.append(i == 0 ? "" : ",").append("{\"text\":\"").append(texts[i])
+                    .append("\",\"options\":[\"p\",\"q\",\"r\",\"s\"],\"correct\":\"B\",\"explanation\":\"E\",")
+                    .append("\"topic\":\"T\",\"lap\":1}");
+        }
+        return r.append("]}").toString();
+    }
+
+    @Test
+    void perLapGivesEveryLapExactlyThatManyAndAsksForAFewExtra() throws Exception {
+        when(generator.generate(any())).thenReturn(reply("One", "Two", "Three", "Four", "Five", "Six", "Seven"));
+        JsonNode body = json(send(form(Map.of("topic", "Costs", "laps", "3", "perLap", "2", "count", "1",
+                "style", "scenario")), lecturer).andExpect(status().isCreated()));
+        assertThat(body.get("questions")).extracting(q -> q.get("lap").asInt()).containsExactly(1, 1, 2, 2, 3, 3);
+        ArgumentCaptor<Prompt> prompt = ArgumentCaptor.forClass(Prompt.class);
+        verify(generator).generate(prompt.capture());
+        // 6 wanted, 2 extra asked for; the style and the quiz's existing question are in the prompt
+        assertThat(prompt.getValue().user()).contains("Write 8 questions").contains("Write 2 for each of laps 1 to 3")
+                .contains("Style: every question is a short scenario").contains("<existing>\n- Existing\n");
+        assertThat(jdbc.queryForObject("SELECT requested FROM ai_generations WHERE lecturer_id = ?", Integer.class,
+                lecturerId)).isEqualTo(6);
+    }
+
+    @Test
+    void tooManyPerLapIsRefusedBeforeAnythingIsCounted() throws Exception {
+        send(form(Map.of("topic", "Costs", "laps", "3", "perLap", "7")), lecturer)
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("validation_failed"));
+        send(form(Map.of("topic", "Costs", "style", "trick")), lecturer)
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("validation_failed"));
+        verify(generator, never()).generate(any());
+        assertThat(attemptsToday()).isZero();
+    }
+
+    @Test
+    void draftsThatRepeatTheQuizOrGiveTheAnswerAwayAreDropped() throws Exception {
+        when(generator.generate(any())).thenReturn("""
+                {"questions":[
+                 {"text":"Existing","options":["a","b","c","d"],"correct":"A","lap":1},
+                 {"text":"Which costs are fixed?","options":["Rent","Flour","All of the above","Eggs"],"correct":"C","lap":1},
+                 {"text":"Which cost rises with output?","options":["Rent","Flour","Rates","Licence"],"correct":"B","lap":1},
+                 {"text":"Which cost rises with output?","options":["Rent","Flour","Rates","Fees"],"correct":"B","lap":1}]}""");
+        JsonNode body = json(send(form(Map.of("topic", "Costs", "count", "3")), lecturer)
+                .andExpect(status().isCreated()));
+        assertThat(body.get("questions")).extracting(q -> q.get("text").asString())
+                .containsExactly("Which cost rises with output?");
+        assertThat(used()).isEqualTo(1);
+    }
+
+    @Test
+    void aReplyWithNothingUsableIsRetriedOnceThenNothingIsCounted() throws Exception {
+        when(generator.generate(any())).thenReturn(reply("Existing"));
+        send(form(Map.of("topic", "Costs")), lecturer).andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value("ai_bad_output"));
+        verify(generator, times(2)).generate(any());
+        assertThat(used()).isZero();
+        assertThat(drafts()).isZero();
+    }
+
+    private long aDraft() throws Exception {
+        when(generator.generate(any())).thenReturn(reply("What makes a cost fixed for a Kumasi bakery?"));
+        JsonNode body = json(send(form(Map.of("topic", "Costs", "count", "1", "laps", "1")), lecturer)
+                .andExpect(status().isCreated()));
+        reset(generator);
+        when(generator.configured()).thenReturn(true);
+        when(generator.provider()).thenReturn("gemini");
+        when(generator.model()).thenReturn("gemini-test");
+        return body.at("/questions/0/id").asLong();
+    }
+
+    private ResultActions rewrite(Object id, String mode, String bearer) throws Exception {
+        return mvc.perform(post("/ai/questions/" + id + "/rewrite").header("Authorization", bearer)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"mode\":\"" + mode + "\"}"));
+    }
+
+    @Test
+    void aDraftIsRewrittenInPlaceAndCountsOneGeneration() throws Exception {
+        long id = aDraft();
+        Map<String, Object> before = jdbc.queryForMap("SELECT lap, position, seconds FROM questions WHERE id = ?", id);
+        int version = jdbc.queryForObject("SELECT version FROM quizzes WHERE id = ?", Integer.class, quizId);
+        when(generator.generate(any())).thenReturn("""
+                {"questions":[{"text":"Ama's bakery pays GH₵ 900 rent a month. Which cost stays the same when she bakes more?",
+                 "options":["Rent","Flour","Gas","Packaging"],"correct":"A","explanation":"Rent doesn't change.",
+                 "topic":"Fixed costs","lap":3}]}""");
+
+        JsonNode body = json(rewrite(id, "harder", lecturer).andExpect(status().isOk()));
+
+        JsonNode q = body.get("question");
+        assertThat(q.get("id").asString()).isEqualTo(String.valueOf(id));
+        assertThat(q.get("text").asString()).startsWith("Ama's bakery");
+        assertThat(q.get("status").asString()).isEqualTo("draft");
+        assertThat(q.get("aiGenerated").asBoolean()).isTrue();
+        assertThat(q.get("options").get("ABCD".indexOf(q.get("correct").asString())).asString()).isEqualTo("Rent");
+        assertThat(q.get("lap").asInt()).isEqualTo(before.get("lap"));          // its own lap, not the model's 3
+        assertThat(q.get("position").asInt()).isEqualTo(before.get("position"));
+        assertThat(q.get("seconds").asInt()).isEqualTo(before.get("seconds"));
+        assertThat(body.at("/usage/used").asInt()).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT version FROM quizzes WHERE id = ?", Integer.class, quizId))
+                .isGreaterThan(version);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_generations WHERE lecturer_id = ? AND source = "
+                + "'rewrite' AND outcome = 'ok'", Integer.class, lecturerId)).isEqualTo(1);
+        ArgumentCaptor<Prompt> prompt = ArgumentCaptor.forClass(Prompt.class);
+        verify(generator).generate(prompt.capture());
+        assertThat(prompt.getValue().user()).contains("What makes a cost fixed for a Kumasi bakery?")
+                .contains("Write 1 harder question").contains("- Existing").contains("Retail Marketing");
+    }
+
+    @Test
+    void approvedQuestionsCantBeRewrittenAndNothingIsCounted() throws Exception {
+        long approved = jdbc.queryForObject("SELECT id FROM questions WHERE quiz_id = ? AND status = 'approved'",
+                Long.class, quizId);
+        rewrite(approved, "rewrite", lecturer).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("question_not_draft"));
+        verify(generator, never()).generate(any());
+        assertThat(attemptsToday()).isZero();
+        assertThat(used()).isZero();
+    }
+
+    @Test
+    void onlyTheQuizzesLecturersOrAnAdminRewriteAndUnknownQuestionsAre404() throws Exception {
+        long id = aDraft();
+        rewrite(id, "easier", otherLecturer).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("question_not_found"));
+        rewrite(999_999_999L, "easier", lecturer).andExpect(status().isNotFound());
+        rewrite("abc", "easier", lecturer).andExpect(status().isNotFound());
+        rewrite(id, "sideways", lecturer).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("validation_failed"));
+        rewrite(id, "easier", TestAuth.studentBearer(jwt)).andExpect(status().isForbidden());
+        mvc.perform(post("/ai/questions/" + id + "/rewrite").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"mode\":\"easier\"}")).andExpect(status().isUnauthorized());
+        verify(generator, never()).generate(any());
+        when(generator.generate(any())).thenReturn(reply("An easier question about fixed and variable costs?"));
+        rewrite(id, "easier", TestAuth.adminBearer(jwt, jdbc)).andExpect(status().isOk());
+    }
+
+    @Test
+    void aFailedRewriteChangesNothingAndIsNotCounted() throws Exception {
+        long id = aDraft();
+        String text = jdbc.queryForObject("SELECT text FROM questions WHERE id = ?", String.class, id);
+        when(generator.generate(any())).thenThrow(new Unavailable("down", null));
+        rewrite(id, "rewrite", lecturer).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("ai_unavailable"));
+        assertThat(jdbc.queryForObject("SELECT text FROM questions WHERE id = ?", String.class, id)).isEqualTo(text);
+        assertThat(used()).isEqualTo(1);   // only the first generation
+        when(generator.configured()).thenReturn(false);
+        rewrite(id, "rewrite", lecturer).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("ai_not_configured"));
     }
 }

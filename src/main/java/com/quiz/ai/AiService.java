@@ -4,6 +4,8 @@ import com.quiz.course.CourseAccess;
 
 import com.quiz.ai.AiDtos.AiGenerationResult;
 import com.quiz.ai.AiDtos.AiQuestionsRequest;
+import com.quiz.ai.AiDtos.AiRewriteRequest;
+import com.quiz.ai.AiDtos.AiRewriteResult;
 import com.quiz.ai.AiDtos.AiUsage;
 import com.quiz.ai.AiRepository.QuizCourse;
 import com.quiz.ai.DraftParser.BadOutput;
@@ -34,6 +36,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 
 /**
@@ -91,6 +94,10 @@ public class AiService {
     public AiGenerationResult generate(Staff me, AiQuestionsRequest in) {
         QuizCourse quiz = ownedQuiz(me, in.quizId());
         String kind = sourceKind(in);
+        if (in.perLap() != null && in.perLap() * in.laps() > 20) {
+            throw ApiException.badRequest("validation_failed",
+                    "Ask for at most 20 questions in all: lower the number per lap or the laps.");
+        }
         // no key: say so at once, before an attempt is counted or a PDF read (B16)
         if (!generator.configured()) {
             log.warn("AI provider {} has no key set", generator.provider());
@@ -123,43 +130,17 @@ public class AiService {
         }
 
         int laps = in.laps();
-        int count = in.count();
+        int count = in.perLap() != null ? in.perLap() * laps : in.count();
+        // a few extra, so drafts the quality check drops can be replaced (B20)
+        int ask = count + QualityCheck.extra(count);
+        List<String> existing = repo.existingTexts(quiz.quizId(), -1);
         Prompt prompt = PromptBuilder.build(new PromptBuilder.Request(
-                new PromptBuilder.Course(quiz.code(), quiz.title(), quiz.description()), kind, source, count,
-                in.difficulty(), laps, in.realWorld() == null || in.realWorld()));
+                new PromptBuilder.Course(quiz.code(), quiz.title(), quiz.description()), kind, source, ask,
+                in.difficulty(), laps, in.realWorld() == null || in.realWorld(), in.style(), in.perLap(), existing));
         String logSource = "file".equals(kind) ? "pdf" : kind;
-        List<Draft> drafts;
-        try {
-            drafts = OptionShuffle.shuffleAll(draftsWithOneRetry(prompt, count, laps), random);
-        } catch (NotConfigured e) {
-            repo.release(me.id(), m);
-            repo.log(me.id(), quiz.quizId(), generator.provider(), generator.model(), logSource, count, 0,
-                    "unavailable");
-            log.warn("AI provider {} refused this server's key: {}", generator.provider(), e.getMessage());
-            throw notConfigured();
-        } catch (ProviderLimit e) {
-            repo.release(me.id(), m);
-            repo.log(me.id(), quiz.quizId(), generator.provider(), generator.model(), logSource, count, 0,
-                    "unavailable");
-            log.warn("AI provider {} limit reached: {}", generator.provider(), e.getMessage());
-            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ai_provider_limit",
-                    "The AI provider's limit for this server is used up for now. Try again later; nothing was "
-                            + "counted.");
-        } catch (Unavailable e) {
-            repo.release(me.id(), m);
-            repo.log(me.id(), quiz.quizId(), generator.provider(), generator.model(), logSource, count, 0,
-                    "unavailable");
-            log.warn("AI provider {} unavailable: {}", generator.provider(), e.getMessage());
-            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ai_unavailable",
-                    "The AI service isn't available right now. Try again later; nothing was counted.");
-        } catch (BadOutput e) {
-            repo.release(me.id(), m);
-            repo.log(me.id(), quiz.quizId(), generator.provider(), generator.model(), logSource, count, 0,
-                    "bad_output");
-            log.warn("AI provider {} gave invalid questions twice: {}", generator.provider(), e.getMessage());
-            throw new ApiException(HttpStatus.BAD_GATEWAY, "ai_bad_output",
-                    "The AI didn't return usable questions. Try again; nothing was saved or counted.");
-        }
+        List<Draft> drafts = OptionShuffle.shuffleAll(spend(me, quiz.quizId(), logSource, count, m,
+                () -> QualityCheck.fit(draftsWithOneRetry(prompt, ask, laps, existing), count, laps, in.perLap())),
+                random);
 
         Set<Long> saved = new HashSet<>();
         tx.executeWithoutResult(status -> {
@@ -178,13 +159,138 @@ public class AiService {
         return new AiGenerationResult(questions, usage(repo.used(me.id(), m), month));
     }
 
-    private List<Draft> draftsWithOneRetry(Prompt prompt, int count, int laps) {
+    /** Valid drafts that pass the quality check; a reply with none is retried once like an invalid one. */
+    private List<Draft> draftsWithOneRetry(Prompt prompt, int count, int laps, List<String> existing) {
         try {
-            return DraftParser.parse(generator.generate(prompt), count, laps);
+            return usable(generator.generate(prompt), count, laps, existing);
         } catch (BadOutput first) {
             log.info("AI reply was not valid questions ({}); retrying once", first.getMessage());
-            return DraftParser.parse(generator.generate(prompt), count, laps);
+            return usable(generator.generate(prompt), count, laps, existing);
         }
+    }
+
+    private static List<Draft> usable(String reply, int count, int laps, List<String> existing) {
+        List<Draft> good = QualityCheck.keepGood(DraftParser.parse(reply, count, laps), existing);
+        if (good.isEmpty()) {
+            throw new BadOutput("no usable questions after the quality check");
+        }
+        return good;
+    }
+
+    /**
+     * Runs one generation that has already taken its attempt and its monthly reservation: on a provider or output
+     * failure the reservation is given back, the attempt is logged, and the matching API error is thrown.
+     */
+    private <T> T spend(Staff me, long quizId, String logSource, int requested, String month, Supplier<T> work) {
+        try {
+            return work.get();
+        } catch (NotConfigured e) {
+            repo.release(me.id(), month);
+            repo.log(me.id(), quizId, generator.provider(), generator.model(), logSource, requested, 0, "unavailable");
+            log.warn("AI provider {} refused this server's key: {}", generator.provider(), e.getMessage());
+            throw notConfigured();
+        } catch (ProviderLimit e) {
+            repo.release(me.id(), month);
+            repo.log(me.id(), quizId, generator.provider(), generator.model(), logSource, requested, 0, "unavailable");
+            log.warn("AI provider {} limit reached: {}", generator.provider(), e.getMessage());
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ai_provider_limit",
+                    "The AI provider's limit for this server is used up for now. Try again later; nothing was "
+                            + "counted.");
+        } catch (Unavailable e) {
+            repo.release(me.id(), month);
+            repo.log(me.id(), quizId, generator.provider(), generator.model(), logSource, requested, 0, "unavailable");
+            log.warn("AI provider {} unavailable: {}", generator.provider(), e.getMessage());
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ai_unavailable",
+                    "The AI service isn't available right now. Try again later; nothing was counted.");
+        } catch (BadOutput e) {
+            repo.release(me.id(), month);
+            repo.log(me.id(), quizId, generator.provider(), generator.model(), logSource, requested, 0, "bad_output");
+            log.warn("AI provider {} gave invalid questions twice: {}", generator.provider(), e.getMessage());
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "ai_bad_output",
+                    "The AI didn't return usable questions. Try again; nothing was saved or counted.");
+        }
+    }
+
+    /** The per-minute limit, one daily attempt and one monthly generation; returns the month taken from. */
+    private String takeGeneration(Staff me) {
+        limiter.check(GENERATE, String.valueOf(me.id()));
+        LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
+        if (!repo.takeAttempt(me.id(), today, dailyLimit)) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "ai_daily_limit",
+                    "You have made today's " + dailyLimit + " AI generation attempts. Try again tomorrow.",
+                    Map.of("attempts", repo.attempts(me.id(), today), "limit", dailyLimit,
+                            "resetsAt", today.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC).toString()));
+        }
+        YearMonth month = YearMonth.now(clock.withZone(ZoneOffset.UTC));
+        if (!repo.reserve(me.id(), month.toString(), cap)) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "ai_cap_reached",
+                    "You have used this month's " + cap + " AI generations.",
+                    Map.of("used", repo.used(me.id(), month.toString()), "cap", cap, "resetsAt", resetsAt(month)));
+        }
+        return month.toString();
+    }
+
+    /**
+     * B20: rewrites one draft in place, or makes it harder or easier. Only drafts (never a question students may
+     * have played); the same access, limits, counting and errors as generating.
+     */
+    public AiRewriteResult rewrite(Staff me, String questionId, AiRewriteRequest in) {
+        long id;
+        try {
+            id = Long.parseLong(questionId);
+        } catch (NumberFormatException | NullPointerException e) {
+            throw questionNotFound();
+        }
+        AiRepository.Question q = repo.question(id).orElseThrow(AiService::questionNotFound);
+        QuizCourse quiz = repo.quizCourse(q.quizId()).orElseThrow(AiService::questionNotFound);
+        if (!access.canManage(me.admin(), me.id(), quiz.courseId())) {
+            throw questionNotFound();
+        }
+        if (!"draft".equals(q.status())) {
+            throw notDraft();
+        }
+        if (!generator.configured()) {
+            log.warn("AI provider {} has no key set", generator.provider());
+            throw notConfigured();
+        }
+        String m = takeGeneration(me);
+        List<String> existing = repo.existingTexts(quiz.quizId(), id);
+        Prompt prompt = PromptBuilder.rewrite(new PromptBuilder.Rewrite(
+                new PromptBuilder.Course(quiz.code(), quiz.title(), quiz.description()), in.mode(), q.text(),
+                q.options(), q.correct(), q.explanation(), q.topic(), true, existing));
+        Draft made = spend(me, quiz.quizId(), "rewrite", 1, m,
+                () -> draftsWithOneRetry(prompt, 1, 1, existing).getFirst());
+        Draft shuffled = OptionShuffle.shuffleAll(List.of(new Draft(q.lap(), made.topic(), made.text(),
+                made.options(), made.correct(), made.explanation())), random).getFirst();
+        boolean replaced = Boolean.TRUE.equals(tx.execute(status -> {
+            repo.lockQuiz(quiz.quizId());
+            if (!repo.replaceDraft(id, shuffled)) {
+                return false;
+            }
+            quizzes.touch(quiz.quizId());
+            repo.log(me.id(), quiz.quizId(), generator.provider(), generator.model(), "rewrite", 1, 1, "ok");
+            return true;
+        }));
+        if (!replaced) {
+            // approved (or deleted) while the model was writing: nothing changed, so nothing is counted
+            repo.release(me.id(), m);
+            throw notDraft();
+        }
+        QuizQuestion question = quizzes.questions(quiz.quizId()).stream().filter(x -> x.id() == id)
+                .map(x -> new QuizQuestion(String.valueOf(x.id()), x.lap(), x.position(), x.topic(), x.text(),
+                        x.options(), x.correct(), x.explanation(), x.seconds(), x.status(), x.aiGenerated()))
+                .findFirst().orElseThrow(AiService::questionNotFound);
+        YearMonth month = YearMonth.parse(m);
+        return new AiRewriteResult(question, usage(repo.used(me.id(), m), month));
+    }
+
+    private static ApiException questionNotFound() {
+        return ApiException.notFound("question_not_found", "No such question.");
+    }
+
+    private static ApiException notDraft() {
+        return ApiException.conflict("question_not_draft",
+                "Only draft questions can be rewritten with AI. Edit an approved question by hand.");
     }
 
     private QuizCourse ownedQuiz(Staff me, String quizId) {

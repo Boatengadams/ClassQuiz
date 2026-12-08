@@ -121,6 +121,14 @@ public class VenueService {
      * (the OGC rule says outside); VenueApiTest pins this down. The check-in decides with this; the client never does.
      */
     public boolean contains(long venueId, double lat, double lng) {
+        return !"outside".equals(place(venueId, lat, lng).result());
+    }
+
+    /**
+     * Where the point is for check-in: {@code inside} the outline, within its {@code margin} (accepted, flagged
+     * near_edge, B20) or {@code outside}; with the distance to the edge.
+     */
+    public VenuePointResult place(long venueId, double lat, double lng) {
         String point = VenuePolygons.pointWkt(lat, lng);
         List<Room> rooms = jdbc.query(
                 "SELECT ST_Contains(area, ST_PointFromText(?, 4326)) AS inside, ST_AsGeoJSON(area, 9) AS area_json, "
@@ -132,7 +140,7 @@ public class VenueService {
             throw notFound();
         }
         Room room = rooms.getFirst();
-        return !"outside".equals(decide(room.inside(), positions(room.area()), room.marginM(), lat, lng).result());
+        return decide(room.inside(), positions(room.area()), room.marginM(), lat, lng);
     }
 
     /** "Test a spot" (admin): the same polygon checks as saving and the same rule as check-in. Stores nothing. */

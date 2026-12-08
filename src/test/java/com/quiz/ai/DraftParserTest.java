@@ -86,7 +86,7 @@ class DraftParserTest {
 
     private static PromptBuilder.Request request(String kind, String source, boolean realWorld) {
         return new PromptBuilder.Request(new PromptBuilder.Course("MKT 201", "Marketing", "Pricing, branding and retail."),
-                kind, source, 5, "medium", 2, realWorld);
+                kind, source, 5, "medium", 2, realWorld, null, null, java.util.List.of());
     }
 
     @Test

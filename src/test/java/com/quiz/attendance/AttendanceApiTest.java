@@ -299,6 +299,15 @@ class AttendanceApiTest extends MariaDbTestBase {
                 CAMPUS_IP).andExpect(status().isCreated());
         assertThat(jdbc.queryForObject("SELECT inside_venue FROM attendance WHERE student_id = ?", Boolean.class, nearId))
                 .isTrue();
+        // accepted, and flagged for the lecturer (B20)
+        assertThat(jdbc.queryForObject("SELECT FIND_IN_SET('near_edge', flags) > 0 FROM attendance WHERE student_id = ?",
+                Boolean.class, nearId)).isTrue();
+        String inside = prefix + "63";
+        long insideId = student(inside, "Abena Inside");
+        checkIn(studentToken(insideId, true), checkInBody(code, inside, IN_LAT, IN_LNG, 10.7), CAMPUS_IP)
+                .andExpect(status().isCreated());
+        assertThat(jdbc.queryForObject("SELECT FIND_IN_SET('near_edge', flags) > 0 FROM attendance WHERE student_id = ?",
+                Boolean.class, insideId)).isFalse();
         String far = prefix + "62";
         long farId = student(far, "Efua Far");
         checkIn(studentToken(farId, true), checkInBody(code, far, 6.6748 + 28 / metresPerDegree, IN_LNG, 10.7),

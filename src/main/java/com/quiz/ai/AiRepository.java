@@ -75,6 +75,40 @@ class AiRepository {
                 outcome);
     }
 
+    // ── B20: existing questions and rewriting one draft ──
+
+    /** The quiz's questions (not deleted), newest last, optionally without one; for "don't repeat". */
+    List<String> existingTexts(long quizId, long exceptId) {
+        return jdbc.queryForList("SELECT text FROM questions WHERE quiz_id = ? AND deleted_at IS NULL AND id <> ? "
+                + "ORDER BY lap, position", String.class, quizId, exceptId);
+    }
+
+    record Question(long id, long quizId, int lap, String text, List<String> options, String correct,
+                    String explanation, String topic, String status) {
+    }
+
+    Optional<Question> question(long id) {
+        return jdbc.query("""
+                SELECT id, quiz_id, lap, text, JSON_UNQUOTE(JSON_EXTRACT(options, '$.A')),
+                       JSON_UNQUOTE(JSON_EXTRACT(options, '$.B')), JSON_UNQUOTE(JSON_EXTRACT(options, '$.C')),
+                       JSON_UNQUOTE(JSON_EXTRACT(options, '$.D')), correct_option, explanation, topic, status
+                FROM questions WHERE id = ? AND deleted_at IS NULL""",
+                (rs, n) -> new Question(rs.getLong(1), rs.getLong(2), rs.getInt(3), rs.getString(4),
+                        List.of(rs.getString(5), rs.getString(6), rs.getString(7), rs.getString(8)),
+                        rs.getString(9), rs.getString(10), rs.getString(11), rs.getString(12)), id)
+                .stream().findFirst();
+    }
+
+    /** Replaces a draft's content in place; false when it is no longer a draft (approved meanwhile). */
+    boolean replaceDraft(long id, Draft d) {
+        return jdbc.update("""
+                UPDATE questions SET topic = ?, text = ?, options = JSON_OBJECT('A', ?, 'B', ?, 'C', ?, 'D', ?),
+                       correct_option = ?, explanation = ?, ai_generated = TRUE
+                WHERE id = ? AND status = 'draft' AND deleted_at IS NULL""",
+                d.topic(), d.text(), d.options().get(0), d.options().get(1), d.options().get(2), d.options().get(3),
+                d.correct(), d.explanation(), id) == 1;
+    }
+
     // ── drafts ──
 
     /** Locks the quiz row so concurrent saves can't pick the same positions. */

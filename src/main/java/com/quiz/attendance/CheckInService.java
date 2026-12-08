@@ -147,8 +147,9 @@ public class CheckInService {
         }
 
         // 6. inside the venue
-        boolean inside = venues.contains(session.venueId(), req.lat(), req.lng());
-        if (!inside) {
+        // inside the outline, or within its margin (accepted, flagged near_edge below)
+        String place = venues.place(session.venueId(), req.lat(), req.lng()).result();
+        if ("outside".equals(place)) {
             int left = attemptsLeft(sessionId, studentId);
             throw new ApiException(HttpStatus.valueOf(422), "outside_venue",
                     "You don't seem to be in the lecture venue.", Map.of("attemptsLeft", left));
@@ -167,6 +168,9 @@ public class CheckInService {
         }
         if (suspiciousAccuracy(req.accuracy())) {
             flags.add("suspicious_accuracy");
+        }
+        if ("margin".equals(place)) {
+            flags.add("near_edge");
         }
         // raw values, before rounding; held in memory only (SamePoints), never stored
         Long sameAs = samePoints.record(sessionId, studentId, req.lat(), req.lng()).orElse(null);

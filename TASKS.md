@@ -929,7 +929,7 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
 ## B20 – "Near the edge" flag; better AI questions, no repeats, more control, and rewriting one draft
 - **Depends on:** B19, B9 (AI), B16
 - **May change:** `api/openapi.yaml` (`FlagReason`, `AiQuestionsRequest`, the `/ai/questions` description, the new
-  `/ai/questions/{questionId}/rewrite` route and its schemas), `src/main/resources/db/migration/V14__near_edge_flag.sql`
+  `/ai/questions/{questionId}/rewrite` route and its schemas), `src/main/resources/db/migration/V14__near_edge_and_ai_rewrite.sql`
   (new), `src/main/java/com/quiz/venue/VenueService.java` (a "where is this point" method),
   `src/main/java/com/quiz/attendance/CheckInService.java` (the venue step and flags), `src/main/java/com/quiz/ai/*`
   (incl. a new `QualityCheck.java`), `src/test/java/com/quiz/ai/*`, `src/test/java/com/quiz/attendance/AttendanceApiTest.java`,
@@ -951,5 +951,20 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     place (still a draft, AI-made); approved questions can't be rewritten (`question_not_draft`). Same access,
     limits, errors and counting as generating (one generation).
   - Tests for every rule, both routes' access, and the V14 migration.
-- **Status:** in progress
+- **Status:** done
 - **Notes:**
+  - V14 also widens `ai_generations.source` with `rewrite`, so rewrites are logged like generations (the file is
+    `V14__near_edge_and_ai_rewrite.sql`, renamed from the planned name).
+  - The quality check drops: options like "all/none/both of the above", "both A and B"; a draft whose text matches
+    an existing question or an earlier draft exactly (after removing case and punctuation), or shares 80 % of its
+    words with one (texts of 5+ words only, so short distinct questions aren't caught). The model is asked for a
+    quarter more (2 to 5 extra); `requested` in the log stays what the lecturer asked for.
+  - Generating and rewriting now share one failure path (`spend`): give back the generation, log, and the same
+    error codes as before. The generate order (limit → daily attempt → PDF read → monthly cap) is unchanged.
+  - A rewrite is refused (`question_not_draft`) before anything is counted, and again if the question is approved
+    while the model writes (then the generation is given back). The draft keeps its id, lap, position and time.
+  - Two older tests changed: the old prompt test passes the new request fields; the rate-limit test now sends new
+    questions on each call (the same reply three times is now, rightly, refused as repeats).
+  - 316 backend tests pass (new: quality check, lap fitting, prompt parts, per-lap and style, repeats dropped,
+    nothing usable retried, rewrite in place/approved refused/access/failure, near_edge, V14).
+  - The frontend needs `pnpm gen:api` (F40).
