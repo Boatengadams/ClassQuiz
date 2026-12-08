@@ -1,6 +1,7 @@
 import React, { lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import CelebrationLayer from "./components/CelebrationLayer";
+import { ToastHost } from "./components/Toast";
 import "./index.css";
 
 const prototypeBuild = import.meta.env.VITE_PROTOTYPE === "true";
@@ -30,5 +31,6 @@ createRoot(document.getElementById("root")!).render(
       <Root />
     </Suspense>
     <CelebrationLayer />
+    <ToastHost />
   </React.StrictMode>,
 );

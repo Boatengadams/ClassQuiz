@@ -564,7 +564,7 @@
 }
 
 .venue-map .venue-map-locate[aria-pressed="true"] {
-  color: #0369a1;
+  color: var(--color-primary-strong);
 }
 
 .venue-map .venue-map-locate:focus-visible {
@@ -574,16 +574,16 @@
 
 /* The "you are here" dot and its accuracy circle (SVG paths drawn by Leaflet). */
 .venue-map .venue-map-you {
-  fill: #0284c7;
+  fill: var(--color-primary-strong);
   fill-opacity: 1;
   stroke: #fff;
   stroke-width: 3;
 }
 
 .venue-map .venue-map-accuracy {
-  fill: #0284c7;
+  fill: var(--color-primary-strong);
   fill-opacity: 0.12;
-  stroke: #0284c7;
+  stroke: var(--color-primary-strong);
   stroke-opacity: 0.5;
   stroke-width: 1;
 }

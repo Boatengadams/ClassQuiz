@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Icon } from "./Foundation";
+import { dismissToast, getToasts, subscribeToasts } from "./toast";
 import { toastRole, type ToastTone } from "./ui";
 
 /** Holds toasts at the bottom (bottom-right from 640 px). Put one near the root of a screen. */
@@ -31,5 +32,25 @@ export function ToastItem({ title, description, tone = "success", onClose }: Toa
         </button>
       )}
     </div>
+  );
+}
+
+/** The app-wide toasts from `showToast()` (F31). Mounted once, in main.tsx. */
+export function ToastHost() {
+  const [toasts, setToasts] = useState(getToasts);
+  useEffect(() => subscribeToasts(() => setToasts(getToasts())), []);
+  if (toasts.length === 0) return null;
+  return (
+    <ToastRegion>
+      {toasts.map((t) => (
+        <ToastItem
+          key={t.id}
+          title={t.title}
+          description={t.description}
+          tone={t.tone}
+          onClose={() => dismissToast(t.id)}
+        />
+      ))}
+    </ToastRegion>
   );
 }

@@ -914,3 +914,34 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     CS2 ("already in CS1"), added an existing register student (their own course row kept), removed a student
     (off the register); DEV101's lecturer sees CS1's students without the edit buttons and can unassign DEV101.
     No page errors. 246 unit tests pass (5 new); `tsc` and `pnpm build` clean.
+
+## F31 – Premium glass design system: violet tokens, glass surfaces, spring buttons, toasts, skeleton shimmer
+- **Depends on:** F1b (tokens)
+- **May change:** `src/index.css`, `index.html` (theme colour only), `AGENTS.md` (the Design system section only),
+  `src/components/Toast.tsx`, `src/components/toast.ts` and `src/components/toast.test.ts` (new), `src/main.tsx`
+  (mount the toast host only), and in `src/quiz-play.css`, `src/lecturer.css`, `src/student-results.css`,
+  `src/student-flow.css`, `src/admin/admin.css` only the hard-coded sky-blue values (to the new tokens),
+  this task's Status/Notes
+  (asked for on 7 Dec 2026, step 1 of 3. Decisions: violet primary replaces sky blue; all areas; successes as
+  toasts, errors inline; a floating glass bar for students in step 2)
+- **Done when:**
+  - Tokens: deep plum-navy background, violet primary (`#a78bfa` accents, `#7c3aed → #5b5bf0` gradient for primary
+    buttons), glass fills/borders/highlights, blur sizes, purple-tinted shadows, spring easing. AA contrast for
+    text and buttons.
+  - Glass only on top-level surfaces (cards, dialogs, sheets, toasts, floating bars); blur only on the floating
+    ones. A still ambient violet/indigo light behind the page (no animation).
+  - Buttons: instant press (scale) and a spring-like release; gradient primary, glass secondary.
+  - Dialogs and sheets rise in; toasts slide in; skeletons shimmer (transform only).
+  - `showToast()` from anywhere, shown by one host; auto-dismiss, dismiss button, errors stay inline.
+  - Reduced motion: no motion. Reduced transparency: solid surfaces, no blur. More contrast: solid with borders.
+  - `pnpm test`, `tsc`, `pnpm build` clean; checked in Chrome.
+- **Status:** done
+- **Notes:**
+  - Contrast (measured): white on the gradient ends 5.70 and 5.00; accent `#a78bfa` on the background 7.06; muted
+    text 8.39.
+  - The student palette keeps its names (`--color-student-sky`…) with violet values, so the screens' stylesheets
+    didn't need renaming; the student flow's own button and card colours are restyled in F32.
+  - `showToast()` is ready; screens switch their success messages to it in F32/F33.
+  - The main bundle grew from 11.8 to 15.3 kB gzipped (the toast host brings the shared icons along).
+  - Checked in Chrome: front page and sign-in sheet (glass sheet, gradient Google button), lecturer quizzes with
+    a toast, admin New course dialog. No page errors. 248 unit tests pass (2 new); `tsc`, `pnpm build` clean.

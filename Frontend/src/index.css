@@ -20,19 +20,22 @@
 :root {
   color-scheme: dark;
 
-  /* Colour: ClassQuiz night navy with sky blue. */
-  --color-background: #11162a;
-  --color-surface: #1a2138;
-  --color-surface-raised: #212a45;
-  --color-border: #35405e;
-  --color-text: #f4f6ff;
-  --color-text-muted: #aeb8d2;
-  --color-primary: #38bdf8;
-  --color-on-primary: #082f49;
-  --color-primary-dark: #bae6fd;   /* emphasis text on the background */
-  --color-primary-light: #12344a;  /* soft primary fill */
-  --color-ai: #7dd3fc;
-  --color-ai-light: #12344a;
+  /* Colour (F31): deep plum-navy with violet. `--color-primary` is the accent for text, borders, focus and small
+     fills (dark text on it); primary buttons use `--gradient-primary` with white text. Both meet AA. */
+  --color-background: #0f0c1f;
+  --color-surface: #1a1530;
+  --color-surface-raised: #221c3d;
+  --color-border: #3a3160;
+  --color-text: #f5f3ff;
+  --color-text-muted: #aba8c8;
+  --color-primary: #a78bfa;
+  --color-on-primary: #1c1033;
+  --color-primary-strong: #7c3aed;  /* deep violet: gradients, dots on maps */
+  --color-indigo: #5b5bf0;          /* the gradient's other end */
+  --color-primary-dark: #ddd6fe;   /* emphasis text on the background */
+  --color-primary-light: #2a1f4d;  /* soft primary fill */
+  --color-ai: #c4b5fd;
+  --color-ai-light: #2a1f4d;
   --color-success: #70d889;
   --color-success-soft: #143a27;
   --color-warning: #ffb454;
@@ -40,10 +43,11 @@
   --color-error: #ff8585;
   --color-error-soft: #45202a;
   --color-on-error: #3a0b12;
-  --color-focus: #7dd3fc;
-  --color-scrim: rgb(5 8 20 / 66%);
-  --color-student-sky: #7dd3fc;
-  --color-student-sky-dark: #bae6fd;
+  --color-focus: #c4b5fd;
+  --color-scrim: rgb(8 5 22 / 62%);
+  /* The student palette's "sky" is violet now (names kept so the screens' stylesheets keep working). */
+  --color-student-sky: #a78bfa;
+  --color-student-sky-dark: #ddd6fe;
   --color-student-mint: #40d4aa;
   --color-student-orange: #ffb75f;
   --color-student-coral: #ff8582;
@@ -69,10 +73,22 @@
   --radius-lg: 20px;
   --radius-full: 999px;
 
-  /* Shadows, tinted with the navy instead of grey: sm cards, md raised and hover, lg dialogs. */
-  --shadow-sm: 0 1px 2px rgb(4 8 24 / 40%), 0 2px 8px rgb(4 8 24 / 22%);
-  --shadow-md: 0 4px 10px rgb(4 8 24 / 38%), 0 12px 28px rgb(4 8 24 / 30%);
-  --shadow-lg: 0 18px 44px rgb(2 5 18 / 55%), 0 4px 12px rgb(2 5 18 / 35%);
+  /* Shadows, tinted plum instead of grey: sm cards, md raised and hover, lg dialogs and floating bars. */
+  --shadow-sm: 0 1px 2px rgb(6 3 20 / 45%), 0 2px 8px rgb(6 3 20 / 24%);
+  --shadow-md: 0 4px 10px rgb(6 3 20 / 40%), 0 12px 28px rgb(6 3 20 / 32%);
+  --shadow-lg: 0 18px 44px rgb(4 2 16 / 58%), 0 4px 12px rgb(4 2 16 / 36%);
+  --shadow-glow: 0 8px 24px rgb(124 58 237 / 32%);   /* primary buttons and the active tab, nothing else */
+
+  /* Glass (F31). Fills are translucent white over the plum background; only floating layers blur.
+     Never put a glass surface on another glass surface: nested panels use --color-surface. */
+  --gradient-primary: linear-gradient(135deg, var(--color-primary-strong) 0%, var(--color-indigo) 100%);
+  --color-on-gradient: #ffffff;
+  --glass-fill: rgb(255 255 255 / 5%);         /* cards on the page */
+  --glass-fill-strong: rgb(30 23 58 / 78%);    /* floating: dialogs, sheets, toasts, bars (legible over anything) */
+  --glass-border: rgb(255 255 255 / 10%);
+  --glass-highlight: inset 0 1px 0 rgb(255 255 255 / 8%);   /* light catching the top edge */
+  --blur-md: 16px;
+  --blur-lg: 24px;
 
   /* Type: Atkinson Hyperlegible Next tells 0/O and 1/l/I apart (PINs, index numbers, ref IDs). */
   --font-sans: "Atkinson Hyperlegible Next Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -94,11 +110,15 @@
   --type-label: 550 var(--text-sm)/20px var(--font-sans);
   --type-caption: 400 var(--text-xs)/16px var(--font-sans);
 
-  /* Motion: transform and opacity only. */
+  /* Motion: transform and opacity only. Press feedback is instant (`--duration-press`); the release and entrances
+     use a spring-like curve with a little settle, never a bounce (`--ease-spring`). */
+  --duration-press: 90ms;
   --duration-fast: 120ms;
   --duration-base: 200ms;
   --duration-slow: 320ms;
+  --duration-spring: 420ms;
   --ease-standard: cubic-bezier(.2, 0, 0, 1);
+  --ease-spring: cubic-bezier(.22, 1.2, .36, 1);
 
   /* Older names still used by the screens' stylesheets. */
   --radius-control: var(--radius-sm);
@@ -120,12 +140,12 @@
   --color-border: #d5dceb;
   --color-text: #0f1a33;
   --color-text-muted: #4a5675;
-  --color-primary: #0369a1;
+  --color-primary: #6d28d9;
   --color-on-primary: #ffffff;
-  --color-primary-dark: #075985;
-  --color-primary-light: #e0f2fe;
-  --color-ai: #0369a1;
-  --color-ai-light: #e0f2fe;
+  --color-primary-dark: #5b21b6;
+  --color-primary-light: #ede9fe;
+  --color-ai: #6d28d9;
+  --color-ai-light: #ede9fe;
   --color-success: #15803d;
   --color-success-soft: #e8f6ec;
   --color-warning: #b45309;
@@ -133,8 +153,11 @@
   --color-error: #c2283b;
   --color-error-soft: #fdecee;
   --color-on-error: #ffffff;
-  --color-focus: #0369a1;
+  --color-focus: #6d28d9;
   --color-scrim: rgb(15 26 51 / 45%);
+  --glass-fill: rgb(255 255 255 / 70%);
+  --glass-fill-strong: rgb(255 255 255 / 86%);
+  --glass-border: rgb(15 26 51 / 10%);
   --shadow-sm: 0 1px 2px rgb(15 26 51 / 8%), 0 2px 8px rgb(15 26 51 / 6%);
   --shadow-md: 0 4px 10px rgb(15 26 51 / 10%), 0 12px 28px rgb(15 26 51 / 10%);
   --shadow-lg: 0 18px 44px rgb(15 26 51 / 18%), 0 4px 12px rgb(15 26 51 / 10%);
@@ -155,6 +178,18 @@
   button, input, select, textarea { font: inherit; }
   button { cursor: pointer; }
   button:disabled, input:disabled, select:disabled { cursor: not-allowed; }
+  /* A still violet/indigo light behind every page (F31). Fixed, so it doesn't move while scrolling; no animation. */
+  body::before {
+    position: fixed;
+    z-index: -1;
+    inset: 0;
+    background:
+      radial-gradient(60vmax 45vmax at 12% -8%, rgb(124 58 237 / 22%), transparent 70%),
+      radial-gradient(50vmax 40vmax at 100% 105%, rgb(91 91 240 / 16%), transparent 70%);
+    pointer-events: none;
+    content: "";
+  }
+  #root { position: relative; isolation: isolate; }
   h1, h2, h3, p { margin: 0; }
   h3 { font: var(--type-label); }
   img, svg, video { max-width: 100%; }
@@ -209,7 +244,7 @@
 .page-header { background: var(--color-text); color: var(--color-surface); padding: 64px var(--screen-padding) 56px; }
 .header-inner, .showcase { width: min(1120px, 100%); margin: 0 auto; }
 .eyebrow { color: var(--color-primary); font: var(--type-label); letter-spacing: .08em; text-transform: uppercase; }
-.page-header .eyebrow { color: #7dd3fc; }
+.page-header .eyebrow { color: var(--color-primary); }
 .page-header h1 { margin-top: var(--space-2); font: 700 40px/48px var(--font-sans); letter-spacing: -.03em; }
 .page-header p { max-width: 640px; margin-top: var(--space-3); color: #d9dee5; }
 .header-meta { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-5); }
@@ -258,10 +293,10 @@
 .foundation-grid, .cards-grid { display: grid; gap: var(--space-4); }
 .card {
   padding: var(--space-4);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-md);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-sm);
+  background: var(--glass-fill);
+  box-shadow: var(--glass-highlight), var(--shadow-sm);
 }
 .card h3 { font: var(--type-question); margin-bottom: var(--space-3); }
 .card p { color: var(--color-text-muted); }
@@ -287,7 +322,8 @@
   user-select: none;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
-  transition: transform var(--duration-fast) var(--ease-standard);
+  /* the release springs back; the press itself is instant (below) */
+  transition: transform var(--duration-spring) var(--ease-spring);
 }
 
 /* Hover and press tint: an overlay in the text colour, faded with opacity. */
@@ -320,8 +356,18 @@
 .button--md { min-height: 48px; padding: 0 20px; }
 .button--lg { min-height: 56px; padding: 0 28px; font-size: var(--text-lg); line-height: 24px; }
 
-.button--primary { color: var(--color-on-primary); background: var(--color-primary); box-shadow: var(--shadow-sm); }
-.button--secondary { color: var(--color-primary-dark); background: var(--color-surface); border-color: var(--color-primary); }
+.button--primary {
+  color: var(--color-on-gradient);
+  background: var(--gradient-primary);
+  border-color: rgb(255 255 255 / 14%);
+  box-shadow: var(--glass-highlight), var(--shadow-glow);
+}
+.button--secondary {
+  color: var(--color-primary-dark);
+  background: var(--glass-fill);
+  border-color: color-mix(in srgb, var(--color-primary) 55%, transparent);
+  box-shadow: var(--glass-highlight);
+}
 .button--ghost { color: var(--color-primary-dark); background: transparent; }
 .button--ghost::after { display: none; }
 :is(.button--danger, .button--destructive) { color: var(--color-on-error); background: var(--color-error); box-shadow: var(--shadow-sm); }
@@ -332,7 +378,11 @@
 }
 
 .button:active:not(:disabled),
-.button.is-pressed { transform: translateY(1px) scale(.98); }
+.button.is-pressed {
+  transform: scale(.96);
+  transition-duration: var(--duration-press);
+  transition-timing-function: ease-out;
+}
 .button:active:not(:disabled)::before,
 .button.is-pressed::before { opacity: .16; }
 
@@ -479,7 +529,13 @@ input::selection, textarea::selection { color: var(--color-on-primary); backgrou
 .progress-wrap { width: 100%; }
 .progress-label { display: flex; justify-content: space-between; margin-bottom: var(--space-2); font: var(--type-label); }
 .progress { overflow: hidden; height: 8px; border-radius: var(--radius-full); background: var(--color-border); }
-.progress span { display: block; height: 100%; border-radius: inherit; background: var(--color-primary); }
+.progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--gradient-primary);
+  transition: width var(--duration-slow) var(--ease-standard);
+}
 .step-progress > div:first-child { display: flex; justify-content: space-between; align-items: end; margin-bottom: var(--space-3); }
 .step-progress strong { font: var(--type-question); }
 .step-progress span { color: var(--color-text-muted); font: var(--type-caption); }
@@ -519,7 +575,16 @@ input::selection, textarea::selection { color: var(--color-on-primary); backgrou
 .overlay-examples > div { padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
 .overlay-examples p { margin: var(--space-1) 0 var(--space-4); color: var(--color-text-muted); }
 
-.toast-region { position: fixed; z-index: 40; right: var(--space-4); bottom: calc(var(--space-4) + env(safe-area-inset-bottom)); left: var(--space-4); display: grid; gap: var(--space-2); pointer-events: none; }
+.toast-region {
+  position: fixed;
+  z-index: 60;
+  right: var(--space-4);
+  bottom: calc(var(--toast-offset, var(--space-4)) + env(safe-area-inset-bottom));
+  left: var(--space-4);
+  display: grid;
+  gap: var(--space-2);
+  pointer-events: none;
+}
 .toast-region > * { pointer-events: auto; }
 .toast {
   position: fixed;
@@ -532,11 +597,13 @@ input::selection, textarea::selection { color: var(--color-on-primary); backgrou
   gap: var(--space-3);
   max-width: 400px;
   padding: var(--space-3);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-md);
-  background: var(--color-surface-raised);
-  box-shadow: var(--shadow-lg);
-  animation: cq-rise-in var(--duration-base) var(--ease-standard);
+  background: var(--glass-fill-strong);
+  box-shadow: var(--glass-highlight), var(--shadow-lg);
+  -webkit-backdrop-filter: blur(var(--blur-md)) saturate(160%);
+  backdrop-filter: blur(var(--blur-md)) saturate(160%);
+  animation: cq-toast-in var(--duration-spring) var(--ease-spring);
 }
 .toast-region .toast { position: static; max-width: none; }
 .toast-check { display: grid; place-items: center; flex: 0 0 32px; height: 32px; border-radius: var(--radius-full); background: var(--color-success-soft); color: var(--color-success); }
@@ -561,10 +628,12 @@ input::selection, textarea::selection { color: var(--color-on-primary); backgrou
   max-height: calc(100dvh - 2 * var(--space-4));
   overflow-y: auto;
   padding: var(--space-5);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
-  background: var(--color-surface-raised);
-  box-shadow: var(--shadow-lg);
+  background: var(--glass-fill-strong);
+  box-shadow: var(--glass-highlight), var(--shadow-lg);
+  -webkit-backdrop-filter: blur(var(--blur-lg)) saturate(160%);
+  backdrop-filter: blur(var(--blur-lg)) saturate(160%);
 }
 .dialog-icon { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: var(--space-4); border-radius: var(--radius-full); color: var(--color-error); background: var(--color-error-soft); }
 .dialog h2, .dialog h3, .bottom-sheet h3 { font: var(--type-title); }
@@ -575,9 +644,13 @@ input::selection, textarea::selection { color: var(--color-on-primary); backgrou
 .bottom-sheet {
   width: 100%;
   padding: var(--space-3) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
+  border: 1px solid var(--glass-border);
+  border-bottom: 0;
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  background: var(--color-surface-raised);
-  box-shadow: var(--shadow-lg);
+  background: var(--glass-fill-strong);
+  box-shadow: var(--glass-highlight), var(--shadow-lg);
+  -webkit-backdrop-filter: blur(var(--blur-lg)) saturate(160%);
+  backdrop-filter: blur(var(--blur-lg)) saturate(160%);
 }
 .sheet-handle { display: block; width: 40px; height: 4px; margin: 0 auto var(--space-5); border-radius: var(--radius-full); background: var(--color-border); }
 .bottom-sheet .button { width: 100%; margin-top: var(--space-3); }
@@ -592,21 +665,32 @@ input::selection, textarea::selection { color: var(--color-on-primary); backgrou
   min-height: 240px;
   padding: var(--space-5);
   text-align: center;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-md);
-  background: var(--color-surface);
+  background: var(--glass-fill);
 }
-.empty-state { border-style: dashed; background: transparent; }
+.empty-state { border-style: dashed; border-color: var(--color-border); background: transparent; }
 .state-card p, .empty-state p { max-width: 42ch; margin: var(--space-2) 0 var(--space-4); color: var(--color-text-muted); }
 .empty-state h2, .empty-state h3 { font: var(--type-title); }
 .state-icon { display: grid; place-items: center; width: 56px; height: 56px; margin-bottom: var(--space-3); border-radius: var(--radius-full); color: var(--color-primary-dark); background: var(--color-primary-light); }
 .state-icon--error { color: var(--color-error); background: var(--color-error-soft); }
 
-/* Skeletons stay still: they show the layout to come; aria-busy on the region says it's loading. */
-.skeleton { display: block; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--color-border) 70%, var(--color-surface)); }
+/* Skeletons show the layout to come, with a soft light sweeping across (transform only; still under reduced
+   motion). aria-busy on the region says it's loading. */
+.skeleton { position: relative; display: block; overflow: hidden; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--color-border) 60%, var(--color-surface)); }
+.skeleton::after,
+.skeleton-card::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 20%, rgb(255 255 255 / 7%) 50%, transparent 80%);
+  transform: translateX(-100%);
+  animation: cq-shimmer 1600ms var(--ease-standard) infinite;
+  pointer-events: none;
+  content: "";
+}
 .skeleton--text { height: 14px; }
 .skeleton--circle { border-radius: var(--radius-full); }
-.skeleton-card { display: flex; gap: var(--space-3); min-height: 120px; padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
+.skeleton-card { position: relative; display: flex; gap: var(--space-3); min-height: 120px; overflow: hidden; padding: var(--space-4); border: 1px solid var(--glass-border); border-radius: var(--radius-md); background: var(--glass-fill); }
 .skeleton-card div { flex: 1; }
 .skeleton-card span { display: block; height: 14px; margin-bottom: var(--space-3); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--color-border) 70%, var(--color-surface)); }
 .skeleton-card div span:nth-child(2) { width: 86%; }
@@ -622,7 +706,7 @@ input::selection, textarea::selection { color: var(--color-on-primary); backgrou
 .icon-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }.icon-grid div { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); min-height: 88px; padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface); }.icon-grid small { font: var(--type-caption); color: var(--color-text-muted); overflow-wrap: anywhere; text-align: center; }
 footer { padding: var(--space-5) var(--space-4); text-align: center; color: var(--color-text-muted); font: var(--type-caption); }
 
-/* ── Screen surfaces (classes owned by the screens; flat token surfaces, no glass blur) ── */
+/* ── Screen surfaces (classes owned by the screens): glass fill and edge, no blur (F31) ── */
 :is(
   .card:not(.question-card):not(.own-rank-card),
   .landing-join-card,
@@ -636,9 +720,9 @@ footer { padding: var(--space-5) var(--space-4); text-align: center; color: var(
   .profile-dialog,
   .login-panel
 ) {
-  border-color: var(--color-border);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-sm);
+  border-color: var(--glass-border);
+  background: var(--glass-fill);
+  box-shadow: var(--glass-highlight), var(--shadow-sm);
 }
 
 :is(
@@ -672,25 +756,35 @@ footer { padding: var(--space-5) var(--space-4); text-align: center; color: var(
   z-index: 1;
 }
 
-/* Rows you can open lift a little under the pointer (transform only). */
+/* Rows and cards you can open lift a little under the pointer and press in on touch (transform only). */
 :is(.quiz-table-row, .question-list-item, .landing-join-card, .card, .landing-hero, .lap-group, .login-panel) {
   touch-action: manipulation;
 }
-:is(.quiz-table-row, .question-list-item) { transition: transform var(--duration-base) var(--ease-standard); }
+:is(.quiz-table-row, .question-list-item, .course-card) {
+  transition: transform var(--duration-spring) var(--ease-spring), border-color var(--duration-base) var(--ease-standard);
+}
+:is(.quiz-table-row, .question-list-item, .course-card):active { transform: scale(.985); transition-duration: var(--duration-press); }
 @media (hover: hover) and (pointer: fine) {
-  :is(.quiz-table-row, .question-list-item):hover { transform: translateY(-2px); }
+  :is(.quiz-table-row, .question-list-item, .course-card):hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--color-primary) 40%, var(--glass-border));
+  }
 }
 
 /* ── Enter transitions: a page fades up once; dialogs rise in. ── */
 /* The page never starts fully transparent: an opacity-0 start hides the first paint from the browser (no FCP). */
 #root > :first-child { animation: cq-page-in var(--duration-slow) var(--ease-standard); }
-:is(.dialog, .bottom-sheet, .profile-dialog) { animation: cq-dialog-in var(--duration-base) var(--ease-standard); }
+:is(.dialog, .profile-dialog) { animation: cq-dialog-in var(--duration-spring) var(--ease-spring); }
+.bottom-sheet { animation: cq-sheet-in var(--duration-spring) var(--ease-spring); }
 
 @keyframes cq-spin { to { transform: rotate(360deg); } }
 @keyframes cq-fade-in { from { opacity: 0; } }
 @keyframes cq-rise-in { from { opacity: 0; transform: translateY(8px); } }
 @keyframes cq-page-in { from { opacity: .6; transform: translateY(8px); } }
-@keyframes cq-dialog-in { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+@keyframes cq-dialog-in { from { opacity: 0; transform: translateY(12px) scale(.96); } }
+@keyframes cq-sheet-in { from { opacity: .4; transform: translateY(40px); } }
+@keyframes cq-toast-in { from { opacity: 0; transform: translateY(16px) scale(.97); } }
+@keyframes cq-shimmer { to { transform: translateX(100%); } }
 /* Older names used by the screens' stylesheets. */
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes fade { from { opacity: 0; } }
@@ -754,6 +848,24 @@ footer { padding: var(--space-5) var(--space-4); text-align: center; color: var(
     transition: none !important;
   }
   .celebration-layer { display: none; }
+}
+
+/* ── Reduced transparency / more contrast: solid surfaces, no blur (F31) ── */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-fill: var(--color-surface);
+    --glass-fill-strong: var(--color-surface-raised);
+  }
+  * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  body::before { display: none; }
+}
+@media (prefers-contrast: more) {
+  :root {
+    --glass-fill: var(--color-surface);
+    --glass-fill-strong: var(--color-surface-raised);
+    --glass-border: var(--color-text-muted);
+  }
+  * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 }
 
 /* ── Breakpoints: 640 / 1024 / 1280 ── */
