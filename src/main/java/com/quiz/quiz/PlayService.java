@@ -200,8 +200,12 @@ public class PlayService {
         return new AnswerAck(acknowledged, results, ranking.forStudent(run, me.id()));
     }
 
-    /** How much of the server's window a request may leave unaccounted for (network and rendering delays). */
-    static final long TOLERANCE_MS = 1_500;
+    /**
+     * How much of the server's window a request may leave unaccounted for: network and rendering delays (1.5 s)
+     * plus the right/wrong pop-up shown before the next question (B22, up to about 1 s), so the pause never costs
+     * a student time.
+     */
+    static final long TOLERANCE_MS = 2_500;
 
     /**
      * Splits the server's measured window (since the lap was served, or since the student's previous stored

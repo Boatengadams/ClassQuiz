@@ -23,16 +23,24 @@ class AnswerTimeTest {
 
     @Test
     void shortClaimsCanTakeOffAtMostTheTolerance() {
-        assertThat(allot(20_000, 300)).containsExactly(18_500);
-        assertThat(allot(20_000, 300, 300)).containsExactly(300, 18_200);
+        assertThat(allot(20_000, 300)).containsExactly(17_500);
+        assertThat(allot(20_000, 300, 300)).containsExactly(300, 17_200);
     }
 
     @Test
     void theFloorAppliesToTheWholeRequestNotJustItsLastAnswer() {
         // 60 s on the server, two 30 s questions: claiming 300 ms on the first can't bank it
-        assertThat(allot(60_000, 300, 300)).containsExactly(28_500, 30_000);
+        assertThat(allot(60_000, 300, 300)).containsExactly(27_500, 30_000);
         assertThat(allot(90_000, 300, 300)).containsExactly(30_000, 30_000);
-        assertThat(allot(40_000, 300, 300, 300).stream().mapToInt(Integer::intValue).sum()).isEqualTo(38_500);
+        assertThat(allot(40_000, 300, 300, 300).stream().mapToInt(Integer::intValue).sum()).isEqualTo(37_500);
+    }
+
+    @Test
+    void aPauseForTheRightOrWrongPopUpCostsNothing() {
+        // B22: 6 s on the question, then a 900 ms pop-up and up to 1.6 s of network before the server hears
+        assertThat(allot(6_000 + 900 + 1_600, 6_000)).containsExactly(6_000);
+        // anything beyond the tolerance is still the student's time
+        assertThat(allot(6_000 + 900 + 2_600, 6_000)).containsExactly(7_000);
     }
 
     @Test

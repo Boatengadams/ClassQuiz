@@ -446,10 +446,10 @@ class QuizPlayApiTest extends MariaDbTestBase {
         answer(s, runId, List.of(ans(ids.get(1), "A", 5000)));
         assertThat(time(ids.get(1))).isEqualTo(5000);
 
-        // claiming 300 ms after 20 s on the server can't take more than the 1.5 s tolerance off
+        // claiming 300 ms after 20 s on the server can't take more than the 2.5 s tolerance off
         answeredSecondsAgo(runId, 20);
         answer(s, runId, List.of(ans(ids.get(2), "A", 300)));
-        assertThat(time(ids.get(2))).isBetween(18_500, 19_600);
+        assertThat(time(ids.get(2))).isBetween(17_500, 19_600);
 
         // a client time longer than the server's is cut to the server's (and never beyond the question's 30 s)
         answeredSecondsAgo(runId, 45);

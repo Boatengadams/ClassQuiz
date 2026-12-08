@@ -1048,18 +1048,19 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - The settings route is for any signed-in linked student, passkey or not (it is not a check-in). It takes no
     student ID; one sent in the body or the query is ignored. Lecturers and admins get 403, and their profile has
     no `haptics`. Changing it is not audited (not an account link, reset, override or export).
-  - **Server timing, not quite as the task words it.** Nothing in the timing code changed. An answer's time runs
-    on the server from the student's previous stored answer (or from when the lap was served) to this one;
-    `elapsedMs` may lower it, but each request must still account for that window less 1.5 s
-    (`PlayService.TOLERANCE_MS`). So a pause before the next question is free only while the pause plus the network
-    round trip stays within 1.5 s: a 900 ms pop-up is free on a connection with a round trip up to about 600 ms.
-    On a slower one the extra is added to that answer's time (capped at the question's seconds). It can never
-    change right/wrong, only the time used to split equal scores. For the frontend task: keep the pause at 900 ms
-    or less, and skip the pop-up when the result is slow (its 800 ms rule does this). Raising the tolerance would
-    make it free for everyone but is a timing change, so it was left for a decision.
+  - **Server timing: one number changed, asked for on 8 Dec 2026 after the first version of this note.** An
+    answer's time runs on the server from the student's previous stored answer (or from when the lap was served)
+    to this one; `elapsedMs` may lower it, but each request must still account for that window less a tolerance
+    (`PlayService.TOLERANCE_MS`). At the old 1.5 s a 900 ms pop-up was free only on a connection with a round trip
+    under about 600 ms. The tolerance is now 2.5 s: the pop-up (900 ms) plus a round trip of up to 1.6 s costs
+    nothing, and the pop-up only shows when the result came back within 800 ms. Beyond 2.5 s the extra is still
+    the student's time (capped at the question's seconds). It can never change right/wrong, only the time used to
+    split equal scores. The other side of it: a student who sends made-up short times can now take up to 2.5 s
+    off a request instead of 1.5 s, with instant feedback on or off. For the frontend task: keep the pause at
+    900 ms or less.
   - Tests: the setting (default, create, update, version conflict, list, admin, another lecturer, a student);
     results on (right, wrong, timeout left out, repeats from the stored mark, a lone timeout, only
     `questionId` + `correct` in a result and no letter, option or explanation in any ack); under 300 ms; off and
     read per request; haptics (default, change, another student, lecturer/admin, unlinked, bad body); V15 in
-    `FlywayMigrationTest` and `LegacyDatabaseBaselineTest`. 341 backend tests, `./mvnw verify` passes.
+    `FlywayMigrationTest` and `LegacyDatabaseBaselineTest`. 342 backend tests, `./mvnw verify` passes.
   - New files: `identity/StudentSettingsController.java`, `identity/StudentSettingsApiTest.java`.
