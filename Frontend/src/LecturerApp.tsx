@@ -119,7 +119,7 @@ function LecturerNavigation({
     (page === "class" && item === "classes");
   return (
     <>
-      <nav className="lecturer-mobile-nav" aria-label="Creator navigation">
+      <nav className="lecturer-mobile-nav" aria-label="Lecturer navigation">
         <a className="mobile-home-tab" href="/" aria-label="Go to Home">
           <Icon name="home" size={24} />
         </a>
@@ -143,7 +143,7 @@ function LecturerNavigation({
           <Icon name="play" size={32} />
         </button>
       </nav>
-      <nav className="lecturer-tablet-rail" aria-label="Creator navigation">
+      <nav className="lecturer-tablet-rail" aria-label="Lecturer navigation">
         <span className="lecturer-brand-mark">
           <ClassQuizLogo />
         </span>
@@ -158,14 +158,14 @@ function LecturerNavigation({
           </button>
         ))}
       </nav>
-      <nav className="lecturer-desktop-sidebar" aria-label="Creator navigation">
+      <nav className="lecturer-desktop-sidebar" aria-label="Lecturer navigation">
         <div className="lecturer-brand">
           <span className="lecturer-brand-mark">
             <ClassQuizLogo />
           </span>
           <span>
             <strong>Class Quiz</strong>
-            <small>Creator</small>
+            <small>Lecturer</small>
           </span>
         </div>
         <div className="lecturer-nav-items">

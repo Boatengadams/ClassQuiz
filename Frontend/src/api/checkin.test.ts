@@ -104,7 +104,10 @@ describe("requests", () => {
 describe("the room map", () => {
   it("asks for the room of a normalised code", async () => {
     const calls = mockFetch([
-      { status: 200, body: { venueName: "Great Hall", area: { type: "Polygon", coordinates: [] } } },
+      {
+        status: 200,
+        body: { venueName: "Great Hall", area: { type: "Polygon", coordinates: [] } },
+      },
     ]);
     const room = await checkInVenue(" k7mq2x ");
     expect(calls[0].url).toMatch(/\/checkin\/venue\?code=K7MQ2X$/);
@@ -220,15 +223,21 @@ describe("server answers", () => {
     expect(new Set(messages).size).toBe(messages.length);
   });
 
-  it("shows the reported accuracy and the tries left", () => {
+  it("gives location problems without distances, with the tries left", () => {
     const rough = checkInProblem(
       apiError("gps_accuracy_too_low", 422, { accuracy: 87.2, maxAccuracy: 50, attemptsLeft: 3 }),
     );
-    expect(rough.message).toMatch(/±88 m/);
-    expect(rough.message).toMatch(/50 m or better/);
+    expect(rough.message).not.toMatch(/\d+ ?m\b/);
     expect(rough.message).toMatch(/3 tries left/);
     const outside = checkInProblem(apiError("outside_venue", 422, { attemptsLeft: 1 }));
+    expect(outside.message).toMatch(/^Out of class boundaries\./);
     expect(outside.message).toMatch(/1 try left/);
+  });
+
+  it("names the room when the student is out of class boundaries", () => {
+    const outside = checkInProblem(apiError("outside_venue", 422, { attemptsLeft: 2 }), "SF 19");
+    expect(outside.message).toMatch(/^Out of class boundaries · SF 19\./);
+    expect(outside.message).not.toMatch(/\d+ ?m\b/);
   });
 
   it("falls back to the server's message for a code it doesn't know", () => {

@@ -7,14 +7,12 @@ import {
   checkIn,
   checkInProblem,
   checkInVenue,
-  formatAccuracy,
   normalizeCode,
   outlinePoints,
   readLocation,
   roomLookupCode,
   validateCheckIn,
   CODE_PATTERN,
-  MAX_ACCURACY_M,
   type CheckInFormErrors,
   type CheckInProblem,
   type Fix,
@@ -117,15 +115,17 @@ export default function CheckIn({
   }, [code, offline]);
 
   const codeComplete = CODE_PATTERN.test(normalizeCode(code));
-  // the index field waits for a full code that the lecture lookup hasn't refused
-  const askIndex = codeComplete && !errors.code;
+  const current = lookup && lookup.code === normalizeCode(code) ? lookup : null;
+  // the index field waits until the server has confirmed the code (its lecture was found). If the lookup itself
+  // couldn't be made (network, rate limit) without refusing the code, the field shows and check-in decides.
+  const askIndex =
+    codeComplete && !errors.code && (current?.state === "ready" || current?.state === "failed");
   const indexBox = useRef<HTMLDivElement>(null);
 
   // the index number is asked for once the code is complete: move the cursor there
   useEffect(() => {
     if (askIndex) indexBox.current?.querySelector("input")?.focus();
   }, [askIndex]);
-  const current = lookup && lookup.code === normalizeCode(code) ? lookup : null;
   const shownRoom = current?.state === "ready" && current.outline.length >= 3 ? current : null;
 
   async function locate(): Promise<Fix> {
@@ -189,7 +189,7 @@ export default function CheckIn({
         onCheckedIn({ result: null, checkedInAt: already });
         return;
       }
-      const next = checkInProblem(error);
+      const next = checkInProblem(error, current?.state === "ready" ? current.name : undefined);
       if (next.next === "sign-in") {
         onSignIn(
           error instanceof ApiError && error.code === "passkey_required" ? "passkey" : "expired",
@@ -238,11 +238,6 @@ export default function CheckIn({
         {problem && (
           <div className="checkin-problem">
             <SignInMessage>{problem.message}</SignInMessage>
-            {problem.field === "location" && (
-              <Button variant="secondary" size="sm" onClick={() => setMapOpen(true)}>
-                <Icon name="location" size={18} /> Show my location and refresh
-              </Button>
-            )}
           </div>
         )}
 
@@ -290,24 +285,32 @@ export default function CheckIn({
 
           {askIndex && (
             <div ref={indexBox} className="checkin-more">
-              <TextInput
-                label="Index number"
-                value={indexNumber}
-                onInput={(e) => setIndexNumber(e.currentTarget.value)}
-                autoComplete="off"
-                autoCapitalize="characters"
-                spellcheck={false}
-                enterKeyHint="go"
-                maxLength={30}
-                error={errors.indexNumber}
-              />
-
-              <LocationCard
-                reading={reading}
-                busy={sending}
-                onOpen={() => setMapOpen(true)}
-                onRetry={() => void refreshLocation()}
-              />
+              <div className="checkin-index-row">
+                <TextInput
+                  label="Index number"
+                  value={indexNumber}
+                  onInput={(e) => setIndexNumber(e.currentTarget.value)}
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  spellcheck={false}
+                  enterKeyHint="go"
+                  maxLength={30}
+                  error={errors.indexNumber}
+                />
+                <LocationButton
+                  reading={reading}
+                  busy={sending}
+                  onOpen={() => {
+                    setMapOpen(true);
+                    if (reading.state === "failed") void refreshLocation();
+                  }}
+                />
+              </div>
+              {reading.state === "failed" && (
+                <p className="checkin-location-help" role="alert">
+                  {reading.message}
+                </p>
+              )}
             </div>
           )}
         </form>
@@ -368,7 +371,7 @@ export default function CheckIn({
             )}
             <p className="checkin-map__note" aria-live="polite">
               {located
-                ? `${formatAccuracy(reading.fix.accuracy)} · taken at ${new Date(reading.takenAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}. If you're in the room but it looks wrong, move near a window or the door and refresh.`
+                ? `Taken at ${new Date(reading.takenAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}. If you're in the room but it looks wrong, move near a window or the door and refresh.`
                 : ""}
             </p>
           </div>
@@ -379,81 +382,50 @@ export default function CheckIn({
   );
 }
 
-/** The location, required for check-in: a pin button that opens the map, or what to do when there is none. */
-function LocationCard({
+/**
+ * The location, required for check-in: one round button with the location icon. A dot shows the reading's state
+ * (green clear, amber usable, red too rough or failed); the button opens the map, where the student can refresh.
+ * No distances are shown: the server decides whether the student is in the room.
+ */
+function LocationButton({
   reading,
   busy,
   onOpen,
-  onRetry,
 }: {
   reading: Reading;
   busy: boolean;
   onOpen: () => void;
-  onRetry: () => void;
 }) {
-  if (reading.state === "done") {
-    const level = accuracyLevel(reading.fix.accuracy);
-    return (
-      <button
-        type="button"
-        className={`checkin-location checkin-location--button is-${level}`}
-        onClick={onOpen}
-        disabled={busy}
-        aria-label={`Your location, ${formatAccuracy(reading.fix.accuracy)}. Show it on the map`}
-      >
-        <span className="checkin-location__pin" aria-hidden="true">
-          <Icon name="location" size={24} />
-        </span>
-        <span className="checkin-location__text">
-          <strong>
-            {level === "poor"
-              ? "Location too rough"
-              : level === "fair"
-                ? "Location usable"
-                : "Location found"}{" "}
-            <span className="checkin-location__value">{formatAccuracy(reading.fix.accuracy)}</span>
-          </strong>
-          <span>
-            {level === "poor"
-              ? `Check-in needs ${MAX_ACCURACY_M} m or better. Open the map and refresh near a window.`
-              : "Tap to see it on the map, or refresh it."}
-          </span>
-        </span>
-        <span className="checkin-location__open" aria-hidden="true">
-          ›
-        </span>
-      </button>
-    );
-  }
-  if (reading.state === "failed") {
-    return (
-      <div className="checkin-location is-poor" role="alert">
-        <span className="checkin-location__pin" aria-hidden="true">
-          <Icon name="location" size={24} />
-        </span>
-        <span className="checkin-location__text">
-          <strong>Location is required to check in</strong>
-          <span>{reading.message}</span>
-        </span>
-        <Button type="button" variant="secondary" size="sm" onClick={onRetry} disabled={busy}>
-          <Icon name="refresh" size={16} /> Try again
-        </Button>
-      </div>
-    );
-  }
+  const state =
+    reading.state === "done"
+      ? accuracyLevel(reading.fix.accuracy)
+      : reading.state === "failed"
+        ? "poor"
+        : "reading";
+  const label =
+    reading.state === "done"
+      ? state === "poor"
+        ? "Your location isn't clear yet. Show it on the map and refresh"
+        : "Your location. Show it on the map"
+      : reading.state === "failed"
+        ? "Location is off. Try again"
+        : "Finding your location. Show the map";
   return (
-    <div className="checkin-location" role="status">
-      <span className="checkin-location__pin" aria-hidden="true">
-        <span className="spinner" />
-      </span>
-      <span className="checkin-location__text">
-        <strong>Finding your location…</strong>
-        <span>
-          Allow location when your browser asks. Only whether you're in the room, the accuracy and a
-          rounded position are kept.
-        </span>
-      </span>
-    </div>
+    <button
+      type="button"
+      className={`checkin-location-button is-${state}`}
+      onClick={onOpen}
+      disabled={busy}
+      aria-label={label}
+      title={label}
+    >
+      {reading.state === "reading" || reading.state === "idle" ? (
+        <span className="spinner" aria-hidden="true" />
+      ) : (
+        <Icon name="location" size={24} />
+      )}
+      <span className="checkin-location-button__dot" aria-hidden="true" />
+    </button>
   );
 }
 

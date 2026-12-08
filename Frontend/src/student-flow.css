@@ -2184,3 +2184,97 @@ body.with-tabbar .student-action {
     background: var(--color-surface-raised);
   }
 }
+
+/* F38: the index number with one round location button beside it */
+.checkin-index-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-2);
+}
+
+.checkin-location-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  /* lines the button up with the input under its label */
+  margin-top: var(--checkin-field-offset, 30px);
+  width: var(--checkin-field-height, 52px);
+  height: var(--checkin-field-height, 52px);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-full);
+  background: var(--glass-fill);
+  box-shadow: var(--glass-highlight), var(--shadow-sm);
+  color: var(--color-primary);
+  cursor: pointer;
+  transition: transform var(--duration-press) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+.checkin-location-button:hover {
+  border-color: var(--color-primary);
+}
+
+.checkin-location-button:active {
+  transform: scale(0.94);
+}
+
+.checkin-location-button:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.checkin-location-button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.checkin-location-button__dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--color-background);
+  border-radius: var(--radius-full);
+  background: var(--color-text-muted);
+}
+
+.checkin-location-button.is-good .checkin-location-button__dot {
+  background: var(--color-success);
+}
+
+.checkin-location-button.is-fair .checkin-location-button__dot {
+  background: var(--color-warning);
+}
+
+.checkin-location-button.is-poor {
+  color: var(--color-error);
+}
+
+.checkin-location-button.is-poor .checkin-location-button__dot {
+  background: var(--color-error);
+}
+
+.checkin-location-button.is-reading .checkin-location-button__dot {
+  display: none;
+}
+
+.checkin-location-help {
+  margin: 0;
+  color: var(--color-error);
+  font-size: var(--text-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .checkin-location-button:active {
+    transform: none;
+  }
+}
+
+/* F38: dialogs and sheets sit inside the page column's stacking layer, so the floating tab bar (z-index 30) would
+   cover their buttons (the location map's Done and Refresh). While one is open, the bar steps away. */
+body:has([aria-modal="true"]) .student-tabbar {
+  visibility: hidden;
+  pointer-events: none;
+}

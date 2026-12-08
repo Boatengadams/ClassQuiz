@@ -1062,3 +1062,37 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     generation. 1100 px and 390 px were already fine and are unchanged. 248 unit tests, `tsc`, `pnpm build` pass.
   - Found, not changed: on wide screens the "drafts added" toast can sit over the editor's option D for a few
     seconds.
+
+## F38 – Check-in: index after a confirmed code, friendly location messages, one location button; lecturers end a lecture; "Lecturer" label
+- **Depends on:** F26, F25, F33
+- **May change:** `src/student/CheckIn.tsx`, `src/api/checkin.ts` (location messages only), `src/api/checkin.test.ts`,
+  `src/student-flow.css` (check-in location styles), `src/lecturer/LiveLecture.tsx` (End lecture),
+  `src/lecturer.css` (live header), `src/LecturerApp.tsx` ("Creator" labels only), `e2e/lecture.e2e.ts` (the
+  outside-the-room message only), this task's Status/Notes
+  (asked for on 8 Dec 2026)
+- **Done when:**
+  - The index number field appears only after the server confirms the code (the room lookup answers); a wrong or
+    closed code says so on the code box and no index field shows.
+  - Location messages give no metres: outside the room reads "Out of class boundaries" with the room's name; a
+    rough reading asks for a refresh. The server still decides.
+  - The location control is one round button with the location icon (a coloured dot shows the reading's state); it
+    opens the map with Refresh. Only a failed reading adds a short line of help.
+  - The live lecture has "End lecture": after a confirmation it closes check-in and ends the quiz (whichever are
+    still open) and shows "Lecture finished".
+  - The lecturer sidebar says "Lecturer", not "Creator".
+  - `pnpm test`, `tsc`, `pnpm build` pass; checked in Chrome.
+- **Status:** done
+- **Notes:**
+  - The index field shows when the code's room lookup answers; if the lookup itself fails without refusing the
+    code (network, rate limit), the field still shows and check-in decides.
+  - Fixed on the way: on phones the floating student tab bar (F32) covered the location map sheet's Done and
+    Refresh buttons, because dialogs sit inside the page column's stacking layer. The bar now hides while a dialog
+    is open.
+  - End lecture closes check-in (if open) and ends the quiz run (if not ended); Release answers stays available.
+  - Checked in Chrome against the local backend: wrong code → error and no index field; real code → room name,
+    then index; outside → "Out of class boundaries · SF 19. … 4 tries left."; inside → Checked in; End lecture
+    with and without a quiz → lecture closed and run ended on the server; sidebar says "Lecturer". No page errors.
+    249 unit tests, `tsc`, `pnpm build` and `pnpm e2e` pass (the e2e outside-room assertion now expects the new
+    wording).
+  - Found, not changed: the old `.checkin-location*` card styles in `student-flow.css` are now unused. The
+    project rule "show the accuracy to the student" (AGENTS.md) now holds only through the map's accuracy circle.

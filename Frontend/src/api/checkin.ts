@@ -37,7 +37,9 @@ export function validateCheckIn(form: CheckInForm): CheckInFormErrors {
 
 /** The room of the open lecture with this code, to draw under the student's reading. Never an attempt. */
 export const checkInVenue = (code: string): Promise<CheckInVenue> =>
-  studentRequest<CheckInVenue>(`${endpoints.checkInVenue}?code=${encodeURIComponent(normalizeCode(code))}`);
+  studentRequest<CheckInVenue>(
+    `${endpoints.checkInVenue}?code=${encodeURIComponent(normalizeCode(code))}`,
+  );
 
 /** A map point. GeoJSON lists longitude first; maps want latitude first. */
 export type MapPoint = [lat: number, lng: number];
@@ -45,9 +47,7 @@ export type MapPoint = [lat: number, lng: number];
 /** The outline's corners as map points, without GeoJSON's closing repeat of the first corner. */
 export function outlinePoints(area: RoomOutline): MapPoint[] {
   const ring = area.coordinates[0] ?? [];
-  const points = ring
-    .filter((p) => p.length >= 2)
-    .map(([lng, lat]) => [lat, lng] as MapPoint);
+  const points = ring.filter((p) => p.length >= 2).map(([lng, lat]) => [lat, lng] as MapPoint);
   const [first] = points;
   const last = points[points.length - 1];
   if (points.length > 1 && first[0] === last[0] && first[1] === last[1]) points.pop();
@@ -156,8 +156,11 @@ function tries(details: unknown): string {
   return left === 1 ? " 1 try left." : ` ${left} tries left.`;
 }
 
-/** A clear message and next step for every check-in error code in the contract. */
-export function checkInProblem(error: unknown): CheckInProblem {
+/**
+ * A clear message and next step for every check-in error code in the contract. `room` is the lecture room's name
+ * when the code's lookup found it; location messages name it and never give distances.
+ */
+export function checkInProblem(error: unknown, room?: string): CheckInProblem {
   if (error instanceof LocationError) {
     return {
       field: "location",
@@ -200,24 +203,18 @@ export function checkInProblem(error: unknown): CheckInProblem {
         message: "Too many failed tries for this lecture. Ask your lecturer to mark you present.",
         next: "ask-lecturer",
       };
-    case "gps_accuracy_too_low": {
-      const accuracy = (error.body as { accuracy?: unknown } | undefined)?.accuracy;
-      const reading =
-        typeof accuracy === "number" ? `about ${formatAccuracy(accuracy)}` : "too rough";
+    case "gps_accuracy_too_low":
       return {
         field: "location",
         message:
-          `Your location is ${reading}; check-in needs ${MAX_ACCURACY_M} m or better. Turn on precise ` +
-          `location, move near a window or doorway, then try again.${tries(error.body)}`,
+          "Your location isn't clear enough yet. Turn on precise location, tap the location button and refresh." +
+          tries(error.body),
         next: "retry-location",
       };
-    }
     case "outside_venue":
       return {
         field: "location",
-        message:
-          "You don't seem to be in the lecture room. Make sure you're inside, turn on precise location and " +
-          `try again.${tries(error.body)}`,
+        message: `Out of class boundaries${room ? ` · ${room}` : ""}. Go into the room, then refresh your location.${tries(error.body)}`,
         next: "retry-location",
       };
     case "passkey_required":

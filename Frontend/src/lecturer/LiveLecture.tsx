@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Button, Card, Icon } from "../components/Foundation";
 import Modal from "../components/Modal";
+import { showToast } from "../components/toast";
 import LectureRoomCard from "./LectureRoomCard";
 import { listCourses } from "../api/courses";
 import {
@@ -10,6 +11,7 @@ import {
   FLAG_TEXT,
   headcount,
   lectureErrorMessage,
+  lectureFinished,
   listCourseQuizzes,
   listOpenLectureSessions,
   listVenueOptions,
@@ -364,7 +366,7 @@ function Choice({
 // ── the live lecture ──
 
 type Connection = "connecting" | "live" | "reconnecting" | "finished" | "error";
-type Confirm = "close" | "end" | null;
+type Confirm = "close" | "end" | "finish" | null;
 
 function LiveView({ session, onNew }: { session: LectureSession; onNew: () => void }) {
   const [live, setLive] = useState<LectureLive | null>(null);
@@ -397,7 +399,8 @@ function LiveView({ session, onNew }: { session: LectureSession; onNew: () => vo
   const left = status === "open" ? timeLeft(closesAt, now) : null;
   const counts = headcount(live ?? session);
   const quiz = live?.quiz ?? null;
-  const finished = connection === "finished";
+  // the stream reports it too; ending the lecture here shows it at once
+  const finished = connection === "finished" || (live !== null && lectureFinished(live));
 
   /** A control's answer shows at once; the next snapshot confirms it. */
   const applyRun = (run: RunState) =>
@@ -445,10 +448,22 @@ function LiveView({ session, onNew }: { session: LectureSession; onNew: () => vo
           </h1>
           <p>{session.venueName}</p>
         </div>
-        <span className={`live-view__pill is-${pill.tone}`} role="status">
-          <span aria-hidden="true" />
-          {pill.text}
-        </span>
+        <div className="live-view__head-actions">
+          <span className={`live-view__pill is-${pill.tone}`} role="status">
+            <span aria-hidden="true" />
+            {pill.text}
+          </span>
+          {!finished && (
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => setConfirm("finish")}
+              disabled={busy !== null}
+            >
+              End lecture
+            </Button>
+          )}
+        </div>
       </header>
 
       {problem && (
@@ -662,6 +677,37 @@ function LiveView({ session, onNew }: { session: LectureSession; onNew: () => vo
               }
             >
               Close check-in
+            </Button>
+          </>
+        }
+      />
+      <Modal
+        open={confirm === "finish"}
+        onClose={() => setConfirm(null)}
+        title="End this lecture?"
+        description="Check-in closes and the quiz ends, so students can't check in or answer any more. Attendance is saved, and you can still mark students by hand and release the answers."
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => setConfirm(null)}>
+              Keep going
+            </Button>
+            <Button
+              variant="danger"
+              loading={busy === "finish"}
+              onClick={() =>
+                void act("finish", async () => {
+                  if (status === "open") {
+                    const closed = await closeLectureSession(session.id);
+                    setLive((l) =>
+                      l ? { ...l, status: closed.status, closesAt: closed.closesAt } : l,
+                    );
+                  }
+                  if (runId && quiz?.status !== "ended") applyRun(await endRun(runId));
+                  showToast("Lecture ended. Attendance is saved.");
+                })
+              }
+            >
+              End lecture
             </Button>
           </>
         }

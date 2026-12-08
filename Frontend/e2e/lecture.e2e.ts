@@ -179,7 +179,7 @@ test("a whole lecture: check-in, flags, two laps and the results", async ({ brow
 
   await test.step("the student outside the room is refused", async () => {
     await checkIn(b.page, session!.code, outside);
-    await expect(b.page.getByText("You don't seem to be in the lecture room")).toBeVisible();
+    await expect(b.page.getByText(/^Out of class boundaries/)).toBeVisible();
   });
 
   await test.step("the student inside checks in (rough fix, so flagged)", async () => {

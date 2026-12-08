@@ -4386,3 +4386,11 @@
     background: var(--color-surface-raised);
   }
 }
+
+/* F38: the live lecture's status pill and End lecture, top right */
+.live-view__head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
