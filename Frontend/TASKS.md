@@ -1009,3 +1009,22 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
 - **Notes:**
   - The old test passed `{ details: {...} }` as the body, matching the bug rather than `client.ts`, so it never
     caught it. 248 unit tests and `tsc` pass.
+
+## F35 – Back to the original sky blue (keep the glass design)
+- **Depends on:** F31, F32, F33
+- **May change:** `src/index.css` (colour tokens, the ambient light and their comments), `src/lecturer.css`,
+  `src/admin/admin.css`, `src/student-flow.css` (violet tints and comments only), `index.html` (theme colour),
+  `AGENTS.md` (design colour line), this task's Status/Notes (asked for on 8 Dec 2026)
+- **Done when:**
+  - The palette is the pre-F31 navy and sky blue (`--color-primary #38bdf8`, background `#11162a`, light theme
+    `#0369a1`); the primary gradient, glow, glass fill and ambient light are blue; no violet value is left.
+  - Glass, motion, toasts and layout are unchanged. White text on the gradient and dark text on the primary
+    still meet AA.
+  - `pnpm test`, `tsc`, `pnpm build` pass; checked in Chrome.
+- **Status:** done
+- **Notes:**
+  - Glass, gradient, glow and ambient light kept, recoloured: gradient `#0369a1 → #1d4ed8` (white text 5.9–6.7:1),
+    sky `#38bdf8` with `#082f49` text (6.5:1). No violet value is left in `src/`, `index.html` or `AGENTS.md`.
+  - Checked in Chrome (student join at 390 px, lecturer sign-in at 1280 px), no page errors. 248 unit tests,
+    `tsc` and `pnpm build` pass.
+  - Found, not changed: the lecturer sign-in footer reads "Use theadmin portal." (missing space).

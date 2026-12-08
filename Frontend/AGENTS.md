@@ -50,9 +50,9 @@ Never put a secret in any `VITE_*` variable, because these are compiled into the
 
 Tokens and base component styles live in `src/index.css` (F1b). New CSS uses the tokens, never raw values.
 
-- **Colour (F31, 7 Dec 2026):** deep plum-navy (`--color-background #0f0c1f`, `--color-surface`) with violet.
-  `--color-primary #a78bfa` is the accent (text, borders, focus, small fills with `--color-on-primary` text);
-  primary buttons use `--gradient-primary` (`#7c3aed → #5b5bf0`) with white text. Dark is the default.
+- **Colour (F35, 8 Dec 2026):** deep navy (`--color-background #11162a`, `--color-surface`) with sky blue.
+  `--color-primary #38bdf8` is the accent (text, borders, focus, small fills with `--color-on-primary` text);
+  primary buttons use `--gradient-primary` (`#0369a1 → #1d4ed8`) with white text. Dark is the default.
   `[data-theme="light"]` holds the light values and is opt-in.
 - **Glass:** `--glass-fill` on page-level cards (no blur); `--glass-fill-strong` + `backdrop-filter`
   (`--blur-md/lg`) only on floating layers (dialogs, sheets, toasts, bottom bars). Never glass on glass: nested

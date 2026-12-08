@@ -20,22 +20,22 @@
 :root {
   color-scheme: dark;
 
-  /* Colour (F31): deep plum-navy with violet. `--color-primary` is the accent for text, borders, focus and small
+  /* Colour (F31): deep navy with sky blue. `--color-primary` is the accent for text, borders, focus and small
      fills (dark text on it); primary buttons use `--gradient-primary` with white text. Both meet AA. */
-  --color-background: #0f0c1f;
-  --color-surface: #1a1530;
-  --color-surface-raised: #221c3d;
-  --color-border: #3a3160;
-  --color-text: #f5f3ff;
-  --color-text-muted: #aba8c8;
-  --color-primary: #a78bfa;
-  --color-on-primary: #1c1033;
-  --color-primary-strong: #7c3aed;  /* deep violet: gradients, dots on maps */
-  --color-indigo: #5b5bf0;          /* the gradient's other end */
-  --color-primary-dark: #ddd6fe;   /* emphasis text on the background */
-  --color-primary-light: #2a1f4d;  /* soft primary fill */
-  --color-ai: #c4b5fd;
-  --color-ai-light: #2a1f4d;
+  --color-background: #11162a;
+  --color-surface: #1a2138;
+  --color-surface-raised: #212a45;
+  --color-border: #35405e;
+  --color-text: #f4f6ff;
+  --color-text-muted: #aeb8d2;
+  --color-primary: #38bdf8;
+  --color-on-primary: #082f49;
+  --color-primary-strong: #0369a1;  /* deep sky blue: gradients, dots on maps */
+  --color-indigo: #1d4ed8;          /* royal blue: the gradient's other end */
+  --color-primary-dark: #bae6fd;   /* emphasis text on the background */
+  --color-primary-light: #12344a;  /* soft primary fill */
+  --color-ai: #7dd3fc;
+  --color-ai-light: #12344a;
   --color-success: #70d889;
   --color-success-soft: #143a27;
   --color-warning: #ffb454;
@@ -43,11 +43,11 @@
   --color-error: #ff8585;
   --color-error-soft: #45202a;
   --color-on-error: #3a0b12;
-  --color-focus: #c4b5fd;
-  --color-scrim: rgb(8 5 22 / 62%);
-  /* The student palette's "sky" is violet now (names kept so the screens' stylesheets keep working). */
-  --color-student-sky: #a78bfa;
-  --color-student-sky-dark: #ddd6fe;
+  --color-focus: #7dd3fc;
+  --color-scrim: rgb(5 8 20 / 66%);
+  /* The student palette's sky blue. */
+  --color-student-sky: #7dd3fc;
+  --color-student-sky-dark: #bae6fd;
   --color-student-mint: #40d4aa;
   --color-student-orange: #ffb75f;
   --color-student-coral: #ff8582;
@@ -73,18 +73,18 @@
   --radius-lg: 20px;
   --radius-full: 999px;
 
-  /* Shadows, tinted plum instead of grey: sm cards, md raised and hover, lg dialogs and floating bars. */
-  --shadow-sm: 0 1px 2px rgb(6 3 20 / 45%), 0 2px 8px rgb(6 3 20 / 24%);
-  --shadow-md: 0 4px 10px rgb(6 3 20 / 40%), 0 12px 28px rgb(6 3 20 / 32%);
-  --shadow-lg: 0 18px 44px rgb(4 2 16 / 58%), 0 4px 12px rgb(4 2 16 / 36%);
-  --shadow-glow: 0 8px 24px rgb(124 58 237 / 32%);   /* primary buttons and the active tab, nothing else */
+  /* Shadows, tinted navy instead of grey: sm cards, md raised and hover, lg dialogs and floating bars. */
+  --shadow-sm: 0 1px 2px rgb(4 8 24 / 40%), 0 2px 8px rgb(4 8 24 / 22%);
+  --shadow-md: 0 4px 10px rgb(4 8 24 / 38%), 0 12px 28px rgb(4 8 24 / 30%);
+  --shadow-lg: 0 18px 44px rgb(2 5 18 / 55%), 0 4px 12px rgb(2 5 18 / 35%);
+  --shadow-glow: 0 8px 24px rgb(14 165 233 / 30%);   /* primary buttons and the active tab, nothing else */
 
-  /* Glass (F31). Fills are translucent white over the plum background; only floating layers blur.
+  /* Glass (F31). Fills are translucent white over the navy background; only floating layers blur.
      Never put a glass surface on another glass surface: nested panels use --color-surface. */
   --gradient-primary: linear-gradient(135deg, var(--color-primary-strong) 0%, var(--color-indigo) 100%);
   --color-on-gradient: #ffffff;
   --glass-fill: rgb(255 255 255 / 5%);         /* cards on the page */
-  --glass-fill-strong: rgb(30 23 58 / 78%);    /* floating: dialogs, sheets, toasts, bars (legible over anything) */
+  --glass-fill-strong: rgb(26 33 56 / 80%);    /* floating: dialogs, sheets, toasts, bars (legible over anything) */
   --glass-border: rgb(255 255 255 / 10%);
   --glass-highlight: inset 0 1px 0 rgb(255 255 255 / 8%);   /* light catching the top edge */
   --blur-md: 16px;
@@ -140,12 +140,12 @@
   --color-border: #d5dceb;
   --color-text: #0f1a33;
   --color-text-muted: #4a5675;
-  --color-primary: #6d28d9;
+  --color-primary: #0369a1;
   --color-on-primary: #ffffff;
-  --color-primary-dark: #5b21b6;
-  --color-primary-light: #ede9fe;
-  --color-ai: #6d28d9;
-  --color-ai-light: #ede9fe;
+  --color-primary-dark: #075985;
+  --color-primary-light: #e0f2fe;
+  --color-ai: #0369a1;
+  --color-ai-light: #e0f2fe;
   --color-success: #15803d;
   --color-success-soft: #e8f6ec;
   --color-warning: #b45309;
@@ -153,7 +153,7 @@
   --color-error: #c2283b;
   --color-error-soft: #fdecee;
   --color-on-error: #ffffff;
-  --color-focus: #6d28d9;
+  --color-focus: #0369a1;
   --color-scrim: rgb(15 26 51 / 45%);
   --glass-fill: rgb(255 255 255 / 70%);
   --glass-fill-strong: rgb(255 255 255 / 86%);
@@ -178,14 +178,14 @@
   button, input, select, textarea { font: inherit; }
   button { cursor: pointer; }
   button:disabled, input:disabled, select:disabled { cursor: not-allowed; }
-  /* A still violet/indigo light behind every page (F31). Fixed, so it doesn't move while scrolling; no animation. */
+  /* A still sky/royal-blue light behind every page (F31). Fixed, so it doesn't move while scrolling; no animation. */
   body::before {
     position: fixed;
     z-index: -1;
     inset: 0;
     background:
-      radial-gradient(60vmax 45vmax at 12% -8%, rgb(124 58 237 / 22%), transparent 70%),
-      radial-gradient(50vmax 40vmax at 100% 105%, rgb(91 91 240 / 16%), transparent 70%);
+      radial-gradient(60vmax 45vmax at 12% -8%, rgb(14 165 233 / 18%), transparent 70%),
+      radial-gradient(50vmax 40vmax at 100% 105%, rgb(37 99 235 / 14%), transparent 70%);
     pointer-events: none;
     content: "";
   }

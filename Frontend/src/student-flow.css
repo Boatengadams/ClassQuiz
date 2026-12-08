@@ -2017,7 +2017,7 @@
   display: none;
 }
 
-/* Brand mark and primary buttons use the violet gradient. */
+/* Brand mark and primary buttons use the blue gradient. */
 .app-mark {
   background: var(--gradient-primary);
   box-shadow: var(--glass-highlight), var(--shadow-glow);

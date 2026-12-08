@@ -722,7 +722,7 @@
 
 .admin-nav a.is-active {
   border-bottom-color: var(--color-primary);
-  text-shadow: 0 0 18px rgb(167 139 250 / 45%);
+  text-shadow: 0 0 18px rgb(56 189 248 / 45%);
 }
 
 .admin-subnav a {
@@ -741,7 +741,7 @@
 .admin-subnav a.is-active {
   border-color: color-mix(in srgb, var(--color-primary) 60%, transparent);
   background: var(--color-primary-light);
-  box-shadow: 0 6px 18px rgb(124 58 237 / 22%);
+  box-shadow: 0 6px 18px rgb(14 165 233 / 22%);
 }
 
 :is(.admin-list__item, .venue-card, .admin-card) {
