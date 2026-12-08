@@ -1173,3 +1173,61 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     margin)"; dialog "4 in each of 2 laps (8 in all)"; rewrite without an AI key shows the not-set-up message, a
     (mocked) success shows "Draft rewritten". No page errors. 263 unit tests, `tsc`, `pnpm build`, `pnpm e2e` pass
     (its steps now expect the toast and question, and "Lap 2 starts soon").
+
+## F41 – Lap results and waiting screens in the sky-blue glass style
+- **Note:** asked for as "F40" (approved by the user on 8 Dec 2026); F40 was already taken, so this is F41.
+- **Depends on:** F35, F32, F19
+- **May change:** `src/StudentResults.tsx`, `src/QuizPlay.tsx` (the "waiting" case, and passing data to the lap
+  screens only – no change to question, answer, queue, SSE or results logic), `src/student-results.css`,
+  `src/quiz-play.css`, `src/index.css` (new tokens only), `AGENTS.md` (Design system section: the new tokens),
+  `src/components/ui.ts` and `src/components/ui.test.ts` (initials + celebration + "top %" helpers),
+  `src/assets/trophy.svg` (new, ≤ 8 kB), `docs/design/lap-results-reference.png`, this task's entry.
+  Everything else locked, incl. `../backend_DB`.
+- **Done when:**
+  - Colours only from the F35 palette; new tokens `--color-gold`, `--color-gold-soft`, `--shadow-glow-card`
+    (hero card only), documented in AGENTS.md. Page-level cards use `--glass-fill`, no backdrop-filter.
+  - Lap results: a hero card ("Lap N complete", rank or "Tied 2nd" "of N students", rank-change pill, icon stats
+    "x of y correct so far" and total time). Celebrate (gold rank, gold avatar ring, gold trophy) only when rank ≤ 3
+    and correct/total ≥ 0.6; otherwise a blue target icon and "Keep going – lap N+1 is a fresh start". No own rank:
+    the "Answer a question to get a rank" state. "Top x%" only with 10+ students. Podium only with 3+ rows; rows as
+    rounded glowing cards, gold/silver/bronze numbers for 1–3, own row with a "You" badge. One initials helper
+    everywhere (full or short names give the same initials). Countdown bar (gradient, soft glow, lightning icon):
+    "Lap N+1 starts in X s" when the next lap is unlocked, else "Back to the waiting room in X s"; a "Continue"
+    button moves on now.
+  - Waiting: "Lap N of M" with a Live / Reconnecting pill and a segmented lap bar; an hourglass with a slow pulse;
+    "Your progress so far" (rank, x of y correct) from the ranking held (hidden if none); dots for the lap just
+    played, answered vs missed, only when known on this device (hidden after a reload); "Your lecturer opens the
+    next lap. Keep this page open."
+  - Final results: the same hero card and list styles; buttons and logic unchanged.
+  - No sidebar, new pages, routes or confetti. Transform/opacity animation only, off under reduced motion; solid
+    under reduced transparency / more contrast. 360 px with no sideways scroll; WCAG AA on all text (gold-on-navy
+    and white-on-gradient ratios reported). Lighthouse mobile on the lap screens: performance ≥ 90,
+    accessibility ≥ 95 (scores reported).
+  - Tests: celebration rule (rank and 60 % edges), podium threshold, top-% threshold, initials (full and short),
+    countdown text (unlocked / locked). `pnpm test`, `tsc`, `pnpm build`, `pnpm e2e` pass; checked in Chrome at
+    360 and 390 px with 1 and with 3+ students, a good and a poor score.
+- **Status:** done
+- **Notes:**
+  - `docs/design/lap-results-reference.png` was not in the repository, so it isn't added; the screens follow the
+    written description. Add the image yourself if you want it kept with the task.
+  - Contrast (WCAG AA): gold `#fcd34d` on the navy background 12.4:1, on cards 11.1:1, on the hero gradient
+    4.1–4.7:1 (used there only for the large rank number, ≥ 3:1 for large text; icons and rings ≥ 3:1); white on
+    the hero gradient 5.9–6.7:1; light-theme gold `#92400e` on white 7.1:1. Silver/bronze reuse
+    `--color-text-muted` and `--color-student-orange` (10.7:1 and 7.8:1 on cards).
+  - Lighthouse 12.8 mobile on the production build (real lap with three students): lap results (snapshot, in
+    place) accessibility 100, best practices 100; waiting room (snapshot) accessibility 100; waiting room (page
+    load) performance 99, accessibility 100, best practices 96. The lap-results screen can't be reached by a page
+    load (it only follows a lap), so it has no separate performance score; the page-load score covers its bundle.
+  - Checked in Chrome at 360 and 390 px: 1 student good (trophy, gold, no podium), 1 student poor (target, "Keep
+    going"), 12 students good (podium, Top 17 %, "Up 1", "Lap 2 starts in", Continue → lap 2), 12 students poor
+    ("Tied 7th" on one line, "Down 2", Top 59 %), a timed-out question (dots: 1 answered, 2 missed; hidden after a
+    reload), the final results (same hero and list, buttons unchanged), and with reduced motion + more contrast
+    (inner boxes solid). No sideways scroll, no page errors. The ranking was replaced in the answer responses by the
+    test to get each case; the lap itself was played for real.
+  - The answered/missed marks are one line in the answer callback (recorded next to the queue add); the queue,
+    question and SSE logic are unchanged. `BetweenLaps` (F40) still shows while answers are being saved.
+  - Found, not changed: `api/history.ts` has its own `initials` for the profile avatar (locked here; the new
+    `components/ui.ts` helper gives the same result for full names). The old `.own-rank-card`, `.ranking-podium`,
+    `.next-lap-countdown` and `RankRow` styles are now unused by these screens. "Provisional" shows in the hero only
+    on lap screens (the final page already has it in its header).
+  - 268 unit tests (5 new), `tsc`, `pnpm build` and `pnpm e2e` pass.

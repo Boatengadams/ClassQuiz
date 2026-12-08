@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { buttonClassName, nextFocusInTrap, toastRole } from "./ui";
+import {
+  buttonClassName,
+  celebrates,
+  countdownText,
+  initials,
+  nextFocusInTrap,
+  showsPodium,
+  toastRole,
+  topPercent,
+} from "./ui";
 
 describe("buttonClassName", () => {
   it("defaults to primary, md, default state", () => {
@@ -56,5 +65,43 @@ describe("toastRole", () => {
     expect(toastRole("error")).toBe("alert");
     expect(toastRole("success")).toBe("status");
     expect(toastRole("info")).toBe("status");
+  });
+});
+
+describe("F41: lap results helpers", () => {
+  it("gives the same initials to a full name and the short form classmates see", () => {
+    expect(initials("Kwame Yaw Asante")).toBe("KA");
+    expect(initials("Kwame A.")).toBe("KA");
+    expect(initials("  ama   mensah ")).toBe("AM");
+    expect(initials("Efua")).toBe("E");
+    expect(initials("O'Neil-Boateng K.")).toBe("OK");
+    expect(initials("")).toBe("?");
+    expect(initials(null)).toBe("?");
+  });
+
+  it("celebrates only a top-3 rank with at least 60% correct", () => {
+    expect(celebrates(3, 6, 10)).toBe(true);
+    expect(celebrates(1, 3, 5)).toBe(true); // exactly 60%
+    expect(celebrates(4, 10, 10)).toBe(false); // rank 4
+    expect(celebrates(1, 5, 9)).toBe(false); // 55.6%
+    expect(celebrates(2, 0, 0)).toBe(false); // nothing answered
+    expect(celebrates(0, 5, 5)).toBe(false);
+  });
+
+  it("shows a podium from 3 rows", () => {
+    expect(showsPodium(2)).toBe(false);
+    expect(showsPodium(3)).toBe(true);
+  });
+
+  it("gives a top percent only with 10 or more students", () => {
+    expect(topPercent(1, 9)).toBeNull();
+    expect(topPercent(1, 10)).toBe(10);
+    expect(topPercent(3, 40)).toBe(8);
+    expect(topPercent(1, 500)).toBe(1);
+  });
+
+  it("says where the countdown leads", () => {
+    expect(countdownText(1, true, 12)).toBe("Lap 2 starts in 12 s");
+    expect(countdownText(1, false, 5)).toBe("Back to the waiting room in 5 s");
   });
 });

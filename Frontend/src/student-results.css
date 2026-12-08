@@ -814,3 +814,484 @@
   background: var(--glass-fill);
   box-shadow: var(--glass-highlight), var(--shadow-sm);
 }
+
+/* ── F41: lap results, waiting room and final results in the sky-blue glass style ──
+   Colours come only from tokens. Page-level cards use --glass-fill (no backdrop-filter). Motion is transform-only
+   (pages never start at opacity 0) and stops under prefers-reduced-motion. */
+
+.lap-results-screen,
+.final-results-screen {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.results-plain-title {
+  margin: 0;
+  font: var(--type-title);
+}
+
+/* the hero card: the one place --shadow-glow-card is used; white text on the gradient is 5.9–6.7:1 */
+.results-hero {
+  position: relative;
+  display: grid;
+  gap: var(--space-4);
+  overflow: hidden;
+  padding: var(--space-5);
+  border: 1px solid rgb(255 255 255 / 16%);
+  border-radius: var(--radius-lg);
+  background: var(--gradient-primary);
+  box-shadow: var(--glass-highlight), var(--shadow-glow-card);
+  color: var(--color-on-gradient);
+  animation: results-rise var(--duration-spring) var(--ease-spring) both;
+}
+
+.results-hero::after {
+  /* a soft light in the corner, like the reference's glow */
+  position: absolute;
+  inset: -40% -30% auto auto;
+  width: 70%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(255 255 255 / 18%), transparent);
+  pointer-events: none;
+  content: "";
+}
+
+.results-hero__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.results-hero__title {
+  margin: 0;
+  font: var(--type-label);
+  letter-spacing: 0.02em;
+}
+
+.results-hero__pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.results-hero__badge,
+.rank-change-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 var(--space-3);
+  border: 1px solid rgb(255 255 255 / 30%);
+  border-radius: var(--radius-full);
+  background: rgb(4 8 24 / 22%);
+  color: var(--color-on-gradient);
+  font: var(--type-caption);
+  font-weight: 700;
+}
+
+.results-hero__main {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.results-hero__rank {
+  display: block;
+  font: 800 var(--text-5xl, 44px) / 1 var(--font-system);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+
+.results-hero__of {
+  display: block;
+  margin-top: var(--space-1);
+  font: var(--type-body);
+}
+
+.results-hero__top-pct {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* one line at any width: the number scales with the screen, "Tied 2nd" a step smaller */
+.results-hero__rank {
+  font-size: clamp(34px, 11vw, 44px);
+  white-space: nowrap;
+}
+
+.results-hero__rank.is-tied {
+  font-size: clamp(26px, 8vw, 34px);
+}
+
+.results-hero__mark {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border: 2px solid rgb(255 255 255 / 45%);
+  border-radius: 50%;
+  background: rgb(4 8 24 / 20%);
+  color: var(--color-on-gradient);
+}
+
+.results-hero__mark.is-corner {
+  width: 44px;
+  height: 44px;
+}
+
+.results-hero__note {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  font: var(--type-body);
+  font-weight: 600;
+}
+
+.results-hero__stats {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.results-hero__stats > div {
+  padding: var(--space-3);
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: var(--radius-md);
+  background: rgb(4 8 24 / 22%);
+}
+
+.results-hero__stats dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: var(--type-caption);
+}
+
+.results-hero__stats dd {
+  margin: var(--space-1) 0 0;
+  font: 800 var(--text-xl, 20px) / 1.2 var(--font-system);
+  font-variant-numeric: tabular-nums;
+}
+
+/* a celebrated rank: gold number (large text, 4.1–4.7:1 on the gradient), gold ring and trophy */
+.results-hero.is-celebrating .results-hero__rank {
+  color: var(--color-gold);
+}
+
+.results-trophy {
+  width: 56px;
+  height: 56px;
+  background: var(--color-gold);
+  -webkit-mask: url("./assets/trophy.svg") center / contain no-repeat;
+  mask: url("./assets/trophy.svg") center / contain no-repeat;
+  filter: drop-shadow(0 4px 10px rgb(4 8 24 / 35%));
+  animation: results-trophy var(--duration-spring) var(--ease-spring) 120ms both;
+}
+
+/* avatars: one initials helper (components/ui.ts) for every row */
+.results-avatar {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 2px solid var(--glass-border);
+  border-radius: 50%;
+  background: var(--color-primary-light);
+  color: var(--color-primary-dark);
+  font: 800 var(--text-sm, 14px) / 1 var(--font-system);
+}
+
+.results-hero .results-avatar {
+  width: 56px;
+  height: 56px;
+  border-color: rgb(255 255 255 / 55%);
+  background: rgb(4 8 24 / 24%);
+  color: var(--color-on-gradient);
+  font-size: var(--text-lg, 18px);
+}
+
+.results-hero .results-avatar.is-gold {
+  border: 3px solid var(--color-gold);
+  box-shadow: 0 0 0 4px var(--color-gold-soft);
+}
+
+.results-avatar.is-place-1 {
+  border-color: var(--color-gold);
+}
+
+.results-avatar.is-place-2 {
+  border-color: var(--color-text-muted);
+}
+
+.results-avatar.is-place-3 {
+  border-color: var(--color-student-orange);
+}
+
+/* the leaderboard */
+.leaderboard {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.leaderboard-podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: var(--space-2);
+}
+
+.podium-spot {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  text-align: center;
+}
+
+.podium-spot strong,
+.podium-spot small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.podium-spot strong {
+  font: var(--type-label);
+}
+
+.podium-spot small {
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.podium-step {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  margin-top: var(--space-1);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: var(--glass-fill);
+  box-shadow: var(--glass-highlight);
+  font: 800 var(--text-2xl, 24px) / 1 var(--font-system);
+}
+
+.podium-spot.is-place-1 .podium-step {
+  height: 76px;
+  color: var(--color-gold);
+  background: var(--color-gold-soft);
+  box-shadow: var(--glass-highlight), 0 0 24px var(--color-gold-soft);
+}
+
+.podium-spot.is-place-2 .podium-step {
+  height: 58px;
+  color: var(--color-text-muted);
+}
+
+.podium-spot.is-place-3 .podium-step {
+  height: 46px;
+  color: var(--color-student-orange);
+}
+
+.podium-spot.is-place-1 .results-avatar {
+  width: 52px;
+  height: 52px;
+  box-shadow: 0 0 0 4px var(--color-gold-soft);
+}
+
+.leaderboard-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.leaderboard-title h2 {
+  margin: 0;
+  font: var(--type-title);
+}
+
+.leaderboard-title span {
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.leaderboard-rows {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.leaderboard-row {
+  display: grid;
+  grid-template-columns: 28px auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 60px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  background: var(--glass-fill);
+  box-shadow: var(--glass-highlight), var(--shadow-sm);
+  animation: results-rise var(--duration-spring) var(--ease-spring) both;
+}
+
+.leaderboard-row:nth-child(2) { animation-delay: 30ms; }
+.leaderboard-row:nth-child(3) { animation-delay: 60ms; }
+.leaderboard-row:nth-child(4) { animation-delay: 90ms; }
+.leaderboard-row:nth-child(n + 5) { animation-delay: 120ms; }
+
+.leaderboard-row__rank {
+  font: 800 var(--text-lg, 18px) / 1 var(--font-system);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+.leaderboard-row.is-place-1 .leaderboard-row__rank { color: var(--color-gold); }
+.leaderboard-row.is-place-2 .leaderboard-row__rank { color: var(--color-text); }
+.leaderboard-row.is-place-3 .leaderboard-row__rank { color: var(--color-student-orange); }
+
+.leaderboard-row__name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow: hidden;
+  font: var(--type-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.leaderboard-row__score {
+  display: grid;
+  justify-items: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.leaderboard-row__score small {
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+/* the student's own row glows softly in the primary colour */
+.leaderboard-row.is-own {
+  border-color: var(--color-primary);
+  background: var(--color-primary-light);
+  box-shadow: var(--glass-highlight), var(--shadow-glow);
+}
+
+.you-badge {
+  flex: 0 0 auto;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font: var(--type-caption);
+  font-weight: 800;
+}
+
+/* the countdown: gradient fill with a soft glow, scaled (transform) as time runs out */
+.lap-countdown {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  background: var(--glass-fill);
+  box-shadow: var(--glass-highlight), var(--shadow-sm);
+}
+
+.lap-countdown__text {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.lap-countdown__text strong {
+  font: var(--type-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.lap-countdown__bolt {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+}
+
+.lap-countdown__track {
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-raised);
+}
+
+.lap-countdown__track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--gradient-primary);
+  box-shadow: var(--shadow-glow);
+  transform-origin: left center;
+  transition: transform 1s linear;
+}
+
+@keyframes results-rise {
+  from { transform: translateY(10px) scale(0.985); }
+  to { transform: none; }
+}
+
+@keyframes results-trophy {
+  from { transform: scale(0.6) rotate(-8deg); }
+  to { transform: none; }
+}
+
+@media (max-width: 380px) {
+  .results-hero { padding: var(--space-4); }
+  .results-hero__main { gap: var(--space-3); }
+  .results-trophy { width: 44px; height: 44px; }
+  .lap-countdown__text { grid-template-columns: auto minmax(0, 1fr); }
+  .lap-countdown__text .button { grid-column: 1 / -1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .results-hero,
+  .results-trophy,
+  .leaderboard-row {
+    animation: none;
+  }
+  .lap-countdown__track span {
+    transition: none;
+  }
+}
+
+/* solid under reduced transparency or more contrast (the tokens already turn the glass solid) */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .results-hero::after {
+    display: none;
+  }
+  .results-hero__stats > div,
+  .results-hero__badge,
+  .rank-change-pill,
+  .results-hero__mark {
+    background: var(--color-primary-strong);
+  }
+}

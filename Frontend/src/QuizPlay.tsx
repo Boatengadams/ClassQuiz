@@ -32,7 +32,12 @@ import type {
   StudentResult,
 } from "./api/types";
 import { downloadQuizSummary } from "./auth";
-import { AnswerReviewScreen, FinalResultsScreen, LapRankingScreen } from "./StudentResults";
+import {
+  AnswerReviewScreen,
+  FinalResultsScreen,
+  LapRankingScreen,
+  WaitingScreen,
+} from "./StudentResults";
 import "./quiz-play.css";
 
 type Screen =
@@ -238,6 +243,8 @@ export default function QuizPlayFlow({
   const resendTimer = useRef<number | null>(null);
   const screenRef = useRef(screen);
   screenRef.current = screen;
+  /** F41: per lap, each question answered (true) or timed out (false) on this device; lost on a reload. */
+  const marks = useRef(new Map<number, boolean[]>());
   /** Laps finished on this device: the event state's `answeredLaps` only changes on the next event. */
   const finished = useRef(new Set<number>());
   const withFinished = (s: PlayState): PlayState => ({
@@ -417,6 +424,7 @@ export default function QuizPlayFlow({
       if (!served) return;
       const question = served.questions[index];
       if (!question) return;
+      marks.current.set(served.lap, [...(marks.current.get(served.lap) ?? []), option !== null]);
       queue.current.add({
         questionId: question.id,
         option: option === null ? null : letterFor(option),
@@ -484,12 +492,27 @@ export default function QuizPlayFlow({
           lap={screen.lap}
           snapshot={ranking}
           offline={offline}
+          nextUnlocked={(state?.unlockedLap ?? 0) > screen.lap}
           onCountdownComplete={afterRanking}
         />
       );
-    case "waiting":
-      // between laps (F40): calm, no spinner or connection talk; the next lap opens here on its own
-      return <BetweenLaps offline={offline} lap={screen.lap} totalLaps={totalLaps} />;
+    case "waiting": {
+      // F41: the waiting room; the answered/missed dots only when this device saw the whole lap
+      const lapMarks = marks.current.get(screen.lap) ?? null;
+      const servedCount = served?.lap === screen.lap ? served.questions.length : null;
+      return (
+        <WaitingScreen
+          offline={offline}
+          lap={screen.lap}
+          totalLaps={totalLaps}
+          live={live}
+          snapshot={ranking}
+          answered={
+            lapMarks && servedCount !== null && lapMarks.length === servedCount ? lapMarks : null
+          }
+        />
+      );
+    }
     case "saving":
       // the answers are being stored: shown as the lap's end, unless they really can't be sent
       return sync === "retrying" ? (

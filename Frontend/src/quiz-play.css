@@ -539,3 +539,185 @@
   color: var(--color-text-muted);
   text-align: center;
 }
+
+/* ── F41: the waiting room between laps ── */
+.waiting-room {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) 0 var(--space-7);
+  text-align: center;
+}
+
+.waiting-room__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.waiting-room__lap {
+  font: var(--type-label);
+}
+
+.live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+  padding: 0 var(--space-3);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-full);
+  font: var(--type-caption);
+  font-weight: 700;
+}
+
+.live-pill > span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.live-pill.is-live { color: var(--color-success); }
+.live-pill.is-reconnecting { color: var(--color-warning); }
+
+.lap-segments {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lap-segments li {
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-raised);
+}
+
+.lap-segments li.is-done {
+  background: var(--gradient-primary);
+  box-shadow: var(--shadow-glow);
+}
+
+.lap-segments li.is-next {
+  background: var(--color-primary-light);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+
+.waiting-room__hourglass {
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 88px;
+  margin-top: var(--space-3);
+  border: 1px solid var(--glass-border);
+  border-radius: 50%;
+  background: var(--glass-fill);
+  box-shadow: var(--glass-highlight), var(--shadow-glow);
+  color: var(--color-primary);
+  animation: hourglass-pulse 2.6s var(--ease-standard) infinite alternate;
+}
+
+@keyframes hourglass-pulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.06); }
+}
+
+.waiting-room h1 {
+  margin: 0;
+  font: var(--type-title);
+}
+
+.waiting-progress {
+  width: 100%;
+  padding: var(--space-4);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  background: var(--glass-fill);
+  box-shadow: var(--glass-highlight), var(--shadow-sm);
+  text-align: start;
+}
+
+.waiting-progress h2 {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-muted);
+  font: var(--type-label);
+}
+
+.waiting-progress dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.waiting-progress dt {
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.waiting-progress dd {
+  margin: var(--space-1) 0 0;
+  font: 800 var(--text-xl, 20px) / 1.2 var(--font-system);
+  font-variant-numeric: tabular-nums;
+}
+
+.waiting-progress dd small {
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.lap-dots {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+}
+
+.lap-dots__label,
+.lap-dots small {
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.lap-dots ol {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lap-dots li {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+
+/* answered vs missed only: never right or wrong before the review */
+.lap-dots li.is-answered {
+  background: var(--color-primary);
+}
+
+.lap-dots li.is-missed {
+  box-shadow: inset 0 0 0 2px var(--color-text-muted);
+}
+
+.waiting-room__note {
+  max-width: 320px;
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .waiting-room__hourglass {
+    animation: none;
+  }
+}

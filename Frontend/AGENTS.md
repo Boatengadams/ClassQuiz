@@ -61,6 +61,10 @@ Tokens and base component styles live in `src/index.css` (F1b). New CSS uses the
 - **Space** `--space-1…7` = 4/8/12/16/24/32/48. **Radius** `--radius-sm/md/lg/full`: controls < cards < dialogs.
   **Shadow** `--shadow-sm` cards, `--shadow-md` raised/hover, `--shadow-lg` dialogs and toasts, `--shadow-glow`
   only for primary buttons and the active tab.
+- **Celebration (F41):** `--color-gold` (top-3 rank numbers, trophy, avatar ring; large text only on the blue hero
+  gradient) and `--color-gold-soft` (its fill), only for a top-3 rank with at least 60 % correct.
+  `--shadow-glow-card` is the hero results card's glow and nothing else's. Silver and bronze places use
+  `--color-text-muted` and `--color-student-orange`.
 - **Type:** Atkinson Hyperlegible Next (self-hosted, `font-display: swap`), chosen so 0/O and 1/l/I differ in
   PINs and index numbers. Sizes `--text-xs…5xl`; roles `--type-display/title/question/body/label/caption`.
 - **Motion:** `--duration-press 90ms` (instant press feedback), `fast 120ms / base 200ms / slow 320ms`,

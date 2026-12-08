@@ -66,3 +66,48 @@ export type ToastTone = "success" | "error" | "info";
 export function toastRole(tone: ToastTone): "alert" | "status" {
   return tone === "error" ? "alert" : "status";
 }
+
+// ── F41: lap results ──
+
+/**
+ * Two initials for an avatar: the first letters of the first and the last word, letters only, so a full name
+ * ("Kwame Yaw Asante") and the short form classmates see ("Kwame A.") give the same "KA". One word gives one.
+ */
+export function initials(name: string | null | undefined): string {
+  const words = (name ?? "")
+    .split(/\s+/)
+    .map((w) => w.replace(/[^\p{L}\p{N}]/gu, ""))
+    .filter(Boolean);
+  if (words.length === 0) return "?";
+  const first = words[0][0];
+  const last = words.length > 1 ? words[words.length - 1][0] : "";
+  return (first + last).toUpperCase();
+}
+
+/** The share of answers that must be correct for a top-3 rank to be celebrated. */
+export const CELEBRATE_SHARE = 0.6;
+
+/** Gold and a trophy only for a top-3 rank with at least 60 % correct: never a trophy on a low score. */
+export function celebrates(rank: number, correct: number, total: number): boolean {
+  return rank >= 1 && rank <= 3 && total > 0 && correct / total >= CELEBRATE_SHARE;
+}
+
+/** "Top x%" needs at least this many students to mean something. */
+export const TOP_PERCENT_MIN_STUDENTS = 10;
+
+/** The whole percent a rank sits in (at least 1), or null with fewer than 10 students. */
+export function topPercent(rank: number, studentCount: number): number | null {
+  if (studentCount < TOP_PERCENT_MIN_STUDENTS || rank < 1) return null;
+  return Math.max(1, Math.ceil((rank / studentCount) * 100));
+}
+
+/** A podium needs three places. */
+export const PODIUM_MIN_ROWS = 3;
+export const showsPodium = (rows: number) => rows >= PODIUM_MIN_ROWS;
+
+/** The countdown line after a lap: straight into the next lap when it is open, else back to the waiting room. */
+export function countdownText(lap: number, nextUnlocked: boolean, seconds: number): string {
+  return nextUnlocked
+    ? `Lap ${lap + 1} starts in ${seconds} s`
+    : `Back to the waiting room in ${seconds} s`;
+}

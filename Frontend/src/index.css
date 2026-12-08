@@ -78,6 +78,11 @@
   --shadow-md: 0 4px 10px rgb(4 8 24 / 38%), 0 12px 28px rgb(4 8 24 / 30%);
   --shadow-lg: 0 18px 44px rgb(2 5 18 / 55%), 0 4px 12px rgb(2 5 18 / 35%);
   --shadow-glow: 0 8px 24px rgb(14 165 233 / 30%);   /* primary buttons and the active tab, nothing else */
+  /* F41: gold for top-3 celebrations (large text, icons, rings; 12.4:1 on the background, 4.1-4.7:1 on the hero
+     gradient, so large text only there), its soft fill, and the hero card's own glow (nothing else uses it). */
+  --color-gold: #fcd34d;
+  --color-gold-soft: rgb(252 211 77 / 16%);
+  --shadow-glow-card: 0 14px 40px rgb(14 165 233 / 24%), 0 2px 10px rgb(29 78 216 / 22%);
 
   /* Glass (F31). Fills are translucent white over the navy background; only floating layers blur.
      Never put a glass surface on another glass surface: nested panels use --color-surface. */
@@ -158,6 +163,9 @@
   --glass-fill: rgb(255 255 255 / 70%);
   --glass-fill-strong: rgb(255 255 255 / 86%);
   --glass-border: rgb(15 26 51 / 10%);
+  --color-gold: #92400e;
+  --color-gold-soft: #fef3c7;
+  --shadow-glow-card: 0 14px 36px rgb(3 105 161 / 20%);
   --shadow-sm: 0 1px 2px rgb(15 26 51 / 8%), 0 2px 8px rgb(15 26 51 / 6%);
   --shadow-md: 0 4px 10px rgb(15 26 51 / 10%), 0 12px 28px rgb(15 26 51 / 10%);
   --shadow-lg: 0 18px 44px rgb(15 26 51 / 18%), 0 4px 12px rgb(15 26 51 / 10%);
