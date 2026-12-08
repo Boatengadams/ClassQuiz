@@ -1041,3 +1041,24 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
 - **Notes:**
   - Chrome renders "Admin? Use the admin portal." at 1280 px and 375 px. 248 unit tests, `tsc` and `pnpm build`
     pass. The other `.account-link` uses (sign-up links) hold only link text, so they were unaffected.
+
+## F37 – Quiz editor: the question list scrolls on wide screens (after AI drafts)
+- **Depends on:** F33
+- **May change:** `src/lecturer.css` (the question list panel's overflow only), this task's Status/Notes (asked
+  for on 8 Dec 2026)
+- **Done when:**
+  - From 1200 px the question list (capped at `100dvh - 220px`) scrolls inside its panel, so every question,
+    including a long batch of AI drafts, can be reached, selected and edited. A later `overflow: hidden` on the
+    panel (rounded corners) had cancelled the scroll.
+  - Phones and tablets keep page scrolling as before.
+  - `pnpm test`, `tsc`, `pnpm build` pass; checked in Chrome at 1280, 1100 and 390 px with 24 AI drafts.
+- **Status:** done
+- **Notes:**
+  - Cause was older than the redesign (commit 103bbb6): the 1024 px block caps the list and sets
+    `overflow-y: auto`, but a later `.question-list-panel, .question-form-panel { overflow: hidden }` won, so from
+    1200 px (1024–1199 px resets the cap) any list taller than the screen was cut off.
+  - Checked in Chrome with 24 AI drafts: before, 3547 px of list in a 580 px panel with no scroll at 1280 px; after,
+    the list scrolls, question 24 opens in the editor and can be edited, also right after a (mocked) AI
+    generation. 1100 px and 390 px were already fine and are unchanged. 248 unit tests, `tsc`, `pnpm build` pass.
+  - Found, not changed: on wide screens the "drafts added" toast can sit over the editor's option D for a few
+    seconds.

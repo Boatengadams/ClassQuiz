@@ -2503,6 +2503,15 @@
   background: var(--color-surface);
 }
 
+/* F37: from 1200 px the list is capped at the screen height (1024 px block above), so it scrolls itself.
+   This sits after the rule above, whose overflow: hidden (for the rounded corners) cancelled that scroll. */
+@media (min-width: 1200px) {
+  .question-list-panel {
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+}
+
 .panel-heading {
   padding: 20px;
   background: color-mix(in srgb, var(--color-primary) 5%, var(--color-surface));
