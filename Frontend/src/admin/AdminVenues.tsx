@@ -5,6 +5,8 @@ import { SkeletonList } from "../components/Skeleton";
 import { ToastItem, ToastRegion } from "../components/Toast";
 import { createVenue, deleteVenue, listVenues, updateVenue } from "./venueApi";
 import {
+  DEFAULT_MARGIN_M,
+  validateMargin,
   cornersToPolygon,
   parsePastedGeoJson,
   polygonToCorners,
@@ -17,9 +19,22 @@ import {
 
 const VenueMap = lazy(() => import("./VenueMap"));
 
-type Draft = { id: string | null; name: string; corners: Corner[] | null; key: string };
+/** `margin` is the text in the margin field (whole metres, 0–100). */
+type Draft = {
+  id: string | null;
+  name: string;
+  corners: Corner[] | null;
+  margin: string;
+  key: string;
+};
 
-const NEW_DRAFT = (): Draft => ({ id: null, name: "", corners: null, key: `new-${Date.now()}` });
+const NEW_DRAFT = (): Draft => ({
+  id: null,
+  name: "",
+  corners: null,
+  margin: String(DEFAULT_MARGIN_M),
+  key: `new-${Date.now()}`,
+});
 
 /**
  * /admin/venues: admins draw and edit venue outlines. Shown inside the admin portal (AdminApp), which signs the
@@ -29,7 +44,7 @@ export default function AdminVenues({ offline }: { offline: boolean }) {
   const [venues, setVenues] = useState<Venue[] | null>(null);
   const [loadError, setLoadError] = useState("");
   const [draft, setDraft] = useState<Draft>(NEW_DRAFT);
-  const [errors, setErrors] = useState<VenueFormErrors & { form?: string }>({});
+  const [errors, setErrors] = useState<VenueFormErrors & { form?: string; margin?: string }>({});
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -60,6 +75,7 @@ export default function AdminVenues({ offline }: { offline: boolean }) {
       id: venue.id,
       name: venue.name,
       corners: polygonToCorners(venue.area),
+      margin: String(venue.marginM),
       key: `${venue.id}-${venue.updatedAt}`,
     });
     setErrors({});
@@ -74,11 +90,16 @@ export default function AdminVenues({ offline }: { offline: boolean }) {
   async function save(event: FormEvent) {
     event.preventDefault();
     const found = validateVenue(draft.name, draft.corners);
-    setErrors(found);
-    if (found.name || found.area || !draft.corners) return;
+    const margin = validateMargin(draft.margin);
+    setErrors({ ...found, margin: "error" in margin ? margin.error : undefined });
+    if (found.name || found.area || !draft.corners || "error" in margin) return;
     setSaving(true);
     try {
-      const body = { name: draft.name.trim(), area: cornersToPolygon(draft.corners) };
+      const body = {
+        name: draft.name.trim(),
+        area: cornersToPolygon(draft.corners),
+        marginM: margin.margin,
+      };
       const saved = draft.id ? await updateVenue(draft.id, body) : await createVenue(body);
       setVenues((list) => {
         const rest = (list ?? []).filter((v) => v.id !== saved.id);
@@ -162,7 +183,9 @@ export default function AdminVenues({ offline }: { offline: boolean }) {
                     onClick={() => open(venue)}
                   >
                     <span>{venue.name}</span>
-                    <small>{venue.area.coordinates[0].length - 1} corners</small>
+                    <small>
+                      {venue.area.coordinates[0].length - 1} corners · {venue.marginM} m margin
+                    </small>
                   </button>
                 </li>
               ))}
@@ -174,8 +197,8 @@ export default function AdminVenues({ offline }: { offline: boolean }) {
           <div className="venue-editor__head">
             <h2>{draft.id ? "Edit venue" : "New venue"}</h2>
             <p>
-              Draw the outline with the polygon or rectangle tool, then drag the corners to fit the
-              building. Drawing a new shape replaces the old one.
+              Tap the corners of the room on the map, or stand at each corner and add it where you
+              stand. Drag corners to fit, then test a spot before saving.
             </p>
           </div>
           {errors.form && (
@@ -195,11 +218,28 @@ export default function AdminVenues({ offline }: { offline: boolean }) {
               setErrors((e) => ({ ...e, name: undefined }));
             }}
           />
+          <TextInput
+            label="Margin around the outline (metres)"
+            inputMode="numeric"
+            maxLength={3}
+            value={draft.margin}
+            error={errors.margin}
+            hint="Phones are often 10–40 m off indoors. Check-in also accepts this distance outside the outline (shaded on the map). 20 m suits most rooms."
+            onInput={(event) => {
+              const margin = event.currentTarget.value;
+              setDraft((d) => ({ ...d, margin }));
+              setErrors((e) => ({ ...e, margin: undefined }));
+            }}
+          />
           <div className={`venue-map-frame ${errors.area ? "has-error" : ""}`}>
             <Suspense fallback={<div className="venue-map venue-map--loading">Loading map</div>}>
               <VenueMap
                 key={draft.key}
                 initial={draft.corners}
+                marginM={(() => {
+                  const m = validateMargin(draft.margin);
+                  return "margin" in m ? m.margin : 0;
+                })()}
                 label={`Map for ${draft.name || "the new venue"}`}
                 onChange={(corners) => {
                   setDraft((d) => ({ ...d, corners }));

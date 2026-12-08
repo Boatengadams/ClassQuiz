@@ -1096,3 +1096,44 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     wording).
   - Found, not changed: the old `.checkin-location*` card styles in `student-flow.css` are now unused. The
     project rule "show the accuracy to the student" (AGENTS.md) now holds only through the map's accuracy circle.
+
+## F39 – Geofence: a margin on every map, a touch-friendly outline editor, "test a spot", live student location
+- **Depends on:** B19 (contract), F23, F25, F38
+- **May change:** `src/api/schema.d.ts` (`pnpm gen:api`), `src/admin/VenueMap.tsx`, `src/admin/AdminVenues.tsx`,
+  `src/admin/venueApi.ts`, `src/admin/venueGeo.ts`, `src/admin/venueGeo.test.ts`, `src/admin/admin.css` (venue
+  styles), `src/components/RoomMap.tsx`, `src/components/RoomMap.css`, `src/lecturer/LectureRoomCard.tsx` (pass the
+  margin), `src/student/CheckIn.tsx`, `src/api/checkin.ts` (location reading only), `src/api/checkin.test.ts`, this
+  task's Status/Notes (asked for on 8 Dec 2026. Decisions: margin per room (default 20 m); GPS limit stays 50 m;
+  admin tools: corners always draggable, add a corner where I stand, undo/redo, test a spot; students: live
+  location that keeps the best reading)
+- **Done when:**
+  - Admin venue editor: corners are always draggable (no edit mode), "+" handles between corners add one, a
+    selected corner can be removed; tapping the empty map adds corners until there are 3; "Start with a box" places
+    a small square at the map centre. Undo and redo step through every change. "Add corner where I stand" drops a
+    corner at the best of the live readings (after the selected corner, else at the end). "Test a spot" sends the
+    tapped point, or the admin's live location, to `POST /venues/check-point` and shows inside / within the margin
+    / outside with the distance. Touch targets are 44 px.
+  - The admin sets the margin (0–100 m, default 20) per venue; every map draws it as a shaded band round the outline.
+  - Students: the check-in screen tracks the location while it's open (watchPosition) and uses the most accurate
+    reading of the last 30 s; the map's dot moves live without jumping the view; Refresh restarts tracking; tracking
+    stops when the screen closes. A refused location reading isn't reused. No metres are shown to students.
+  - `pnpm gen:api`, `pnpm test`, `tsc`, `pnpm build`, `pnpm e2e` pass; checked in Chrome (admin desktop and phone,
+    student phone).
+- **Status:** done
+- **Notes:**
+  - The editor is plain Leaflet now (numbered corner handles, "+" handles, a toolbar above the map); Geoman is no
+    longer imported. `@geoman-io/leaflet-geoman-free` is still in `package.json` (not in this task's list), and the
+    old `.leaflet-pm-toolbar` / `.venue-map-locate` rules in `admin.css` are unused.
+  - "Add corner where I stand" goes after the selected corner, else into the edge it lengthens least (so it never
+    joins the far side of the room); the new corner is selected, so walking round the room adds corners in order.
+    It uses the best reading of the last 5 s.
+  - Bugs found and fixed while checking in Chrome: a corner drag was dropped because selecting at drag start
+    redrew the layers mid-drag (now selected on release); "Start with a box" zoomed with an animation while the
+    layers were redrawn (now instant); a class change on the map element wiped Leaflet's own classes and blanked the
+    map ("Test a spot" now marks the wrapper). Live tracking keeps going through brief "unavailable"/"timeout"
+    errors once it has a reading; only "blocked" stops it.
+  - Checked in Chrome against the local backend: box → drag (moved 42 px) → undo/redo → "+" → remove → margin 25 →
+    create; list shows "4 corners · 25 m margin"; test a spot: centre "Inside", far "Outside, 118 m", where I stand
+    "Within the margin"; add corner where I stand fits into the nearest edge; phone (390 px, touch): tools ≥ 44 px,
+    tapping "+" adds a corner; student 12–15 m outside a 25 m-margin room: map shows the band, the dot moves live,
+    check-in accepted and stored as inside. No page errors. 260 unit tests, `tsc`, `pnpm build`, `pnpm e2e` pass.

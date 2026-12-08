@@ -9,14 +9,17 @@ import {
   checkInVenue,
   normalizeCode,
   outlinePoints,
-  readLocation,
   roomLookupCode,
   validateCheckIn,
+  bestFix,
+  watchLocation,
   CODE_PATTERN,
+  FIX_WINDOW_MS,
+  LocationError,
   type CheckInFormErrors,
   type CheckInProblem,
-  type Fix,
   type MapPoint,
+  type TimedFix,
 } from "../api/checkin";
 import type { CheckInResult } from "../api/types";
 import Modal from "../components/Modal";
@@ -28,26 +31,27 @@ const RoomMap = lazy(() => import("../components/RoomMap"));
 /** The lecture of the code typed: looked up while the student types their index number. */
 type Lookup =
   | { code: string; state: "loading" }
-  | { code: string; state: "ready"; name: string; outline: MapPoint[] }
+  | { code: string; state: "ready"; name: string; outline: MapPoint[]; marginM: number }
   | { code: string; state: "failed" };
 
-/** A reading older than this is taken again before sending. */
-const FIX_MAX_AGE_MS = 30_000;
+/** How long Check in waits for a first reading after tracking restarts. */
+const FIRST_FIX_WAIT_MS = 15_000;
 
+/** `done` holds the best reading of the last 30 s (F39: tracked live while the screen is open). */
 type Reading =
   | { state: "idle" }
   | { state: "reading" }
-  /** `at` decides whether the reading is reused (0 forces a new one); `takenAt` is when it was taken. */
-  | { state: "done"; fix: Fix; at: number; takenAt: number }
+  | { state: "done"; fix: TimedFix }
   | { state: "failed"; message: string };
 
 /** What the server answered when the student is in: a fresh check-in, or one they already had. */
 export type CheckedIn = { result: CheckInResult | null; checkedInAt: string | null };
 
 /**
- * The lecturer's code, the student's index number and their location. Location is required: it is read as soon as
- * the screen opens, and Check in stays off until there is a reading. The student can open it on a map and take a
- * fresh reading. The server makes every decision (inside the room or not); this screen explains each answer.
+ * The lecturer's code, the student's index number and their location. Location is required: it is tracked live
+ * while the screen is open (the most accurate reading of the last 30 s is sent), and Check in waits for a reading.
+ * The student can see it on a map and restart tracking. The server makes every decision (inside the room or not);
+ * this screen explains each answer.
  */
 export default function CheckIn({
   offline,
@@ -94,6 +98,7 @@ export default function CheckIn({
             state: "ready",
             name: venue.venueName,
             outline: outlinePoints(venue.area),
+            marginM: venue.marginM,
           });
       })
       .catch((error: unknown) => {
@@ -128,33 +133,72 @@ export default function CheckIn({
   }, [askIndex]);
   const shownRoom = current?.state === "ready" && current.outline.length >= 3 ? current : null;
 
-  async function locate(): Promise<Fix> {
+  // ── live location (F39) ──
+  const fixes = useRef<TimedFix[]>([]);
+  const stopTracking = useRef<() => void>(() => undefined);
+  /** Check in waiting for the first reading after a restart. */
+  const waiters = useRef<Array<{ ok: (fix: TimedFix) => void; fail: (error: unknown) => void }>>(
+    [],
+  );
+
+  /** (Re)starts tracking from scratch: earlier readings are dropped, so a refused one is never sent again. */
+  function startTracking() {
+    stopTracking.current();
+    fixes.current = [];
     setReading({ state: "reading" });
-    try {
-      const fix = await readLocation();
-      const now = Date.now();
-      setReading({ state: "done", fix, at: now, takenAt: now });
-      return fix;
-    } catch (error) {
-      const found = checkInProblem(error);
-      setReading({ state: "failed", message: found.message });
-      throw error;
-    }
+    stopTracking.current = watchLocation(
+      (fix) => {
+        const now = Date.now();
+        fixes.current = [...fixes.current.filter((f) => now - f.at <= FIX_WINDOW_MS), fix];
+        const best = bestFix(fixes.current, now) ?? fix;
+        setReading({ state: "done", fix: best });
+        const waiting = waiters.current;
+        waiters.current = [];
+        waiting.forEach((w) => w.ok(best));
+      },
+      (error) => {
+        // a slow or briefly lost reading while good ones are coming in doesn't matter (only "blocked" does)
+        if (error.problem !== "denied" && bestFix(fixes.current, Date.now())) return;
+        setReading({ state: "failed", message: checkInProblem(error).message });
+        const waiting = waiters.current;
+        waiters.current = [];
+        waiting.forEach((w) => w.fail(error));
+        if (error.problem === "denied" || error.problem === "unsupported") stopTracking.current();
+      },
+    );
   }
 
-  async function refreshLocation() {
+  /** The reading to send: the best of the last 30 s, or the first one after restarting tracking. */
+  function freshFix(): Promise<TimedFix> {
+    const best = bestFix(fixes.current, Date.now());
+    if (best) return Promise.resolve(best);
+    startTracking();
+    return new Promise((ok, fail) => {
+      const waiter = { ok, fail };
+      waiters.current.push(waiter);
+      window.setTimeout(() => {
+        if (!waiters.current.includes(waiter)) return;
+        waiters.current = waiters.current.filter((w) => w !== waiter);
+        const error = new LocationError("timeout");
+        setReading({ state: "failed", message: checkInProblem(error).message });
+        fail(error);
+      }, FIRST_FIX_WAIT_MS);
+    });
+  }
+
+  function refreshLocation() {
     setProblem(null);
-    try {
-      await locate();
-    } catch {
-      // the location card explains what went wrong
-    }
+    startTracking();
   }
 
-  // location is required: ask for it as soon as the screen opens
+  // location is required: track it while the screen is open, and stop when it closes
   useEffect(() => {
-    void refreshLocation();
-    // once per visit; Refresh location takes a new reading
+    startTracking();
+    return () => {
+      stopTracking.current();
+      waiters.current = [];
+    };
+    // once per visit; Refresh restarts tracking
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -168,13 +212,13 @@ export default function CheckIn({
       if (found.code) codeInput.current?.focus();
       return;
     }
-    if (reading.state !== "done") {
-      void refreshLocation();
+    if (reading.state === "failed") {
+      refreshLocation();
       return;
     }
     setSending(true);
     try {
-      const fix = Date.now() - reading.at < FIX_MAX_AGE_MS ? reading.fix : await locate();
+      const fix = await freshFix();
       const result = await checkIn({
         code: normalizeCode(code),
         indexNumber: indexNumber.trim(),
@@ -196,8 +240,8 @@ export default function CheckIn({
         );
         return;
       }
-      // a refused reading isn't reused: the next try reads again
-      if (next.field === "location") setReading((r) => (r.state === "done" ? { ...r, at: 0 } : r));
+      // a refused reading isn't reused: tracking starts again for the next try
+      if (next.field === "location" && error instanceof ApiError) startTracking();
       if (next.field === "code") setErrors({ code: next.message });
       else if (next.field === "indexNumber") setErrors({ indexNumber: next.message });
       else setProblem(next);
@@ -223,12 +267,7 @@ export default function CheckIn({
         offline={offline}
         corner={corner}
         action={
-          <Button
-            type="submit"
-            form="checkin-form"
-            loading={sending}
-            disabled={offline || (!located && reading.state === "reading")}
-          >
+          <Button type="submit" form="checkin-form" loading={sending} disabled={offline}>
             {label}
           </Button>
         }
@@ -302,7 +341,7 @@ export default function CheckIn({
                   busy={sending}
                   onOpen={() => {
                     setMapOpen(true);
-                    if (reading.state === "failed") void refreshLocation();
+                    if (reading.state === "failed") refreshLocation();
                   }}
                 />
               </div>
@@ -322,7 +361,7 @@ export default function CheckIn({
           title="Your location"
           description={
             shownRoom
-              ? `The outline is ${shownRoom.name}. The dot is your phone's reading; the circle shows how rough it is.`
+              ? `The outline is ${shownRoom.name}; the shaded edge round it counts too. The dot is your phone's live reading; the circle shows how rough it is.`
               : "The dot is your phone's reading; the circle shows how rough it is. Type the lecture code to see the room."
           }
           actions={
@@ -333,7 +372,7 @@ export default function CheckIn({
               <Button
                 loading={reading.state === "reading"}
                 disabled={offline || sending}
-                onClick={() => void refreshLocation()}
+                onClick={refreshLocation}
               >
                 <Icon name="refresh" size={18} /> Refresh location
               </Button>
@@ -350,6 +389,7 @@ export default function CheckIn({
                 <RoomMap
                   className="checkin-map__map"
                   outline={shownRoom?.outline ?? []}
+                  marginM={shownRoom?.marginM ?? 0}
                   reading={reading.fix}
                   label={
                     shownRoom
@@ -371,7 +411,7 @@ export default function CheckIn({
             )}
             <p className="checkin-map__note" aria-live="polite">
               {located
-                ? `Taken at ${new Date(reading.takenAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}. If you're in the room but it looks wrong, move near a window or the door and refresh.`
+                ? `Live · best reading from ${new Date(reading.fix.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}. If you're in the room but it looks wrong, move near a window or the door and refresh.`
                 : ""}
             </p>
           </div>

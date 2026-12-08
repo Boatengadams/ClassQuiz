@@ -9,7 +9,7 @@ const RoomMap = lazy(() => import("../components/RoomMap"));
 
 type Outline =
   | { state: "loading" }
-  | { state: "ready"; points: MapPoint[] }
+  | { state: "ready"; points: MapPoint[]; marginM: number }
   | { state: "failed"; message: string };
 
 /**
@@ -31,7 +31,11 @@ export default function LectureRoomCard({
     let current = true;
     setOutline({ state: "loading" });
     getVenueRecord(venueId)
-      .then((venue) => current && setOutline({ state: "ready", points: outlinePoints(venue.area) }))
+      .then(
+        (venue) =>
+          current &&
+          setOutline({ state: "ready", points: outlinePoints(venue.area), marginM: venue.marginM }),
+      )
       .catch(
         (error) => current && setOutline({ state: "failed", message: lectureErrorMessage(error) }),
       );
@@ -53,6 +57,7 @@ export default function LectureRoomCard({
           <RoomMap
             className="room-card__map"
             outline={outline.points}
+            marginM={outline.marginM}
             label={`Map of ${venueName}`}
           />
         </Suspense>
@@ -83,7 +88,8 @@ export default function LectureRoomCard({
             ))}
       </ul>
       <p className="room-card__note">
-        The outline is the room students must be in. Counts only: student positions aren't shown.
+        Students must be inside the outline or its shaded margin. Counts only: student positions
+        aren't shown.
       </p>
     </Card>
   );

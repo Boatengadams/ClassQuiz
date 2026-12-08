@@ -12,6 +12,8 @@ import {
   LocationError,
   normalizeCode,
   readLocation,
+  bestFix,
+  watchLocation,
   validateCheckIn,
 } from "./checkin";
 import { ApiError } from "./client";
@@ -253,5 +255,62 @@ describe("server answers", () => {
     ).toBe("2026-12-05T09:01:00Z");
     expect(alreadyCheckedInAt(apiError("already_checked_in", 409))).toBeNull();
     expect(alreadyCheckedInAt(apiError("unknown_code", 404))).toBeUndefined();
+  });
+});
+
+describe("F39: live location", () => {
+  const fix = (accuracy: number, at: number) => ({ lat: 6.67, lng: -1.57, accuracy, at });
+
+  it("picks the most accurate reading of the last 30 s, the newest on a tie", () => {
+    const now = 100_000;
+    expect(bestFix([], now)).toBeNull();
+    expect(
+      bestFix([fix(40, now - 5000), fix(12, now - 3000), fix(25, now - 1000)], now)?.accuracy,
+    ).toBe(12);
+    expect(bestFix([fix(12, now - 31_000), fix(25, now - 1000)], now)?.accuracy).toBe(25);
+    expect(bestFix([fix(12, now - 31_000)], now)).toBeNull();
+    expect(bestFix([fix(15, now - 4000), fix(15, now - 2000)], now)?.at).toBe(now - 2000);
+  });
+
+  it("watches with high accuracy, passes readings and errors, and stops", () => {
+    let success: PositionCallback = () => undefined;
+    let failure: PositionErrorCallback = () => undefined;
+    const clearWatch = vi.fn();
+    const geolocation = {
+      watchPosition: vi.fn(
+        (ok: PositionCallback, bad: PositionErrorCallback, options: PositionOptions) => {
+          success = ok;
+          failure = bad;
+          expect(options.enableHighAccuracy).toBe(true);
+          expect(options.maximumAge).toBe(0);
+          return 7;
+        },
+      ),
+      clearWatch,
+    } as unknown as Geolocation;
+    const fixes: number[] = [];
+    const errors: string[] = [];
+    const stop = watchLocation(
+      (f) => fixes.push(f.accuracy),
+      (e) => errors.push(e.problem),
+      geolocation,
+    );
+    success({ coords: { latitude: 6.67, longitude: -1.57, accuracy: 18 } } as GeolocationPosition);
+    failure({ code: 1 } as GeolocationPositionError);
+    failure({ code: 3 } as GeolocationPositionError);
+    expect(fixes).toEqual([18]);
+    expect(errors).toEqual(["denied", "timeout"]);
+    stop();
+    expect(clearWatch).toHaveBeenCalledWith(7);
+  });
+
+  it("says when the browser can't share a location", () => {
+    const errors: LocationError[] = [];
+    watchLocation(
+      () => undefined,
+      (e) => errors.push(e),
+      undefined,
+    )();
+    expect(errors[0].problem).toBe("unsupported");
   });
 });

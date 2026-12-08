@@ -755,3 +755,165 @@
     background: var(--color-surface-raised);
   }
 }
+
+/* ── F39: the outline editor ── */
+.venue-editor-map {
+  display: grid;
+}
+
+.venue-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.venue-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+  justify-content: center;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font: var(--type-label);
+  cursor: pointer;
+  transition: transform var(--duration-press) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+.venue-tools button:hover:not(:disabled) {
+  border-color: var(--color-primary);
+}
+
+.venue-tools button:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.venue-tools button:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.venue-tools button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.venue-tools button.is-on {
+  border-color: var(--color-primary);
+  background: var(--color-primary-light);
+  color: var(--color-primary-dark);
+}
+
+.venue-tools__gap {
+  width: 1px;
+  height: 24px;
+  background: var(--color-border);
+}
+
+.venue-editor-map.is-testing .venue-map {
+  cursor: crosshair;
+}
+
+/* the outline and its margin (a round-joined stroke whose width Leaflet sets: no stroke-width here) */
+.venue-map .venue-outline {
+  fill: var(--color-primary);
+  fill-opacity: 0.2;
+  stroke: var(--color-primary);
+  stroke-width: 3;
+}
+
+.venue-map .venue-margin {
+  stroke: var(--color-primary);
+  stroke-opacity: 0.18;
+}
+
+/* corners: a 44 px target around a 22 px numbered dot */
+.venue-map .venue-corner {
+  display: grid;
+  place-items: center;
+  cursor: grab;
+}
+
+.venue-map .venue-corner span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: var(--color-primary-strong);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 45%);
+  color: #fff;
+  font: 700 11px/1 system-ui, sans-serif;
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.venue-map .venue-corner.is-selected span {
+  transform: scale(1.25);
+  background: var(--color-warning);
+  color: #1f1400;
+}
+
+.venue-map .venue-corner:focus-visible span {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.venue-map .venue-midpoint {
+  display: grid;
+  place-items: center;
+  cursor: copy;
+}
+
+.venue-map .venue-midpoint span {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--color-primary-strong);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 85%);
+  color: var(--color-primary-strong);
+  font: 700 14px/1 system-ui, sans-serif;
+}
+
+/* the tested spot */
+.venue-map .venue-test-pin {
+  stroke: #fff;
+  stroke-width: 3;
+  fill-opacity: 1;
+  fill: var(--color-text-muted);
+}
+
+.venue-map .venue-test-pin.is-inside,
+.venue-map .venue-test-pin.is-margin {
+  fill: var(--color-success);
+}
+
+.venue-map .venue-test-pin.is-outside {
+  fill: var(--color-error);
+}
+
+.venue-test.is-inside,
+.venue-test.is-margin {
+  color: var(--color-success);
+}
+
+.venue-test.is-outside {
+  color: var(--color-error);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .venue-tools button:active:not(:disabled) {
+    transform: none;
+  }
+}

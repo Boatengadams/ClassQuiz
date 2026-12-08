@@ -842,6 +842,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/venues/check-point": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Would check-in count this point as inside this outline?
+         * @description For the admin's "test a spot" while drawing: the outline (saved or not), its margin and a point. The same
+         *     polygon checks as saving a venue and the same rule as check-in (inside the outline, or within the margin of
+         *     its edge). Stores nothing.
+         */
+        post: operations["checkVenuePoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/venues/{venueId}": {
         parameters: {
             query?: never;
@@ -1045,7 +1067,7 @@ export interface paths {
          *        with that index → `not_enrolled`
          *     4. Under the attempt limit (5 failed attempts per student per session) → `too_many_attempts`
          *     5. `accuracy` ≤ 50 m → `gps_accuracy_too_low`
-         *     6. The point is inside the venue polygon → `outside_venue`
+         *     6. The point is inside the venue polygon, or within its `marginM` metres of the edge → `outside_venue`
          *
          *     Then one insert, unique per (session, student) → `already_checked_in`. Failures at steps 3, 5 and 6 count
          *     as attempts. Only the inside/outside result, the accuracy and the location rounded to 3 decimals are
@@ -1926,13 +1948,35 @@ export interface components {
         VenueInput: {
             name: string;
             area: components["schemas"]["GeoJsonPolygon"];
+            /**
+             * @description Metres around the outline that still count as inside, for indoor GPS drift. Left out: 20 on create,
+             *     unchanged on update.
+             */
+            marginM?: number;
         };
         Venue: {
             id: string;
             name: string;
             area: components["schemas"]["GeoJsonPolygon"];
+            /** @description Metres around the outline that count as inside. */
+            marginM: number;
             /** Format: date-time */
             updatedAt: string;
+        };
+        VenuePointCheck: {
+            area: components["schemas"]["GeoJsonPolygon"];
+            marginM: number;
+            lat: number;
+            lng: number;
+        };
+        VenuePointResult: {
+            /**
+             * @description `inside` the outline, within the `margin`, or `outside` both. Check-in accepts the first two.
+             * @enum {string}
+             */
+            result: "inside" | "margin" | "outside";
+            /** @description Metres from the point to the outline's edge; 0 when inside. */
+            distanceM: number;
         };
         /** @enum {string} */
         LectureSessionStatus: "open" | "closed";
@@ -2045,6 +2089,8 @@ export interface components {
         CheckInVenue: {
             venueName: string;
             area: components["schemas"]["GeoJsonPolygon"];
+            /** @description Metres around the outline that count as inside. */
+            marginM: number;
         };
         LectureLive: {
             lectureSessionId: string;
@@ -4439,6 +4485,33 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    checkVenuePoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VenuePointCheck"];
+            };
+        };
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VenuePointResult"];
+                };
+            };
+            400: components["responses"]["InvalidPolygon"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
         };
     };
     getVenue: {

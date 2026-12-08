@@ -38,3 +38,11 @@
   width: var(--touch-target);
   height: var(--touch-target);
 }
+
+/* F39: the margin, a shaded band round the outline. Its width (metres → pixels) is set on the element by Leaflet,
+   so no stroke-width here. */
+.room-map .room-map-margin {
+  stroke: var(--color-primary);
+  stroke-opacity: 0.18;
+  stroke-dasharray: none;
+}

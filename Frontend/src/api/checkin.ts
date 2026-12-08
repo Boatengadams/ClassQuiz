@@ -115,6 +115,64 @@ export function readLocation(
   });
 }
 
+/** A reading with when it was taken (ms since epoch). */
+export type TimedFix = Fix & { at: number };
+
+/** Readings older than this aren't used for check-in. */
+export const FIX_WINDOW_MS = 30_000;
+
+/**
+ * The reading to send: the most accurate one taken in the last 30 s (the newest when two are equally accurate).
+ * Phones often improve over a few seconds indoors, and an early rough reading shouldn't win. Null when there is none.
+ */
+export function bestFix(fixes: TimedFix[], now: number, windowMs = FIX_WINDOW_MS): TimedFix | null {
+  let best: TimedFix | null = null;
+  for (const fix of fixes) {
+    if (now - fix.at > windowMs) continue;
+    if (
+      !best ||
+      fix.accuracy < best.accuracy ||
+      (fix.accuracy === best.accuracy && fix.at > best.at)
+    )
+      best = fix;
+  }
+  return best;
+}
+
+/**
+ * Live, high-accuracy readings while the check-in screen is open (F39). Returns a stop function. Errors after a
+ * reading has arrived are passed on too; the screen decides whether they matter. Never decides inside/outside.
+ */
+export function watchLocation(
+  onFix: (fix: TimedFix) => void,
+  onError: (error: LocationError) => void,
+  geolocation: Geolocation | undefined = typeof navigator === "undefined"
+    ? undefined
+    : navigator.geolocation,
+): () => void {
+  if (!geolocation) {
+    onError(new LocationError("unsupported"));
+    return () => undefined;
+  }
+  const id = geolocation.watchPosition(
+    (position) =>
+      onFix({
+        lat: position.coords.latitude,
+        lng: position.coords.longitude,
+        accuracy: position.coords.accuracy,
+        at: Date.now(),
+      }),
+    (error) =>
+      onError(
+        new LocationError(
+          error.code === 1 ? "denied" : error.code === 3 ? "timeout" : "unavailable",
+        ),
+      ),
+    { enableHighAccuracy: true, timeout: 20_000, maximumAge: 0 },
+  );
+  return () => geolocation.clearWatch(id);
+}
+
 export type AccuracyLevel = "good" | "fair" | "poor";
 
 export function accuracyLevel(accuracy: number): AccuracyLevel {

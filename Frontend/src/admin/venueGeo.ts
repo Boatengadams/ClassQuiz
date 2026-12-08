@@ -176,3 +176,147 @@ export function locationProblem(code: number): string {
     return "Your location took too long. Move near a window or outside and try again.";
   return "Your location isn't available right now. Turn on location on this device and try again.";
 }
+
+// ── F39: margin, corner editing and undo/redo ──
+
+export type VenuePointCheck = components["schemas"]["VenuePointCheck"];
+export type VenuePointResult = components["schemas"]["VenuePointResult"];
+
+/** The server's default and limits for the margin around an outline. */
+export const DEFAULT_MARGIN_M = 20;
+export const MAX_MARGIN_M = 100;
+
+/** A whole number of metres from 0 to 100, or a message. */
+export function validateMargin(value: string): { margin: number } | { error: string } {
+  const text = value.trim();
+  if (!/^\d+$/.test(text)) return { error: "Enter the margin in whole metres, from 0 to 100." };
+  const margin = Number(text);
+  if (margin > MAX_MARGIN_M) return { error: "The margin can be at most 100 m." };
+  return { margin };
+}
+
+/** Insert a corner so it becomes `corners[index]`. */
+export function insertCorner(corners: Corner[], index: number, corner: Corner): Corner[] {
+  const at = Math.max(0, Math.min(index, corners.length));
+  return [...corners.slice(0, at), corner, ...corners.slice(at)];
+}
+
+export function removeCorner(corners: Corner[], index: number): Corner[] {
+  return corners.filter((_, i) => i !== index);
+}
+
+export function moveCorner(corners: Corner[], index: number, corner: Corner): Corner[] {
+  return corners.map((c, i) => (i === index ? corner : c));
+}
+
+/**
+ * The "+" handles: the middle of each edge, with the index a corner inserted there gets. With 3 or more corners
+ * the closing edge (last → first) has one too.
+ */
+export function midpoints(corners: Corner[]): Array<Corner & { index: number }> {
+  if (corners.length < 2) return [];
+  const edges = corners.length >= 3 ? corners.length : 1;
+  const out: Array<Corner & { index: number }> = [];
+  for (let i = 0; i < edges; i++) {
+    const a = corners[i];
+    const b = corners[(i + 1) % corners.length];
+    out.push({ lat: (a.lat + b.lat) / 2, lng: (a.lng + b.lng) / 2, index: i + 1 });
+  }
+  return out;
+}
+
+/** Metres of latitude per degree (mean Earth radius 6,371,008.8 m, the server's value). */
+export const METRES_PER_DEGREE = (Math.PI / 180) * 6_371_008.8;
+
+/** A square `size` metres across, centred on `centre`, corners counter-clockwise from south-west. */
+export function boxAround(centre: Corner, size = 20): Corner[] {
+  const dLat = size / 2 / METRES_PER_DEGREE;
+  const dLng = size / 2 / (METRES_PER_DEGREE * Math.cos((centre.lat * Math.PI) / 180));
+  return [
+    { lat: centre.lat - dLat, lng: centre.lng - dLng },
+    { lat: centre.lat - dLat, lng: centre.lng + dLng },
+    { lat: centre.lat + dLat, lng: centre.lng + dLng },
+    { lat: centre.lat + dLat, lng: centre.lng - dLng },
+  ];
+}
+
+/**
+ * The stroke width in pixels that draws `marginM` metres on each side of an edge at this zoom (Web Mercator,
+ * 256 px tiles). A round-joined stroke of this width around the outline is exactly the margin band.
+ */
+export function marginStrokePx(marginM: number, lat: number, zoom: number): number {
+  const metresPerPixel = (40_075_016.686 * Math.cos((lat * Math.PI) / 180)) / 2 ** (zoom + 8);
+  return (2 * marginM) / metresPerPixel;
+}
+
+/** Undo/redo over the outline's corners. Every change goes through `commit`. */
+export type History = { past: Corner[][]; present: Corner[]; future: Corner[][] };
+
+/** Up to this many steps back. */
+export const HISTORY_LIMIT = 100;
+
+export const startHistory = (corners: Corner[]): History => ({
+  past: [],
+  present: corners,
+  future: [],
+});
+
+export function commit(history: History, next: Corner[]): History {
+  if (sameCorners(history.present, next)) return history;
+  return {
+    past: [...history.past, history.present].slice(-HISTORY_LIMIT),
+    present: next,
+    future: [],
+  };
+}
+
+export function undo(history: History): History {
+  const previous = history.past[history.past.length - 1];
+  if (!previous) return history;
+  return {
+    past: history.past.slice(0, -1),
+    present: previous,
+    future: [history.present, ...history.future],
+  };
+}
+
+export function redo(history: History): History {
+  const [next, ...rest] = history.future;
+  if (!next) return history;
+  return { past: [...history.past, history.present], present: next, future: rest };
+}
+
+function sameCorners(a: Corner[], b: Corner[]): boolean {
+  return a.length === b.length && a.every((c, i) => c.lat === b[i].lat && c.lng === b[i].lng);
+}
+
+/** What "test a spot" shows the admin. */
+export function pointResultText(result: VenuePointResult): string {
+  const metres = `${Math.round(result.distanceM)} m`;
+  if (result.result === "inside") return "Inside the outline: check-in accepts it.";
+  if (result.result === "margin")
+    return `Within the margin, ${metres} from the edge: check-in accepts it.`;
+  return `Outside, ${metres} from the edge: check-in refuses it.`;
+}
+
+/**
+ * Where a new corner fits best: the edge it lengthens least (so it joins its neighbours, not the far side of the
+ * room). Returns the index it gets. With fewer than 3 corners it goes at the end.
+ */
+export function bestInsertIndex(corners: Corner[], point: Corner): number {
+  if (corners.length < 3) return corners.length;
+  const cos = Math.cos((point.lat * Math.PI) / 180);
+  const dist = (a: Corner, b: Corner) => Math.hypot((a.lng - b.lng) * cos, a.lat - b.lat);
+  let best = corners.length;
+  let bestCost = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < corners.length; i++) {
+    const a = corners[i];
+    const b = corners[(i + 1) % corners.length];
+    const cost = dist(a, point) + dist(point, b) - dist(a, b);
+    if (cost < bestCost) {
+      bestCost = cost;
+      best = i + 1;
+    }
+  }
+  return best;
+}
