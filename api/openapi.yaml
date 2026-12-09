@@ -2944,7 +2944,14 @@ components:
       type: object
       required: [indexNumber, refNumber, consent, consentVersion]
       properties:
-        indexNumber: { type: string, minLength: 1, maxLength: 30 }
+        indexNumber:
+          type: string
+          minLength: 1
+          maxLength: 30
+          description: |
+            Normalised (NFKC, so full-width digits become 0-9) and trimmed, then it must use only letters, digits,
+            `/` and `-`, like the register; otherwise `400 validation_failed` (`details.fields.indexNumber`), which
+            is not counted as a failed attempt.
         refNumber: { type: string, minLength: 1, maxLength: 30 }
         consent:
           type: boolean

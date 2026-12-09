@@ -14,6 +14,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.regex.Pattern;
 
 /**
  * Google sign-in for students. A Google account ({@code sub}) is linked once to one student by index number +
@@ -44,6 +46,8 @@ public class LinkService {
     static final Duration INDEX_WINDOW = Duration.ofHours(1);
     /** Attempts on one index run one at a time (B26), so simultaneous guesses can't all pass the limit check. */
     private static final int STRIPES = 64;
+    /** The register's index format (CourseDtos.ID_PATTERN), at most 30 characters. */
+    private static final Pattern INDEX = Pattern.compile("^[A-Za-z0-9/-]{1,30}$");
 
     /** What the Google callback does next. */
     public sealed interface GoogleResult {
@@ -116,8 +120,10 @@ public class LinkService {
      * instead of rolling back. Attempts on the same index wait for each other until the previous one has committed
      * (B26), so the limit checks always see every earlier failure. In memory: this holds for one app instance.
      */
-    public Session link(String linkToken, LinkInput in) {
-        String key = in.indexNumber() == null ? "" : in.indexNumber().trim().toLowerCase(Locale.ROOT);
+    public Session link(String linkToken, LinkInput raw) {
+        LinkInput in = new LinkInput(canonicalIndex(raw.indexNumber()), raw.refNumber(), raw.consent(),
+                raw.consentVersion());
+        String key = in.indexNumber().toLowerCase(Locale.ROOT);
         ReentrantLock lock = stripes[Math.floorMod(key.hashCode(), STRIPES)];
         lock.lock();
         try {
@@ -135,6 +141,21 @@ public class LinkService {
         } finally {
             lock.unlock();
         }
+    }
+
+    /**
+     * The index as the register stores it: NFKC (full-width digits become 0-9), trimmed, and only
+     * {@code A-Z a-z 0-9 / -} (the register's own rule), else 400 {@code validation_failed}. The database compares
+     * index numbers ignoring case, accents and width, so this leaves case as the only difference between inputs that
+     * name the same index, and the lock key folds case: every such input waits on the same lock.
+     */
+    static String canonicalIndex(String value) {
+        String index = value == null ? "" : Normalizer.normalize(value, Normalizer.Form.NFKC).strip();
+        if (!INDEX.matcher(index).matches()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "validation_failed", "Some fields are invalid.",
+                    Map.of("fields", Map.of("indexNumber", "only letters, digits, / and -")));
+        }
+        return index;
     }
 
     private Session linkInTransaction(String linkToken, LinkInput in) {

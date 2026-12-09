@@ -1149,8 +1149,15 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - For a frontend task: `linkErrorMessage` says "Wait a few minutes" for `rate_limited`; the wait can now be up
     to an hour (`details.retryAfterSeconds`). Contract types are unchanged (descriptions only), `pnpm gen:api`
     only refreshes the comments.
-  - Tests added in the follow-up: an admin unlink ends the block and the student links at once; 20 simultaneous
-    guesses record exactly 10 failures. 349 backend tests, `./mvnw verify` passes.
+  - **Index spelling, second follow-up (a further security review, same day):** the database compares index
+    numbers ignoring case, accents and character width (`utf8mb4_uca1400_ai_ci`): `９０００００１`, `f3-tést-1` and a
+    trailing space all match the plain index, but each would have used a different lock. The index is now
+    normalised (NFKC, trim) and must match the register's own format (`A-Z a-z 0-9 / -`), else
+    `400 validation_failed`, not counted. Case is then the only difference left, and the lock key folds it.
+    Multi-instance would need a database lock (`GET_LOCK`); like the rate limits, this assumes one instance.
+  - Tests added in the follow-ups: an admin unlink ends the block and the student links at once; 20 simultaneous
+    guesses record exactly 10 failures; full-width digits count against the same index; accented, spaced or
+    zero-width index numbers are refused and not counted. 351 backend tests, `./mvnw verify` passes.
 
 ## B27 – Production database pool size and a Content-Security-Policy header
 - **Depends on:** B11

@@ -230,6 +230,33 @@ class StudentLinkApiTest extends MariaDbTestBase {
     }
 
     @Test
+    void fullWidthDigitsNameTheSameIndexAndCountAgainstItsLimit() throws Exception {
+        StringBuilder wide = new StringBuilder();
+        index.chars().forEach(c -> wide.append(Character.isDigit(c) ? (char) (c - '0' + '０') : (char) c));
+        for (int i = 0; i < 5; i++) {
+            link(pending(sub()), index, "GUESS-" + i, true).andExpect(status().isBadRequest());
+            link(pending(sub()), wide.toString(), "GUESS-W" + i, true).andExpect(status().isBadRequest());
+        }
+        // stored under the register's own spelling, so all 10 count against one index
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM link_attempts WHERE index_number = BINARY ?",
+                Integer.class, index)).isEqualTo(10);
+        link(pending(sub()), " " + wide + " ", "REF-77", true).andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void anIndexOutsideTheRegisterFormatIsRefusedAndNotCounted() throws Exception {
+        for (String bad : new String[] {index + "́", "8 " + index, index + "​", "é" + index}) {
+            link(pending(sub()), bad, "REF-77", true)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("validation_failed"))
+                    .andExpect(jsonPath("$.details.fields.indexNumber").exists());
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM link_attempts WHERE index_number = ?", Integer.class,
+                index)).isZero();
+        link(pending(sub()), index, "REF-77", true).andExpect(status().isOk());
+    }
+
+    @Test
     void theLimitOnOneIndexLeavesOtherIndexesAlone() throws Exception {
         String other = "9" + (System.nanoTime() % 1_000_000_000L);
         addRow(course(), "Kofi Mensah", "REF-88", other);
