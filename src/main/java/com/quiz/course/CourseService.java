@@ -1,11 +1,13 @@
 package com.quiz.course;
 
+import com.quiz.ai.PlainText;
 import com.quiz.common.ApiException;
 import com.quiz.common.AuditService;
 import com.quiz.course.CourseDtos.Course;
 import com.quiz.course.CourseDtos.CourseInput;
 import com.quiz.course.CourseDtos.CourseLecturers;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -183,9 +185,33 @@ public class CourseService {
     private record Clean(String code, String title, String description, String term, Long venueId) {
     }
 
+    /**
+     * Lecturer text is cleaned before it is stored (B23): markup removed with the OWASP sanitizer
+     * ({@link PlainText}), control characters dropped and spaces collapsed; the description keeps its line breaks.
+     */
     private Clean clean(CourseInput in) {
-        String description = in.description() == null || in.description().isBlank() ? null : in.description().trim();
-        return new Clean(in.code().trim(), in.title().trim(), description, in.term().trim(), venue(in.venueId()));
+        String description = block(in.description());
+        return new Clean(line(in.code(), "code"), line(in.title(), "title"), description, line(in.term(), "term"),
+                venue(in.venueId()));
+    }
+
+    /** One line of text, at least 2 characters after cleaning, else 400 {@code validation_failed}. */
+    private static String line(String value, String field) {
+        String clean = PlainText.clean(value).replaceAll("\\p{Cntrl}", " ").strip().replaceAll("\\s{2,}", " ");
+        if (clean.length() < 2) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "validation_failed", "Some fields are invalid.",
+                    Map.of("fields", Map.of(field, "needs at least 2 characters of plain text")));
+        }
+        return clean;
+    }
+
+    /** A block of text with its line breaks and tabs, or null when nothing is left after cleaning. */
+    private static String block(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String clean = PlainText.clean(value).replace("\r\n", "\n").replaceAll("[\\p{Cntrl}&&[^\n\t]]", "").strip();
+        return clean.isEmpty() ? null : clean;
     }
 
     /** The default room: null when absent or blank, else an existing venue's id (404 otherwise). */

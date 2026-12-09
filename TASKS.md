@@ -1064,3 +1064,79 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     read per request; haptics (default, change, another student, lecturer/admin, unlinked, bad body); V15 in
     `FlywayMigrationTest` and `LegacyDatabaseBaselineTest`. 342 backend tests, `./mvnw verify` passes.
   - New files: `identity/StudentSettingsController.java`, `identity/StudentSettingsApiTest.java`.
+
+## B23 – Clean course titles and descriptions with the OWASP sanitizer
+- **Depends on:** B4
+- **May change:** `src/main/java/com/quiz/course/CourseService.java`, `api/openapi.yaml` (CourseInput: say the
+  text is cleaned), `src/test/java/com/quiz/course/CourseTextCleaningTest.java` (new), this task's entry
+  (approved on 9 Dec 2026, from the security test of the same day)
+- **Done when:**
+  - Course code, title and term are cleaned like quiz lines (markup removed with `PlainText`, control characters
+    replaced, spaces collapsed); the description like quiz blocks (line breaks and tabs kept).
+  - Text that is too short after cleaning (code, title or term under 2 characters) is `400 validation_failed`.
+  - Tests: markup and control characters removed on create and update, `AT&T` kept, too short after cleaning
+    refused. `./mvnw verify` passes.
+- **Status:** done
+- **Notes:**
+  - Uses the same `PlainText` cleaner as quizzes, so entities are decoded once (`AT&amp;T` is stored as `AT&T`).
+    Course text is still shown as text, never as HTML, so this keeps markup out of storage and exports.
+  - Courses stored before this task are not re-cleaned; they are cleaned the next time they are saved.
+  - The 400 has the usual shape: `details.fields.<code|title|term>`.
+  - New file: `CourseTextCleaningTest.java`. 342 backend tests, `./mvnw verify` passes.
+
+## B24 – Guava without CVE-2026-102554
+- **Depends on:** B9
+- **May change:** `pom.xml` (dependencyManagement only), this task's entry (approved on 9 Dec 2026)
+- **Done when:**
+  - Guava (through google-genai → google-auth-library) resolves to a version with the fix (33.7.2-android or later).
+  - `trivy fs` reports no HIGH or CRITICAL finding for `pom.xml`. `./mvnw verify` passes.
+- **Status:** todo
+- **Notes:**
+
+## B25 – The k6 load test's seed and cleanup match the schema again
+- **Depends on:** B11, B14
+- **May change:** `load/seed.sql`, `load/cleanup.sql`, this task's entry (approved on 9 Dec 2026)
+- **Done when:**
+  - `load/seed.sql` creates the LOAD999 course with `created_by` and puts the admin in `course_lecturers`
+    (courses have had no `lecturer_id` since V11).
+  - `load/cleanup.sql` removes the `course_lecturers` row too, and leaves no load data behind.
+  - Seed, `k6 run load/checkin.js` and cleanup run against the local dev stack.
+- **Status:** todo
+- **Notes:**
+
+## B26 – A failed-link limit per index number, across Google accounts
+- **Depends on:** B5
+- **May change:** `api/openapi.yaml` (`/students/link`), `src/main/java/com/quiz/identity/LinkService.java`,
+  `src/main/java/com/quiz/identity/StudentRepository.java`, `src/test/java/com/quiz/identity/StudentLinkApiTest.java`,
+  this task's entry (approved on 9 Dec 2026: 10 failed attempts per index per hour)
+- **Done when:**
+  - When an index has had 10 failed link attempts in the last hour, from any Google accounts, a further attempt on
+    it is refused with `429 rate_limited` and `Retry-After` (until the oldest of those 10 is an hour old), before
+    the ref is checked. The existing 3-failure lock per (index + Google account) and the 24 h alert are unchanged.
+  - Tests: 10 failures from different accounts, then the right ref from another account is refused with 429 and
+    Retry-After; it works again after the hour; other indexes are not affected. `./mvnw verify` passes.
+- **Status:** todo
+- **Notes:**
+
+## B27 – Production database pool size and a Content-Security-Policy header
+- **Depends on:** B11
+- **May change:** `src/main/resources/application-prod.properties`, `deploy/Caddyfile`,
+  `src/test/java/com/quiz/ConfigurationTest.java`, this task's entry (approved on 9 Dec 2026)
+- **Done when:**
+  - The prod profile sets the Hikari pool to 20 connections (the load test levelled off at the default 10).
+  - `deploy/Caddyfile` sends a Content-Security-Policy that allows only the app itself plus the two map tile hosts,
+    and blocks framing. The built frontend shows no CSP violations on its main screens.
+  - `./mvnw verify` passes.
+- **Status:** todo
+- **Notes:**
+
+## B28 – Pin the Gemini model
+- **Depends on:** B20
+- **May change:** `src/main/resources/application.properties`, `src/main/java/com/quiz/ai/AiProperties.java`,
+  their tests, this task's entry (approved on 9 Dec 2026)
+- **Done when:**
+  - The default Gemini model is the fixed `gemini-3.8-flash` instead of `gemini-flash-latest`;
+    `APP_AI_GEMINI_MODEL` still overrides it. The comment explains why it is pinned.
+  - `./mvnw verify` passes.
+- **Status:** todo
+- **Notes:**
