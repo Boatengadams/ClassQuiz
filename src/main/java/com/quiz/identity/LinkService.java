@@ -10,7 +10,9 @@ import com.quiz.identity.StudentRepository.RegisterEntry;
 import com.quiz.identity.StudentRepository.Student;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -18,11 +20,13 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Google sign-in for students. A Google account ({@code sub}) is linked once to one student by index number +
  * ref; after that, Google sign-in is automatic. Failed attempts lock that Google account out of that index after
- * 3, and 10 on one index in 24 hours (any accounts) raise an admin alert. Neither ever locks the real student.
+ * 3, and 10 on one index in 24 hours (any accounts) raise an admin alert. 10 on one index within an hour (any
+ * accounts) refuse further attempts on it (B26) until they age out or an admin unlinks.
  */
 @Service
 public class LinkService {
@@ -38,6 +42,8 @@ public class LinkService {
      */
     static final int INDEX_LIMIT = 10;
     static final Duration INDEX_WINDOW = Duration.ofHours(1);
+    /** Attempts on one index run one at a time (B26), so simultaneous guesses can't all pass the limit check. */
+    private static final int STRIPES = 64;
 
     /** What the Google callback does next. */
     public sealed interface GoogleResult {
@@ -69,14 +75,20 @@ public class LinkService {
     private final RateLimiter rateLimiter;
     private final AuditService audit;
     private final Clock clock;
+    private final TransactionTemplate tx;
+    private final ReentrantLock[] stripes = new ReentrantLock[STRIPES];
 
     public LinkService(StudentRepository students, AuthService auth, RateLimiter rateLimiter, AuditService audit,
-                       Clock clock) {
+                       Clock clock, PlatformTransactionManager transactions) {
         this.students = students;
         this.auth = auth;
         this.rateLimiter = rateLimiter;
         this.audit = audit;
         this.clock = clock;
+        this.tx = new TransactionTemplate(transactions);
+        for (int i = 0; i < STRIPES; i++) {
+            stripes[i] = new ReentrantLock();
+        }
     }
 
     /** After Google has confirmed the account: sign in if linked, else start a 10-minute pending link. */
@@ -100,10 +112,32 @@ public class LinkService {
 
     /**
      * Links the pending Google account to the student with this index, if the ref matches every register row
-     * holding the index. Failures are counted even though the request fails, so they must not roll back.
+     * holding the index. Failures are counted even though the request fails, so an {@link ApiException} commits
+     * instead of rolling back. Attempts on the same index wait for each other until the previous one has committed
+     * (B26), so the limit checks always see every earlier failure. In memory: this holds for one app instance.
      */
-    @Transactional(noRollbackFor = ApiException.class)
     public Session link(String linkToken, LinkInput in) {
+        String key = in.indexNumber() == null ? "" : in.indexNumber().trim().toLowerCase(Locale.ROOT);
+        ReentrantLock lock = stripes[Math.floorMod(key.hashCode(), STRIPES)];
+        lock.lock();
+        try {
+            Object outcome = tx.execute(status -> {
+                try {
+                    return linkInTransaction(linkToken, in);
+                } catch (ApiException refused) {
+                    return refused;
+                }
+            });
+            if (outcome instanceof ApiException refused) {
+                throw refused;
+            }
+            return (Session) outcome;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private Session linkInTransaction(String linkToken, LinkInput in) {
         Instant now = clock.instant();
         String tokenHash = linkToken == null || linkToken.isBlank() ? null : Tokens.sha256(linkToken);
         String sub = tokenHash == null ? null : students.pendingSub(tokenHash, now).orElse(null);

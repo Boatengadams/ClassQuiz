@@ -35,6 +35,7 @@ class StudentLinkApiTest extends MariaDbTestBase {
     @Autowired ObjectMapper mapper;
     @Autowired LinkService links;
     @Autowired StudentLinks studentLinks;
+    @Autowired StudentRepository studentRepository;
 
     long lecturer;
     String index;
@@ -171,6 +172,61 @@ class StudentLinkApiTest extends MariaDbTestBase {
                 UPDATE link_attempts SET created_at = created_at - INTERVAL 61 MINUTE
                 WHERE index_number = ? ORDER BY created_at LIMIT 1""", index);
         link(pending(sub()), index, "REF-77", true).andExpect(status().isOk());
+    }
+
+    @Test
+    void anAdminUnlinkEndsTheBlockSoTheStudentCanLinkAtOnce() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            link(pending(sub()), index, "GUESS-" + i, true).andExpect(status().isBadRequest());
+        }
+        link(pending(sub()), index, "REF-77", true).andExpect(status().isTooManyRequests());
+
+        long studentId = studentRepository.ensure(index).id();
+        mvc.perform(post("/admin/students/" + studentId + "/unlink")
+                        .header("Authorization", TestAuth.adminBearer(jwt, jdbc))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of("reason", "Student blocked by failed guesses"))))
+                .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM link_attempts WHERE index_number = ?", Integer.class,
+                index)).isZero();
+        // the history stays in the audit log
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE action = 'student.link_failed' AND target = ?",
+                Integer.class, "index:" + index)).isEqualTo(10);
+
+        link(pending(sub()), index, "REF-77", true).andExpect(status().isOk());
+    }
+
+    @Test
+    void simultaneousGuessesCantGetPastTheLimit() throws Exception {
+        int attempts = 20;
+        java.util.List<String> tokens = new java.util.ArrayList<>();
+        for (int i = 0; i < attempts; i++) {
+            tokens.add(pending(sub()));
+        }
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.List<java.util.concurrent.Future<Integer>> results = new java.util.ArrayList<>();
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(attempts)) {
+            for (int i = 0; i < attempts; i++) {
+                String token = tokens.get(i);
+                String guess = "GUESS-" + i;
+                results.add(pool.submit(() -> {
+                    start.await();
+                    return link(token, index, guess, true).andReturn().getResponse().getStatus();
+                }));
+            }
+            start.countDown();
+            int refused = 0;
+            int failed = 0;
+            for (var r : results) {
+                int code = r.get();
+                if (code == 429) refused++;
+                if (code == 400) failed++;
+            }
+            assertThat(failed).isEqualTo(10);
+            assertThat(refused).isEqualTo(10);
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM link_attempts WHERE index_number = ?", Integer.class,
+                index)).isEqualTo(10);
     }
 
     @Test

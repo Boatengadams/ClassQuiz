@@ -381,8 +381,12 @@ paths:
 
         **Limit per index number (B26):** once an index has had 10 failed attempts in the last hour, from any Google
         accounts, further attempts on it get `429 rate_limited` with `Retry-After` (until the oldest of those 10 is an
-        hour old), before the ref is checked. This stops guessing a ref number with many Google accounts. The
-        trade-off: someone failing on purpose can delay that student's own first link by up to an hour.
+        hour old), before the ref is checked. This stops guessing a ref number with many Google accounts. Attempts on
+        one index are handled one at a time, so simultaneous requests can't get past the limit. The trade-off:
+        someone who knows a student's index can keep failing on purpose (3 tries per Google account) and keep the
+        block going for as long as they keep at it. An admin ends it with
+        `POST /admin/students/{studentId}/unlink`, which clears the index's failed attempts; the student can then
+        link at once.
 
         The consent notice must be accepted (Ghana Data Protection
         Act, Act 843): the consent time and notice version are stored. On success the student is signed in with
@@ -769,8 +773,9 @@ paths:
       summary: Remove the Google link and clear every link lock on this index
       description: |
         Removes the Google link (the student must link again with Google + index + ref) and revokes their refresh
-        tokens. Also clears every Google account's link lock on this index; for a student who isn't linked yet,
-        that is all it does. Audited with the reason.
+        tokens. Also clears every Google account's link lock on this index and its failed link attempts, which
+        ends the per-index limit (B26) and takes the index off `GET /admin/students?alerts=true`; for a student who
+        isn't linked yet, that is all it does. The failed attempts stay in the audit log. Audited with the reason.
       x-roles: [ADMIN]
       parameters: [{ $ref: "#/components/parameters/StudentId" }]
       requestBody:

@@ -167,8 +167,13 @@ public class StudentRepository {
                 indexNumber, Timestamp.from(since), n - 1).stream().findFirst();
     }
 
+    /**
+     * Admin unlink: clears every account's lock on the index and its failed attempts, which also ends the
+     * per-index limit (B26) and the alert. The audit log keeps the history.
+     */
     public void clearFailures(String indexNumber) {
         jdbc.update("DELETE FROM link_failures WHERE index_number = ?", indexNumber);
+        jdbc.update("DELETE FROM link_attempts WHERE index_number = ?", indexNumber);
     }
 
     public int lockedAccounts(String indexNumber, int lockAt) {

@@ -1133,16 +1133,24 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     A refused attempt is not counted, so the hour runs from the failures, not from the refusals.
   - Order of checks: per-account rate limit, then the 3-failure lock (423 stays more specific), then this limit,
     then the ref.
-  - **Trade-off (in the contract):** someone who knows a student's index can fail 10 times on purpose (at most 3
-    per Google account, so 4 accounts) and hold off that student's first link for up to an hour. An admin unlink
-    does not clear it (`link_attempts` is not cleared); it ends on its own after the hour. Linked students are not
-    affected: later sign-ins don't go through linking.
+  - **Trade-off (in the contract), corrected the same day after a security review:** the first version said a
+    stranger could delay a student's first link "by up to an hour". In fact someone who knows the index can keep
+    failing on purpose (3 tries per Google account, so about 4 new accounts an hour) and keep the block going.
+    Follow-up approved on 9 Dec 2026: an admin unlink (`clearFailures`) now also deletes the index's
+    `link_attempts`, which ends the block and the alert at once; the failures stay in the audit log. Linked students
+    are not affected: later sign-ins don't go through linking.
+  - **Race, fixed in the same follow-up:** the limit was checked before the failure was recorded, so simultaneous
+    guesses could all pass. Attempts on one index now run one at a time (64 striped locks, held until the
+    transaction has committed; `link` uses a `TransactionTemplate` instead of `@Transactional` so the lock wraps
+    the commit). With the lock off, 20 simultaneous guesses recorded 16 failures; with it, exactly 10. The lock is
+    in memory, like the rate limits: it holds for one app instance.
   - `tenFailuresOnOneIndexRaiseOneAlert` now makes 10 failures and expects the 11th to be refused (429); it still
     checks there is exactly one alert.
   - For a frontend task: `linkErrorMessage` says "Wait a few minutes" for `rate_limited`; the wait can now be up
     to an hour (`details.retryAfterSeconds`). Contract types are unchanged (descriptions only), `pnpm gen:api`
     only refreshes the comments.
-  - 345 backend tests, `./mvnw verify` passes.
+  - Tests added in the follow-up: an admin unlink ends the block and the student links at once; 20 simultaneous
+    guesses record exactly 10 failures. 349 backend tests, `./mvnw verify` passes.
 
 ## B27 – Production database pool size and a Content-Security-Policy header
 - **Depends on:** B11
