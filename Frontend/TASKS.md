@@ -1412,3 +1412,25 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     quizzes titled "F46 …" and closed lectures in it, as `pnpm e2e` does.
   - 282 unit tests, `tsc`, `pnpm build`, `pnpm e2e` pass. The e2e plays a quiz with the switch off; no e2e covers
     the switch on (`e2e/` is locked for this task).
+
+## F47 – The "admin portal" link on the sign-in screen is a full touch target
+- **Depends on:** F43
+- **May change:** `src/lecturer.css`, this task's entry (approved on 9 Dec 2026, from the security and
+  responsiveness test of the same day)
+- **Done when:**
+  - The "admin portal" link on `/login` is at least 44 px tall (`--touch-target`); the line looks the same.
+  - Checked at 360 and 1280 px. `pnpm build` passes.
+- **Status:** done
+- **Notes:**
+  - One rule: `.account-link a` is an inline-flex box with `min-height: var(--touch-target)`. The link was 82 × 18 px;
+    it is now 82 × 44 px at 360 and 1280 px, the row stays 48 px, nothing scrolls sideways, and it looks as before.
+    The same rule covers any other link inside `.account-link`.
+  - Pure styling, so no new test. 282 unit tests and `pnpm build` pass.
+
+## F48 – Content-Security-Policy on Railway
+- **Depends on:** F43
+- **May change:** `deploy/railway/Caddyfile`, this task's entry (approved on 9 Dec 2026)
+- **Done when:**
+  - The Railway web service sends the same Content-Security-Policy as the backend's `deploy/Caddyfile` (B27).
+- **Status:** todo
+- **Notes:**

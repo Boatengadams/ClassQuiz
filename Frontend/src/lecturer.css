@@ -332,6 +332,13 @@
   text-align: center;
 }
 
+/* F47: the link itself is a full touch target, not just its line of text. */
+.account-link a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target);
+}
+
 .password-hint {
   margin-top: var(--space-2);
   color: var(--color-text-muted);
