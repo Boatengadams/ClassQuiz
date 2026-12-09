@@ -1127,8 +1127,22 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     the ref is checked. The existing 3-failure lock per (index + Google account) and the 24 h alert are unchanged.
   - Tests: 10 failures from different accounts, then the right ref from another account is refused with 429 and
     Retry-After; it works again after the hour; other indexes are not affected. `./mvnw verify` passes.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - Counted from `link_attempts` (every failed link, any account), so it survives a restart and needs no new table.
+    A refused attempt is not counted, so the hour runs from the failures, not from the refusals.
+  - Order of checks: per-account rate limit, then the 3-failure lock (423 stays more specific), then this limit,
+    then the ref.
+  - **Trade-off (in the contract):** someone who knows a student's index can fail 10 times on purpose (at most 3
+    per Google account, so 4 accounts) and hold off that student's first link for up to an hour. An admin unlink
+    does not clear it (`link_attempts` is not cleared); it ends on its own after the hour. Linked students are not
+    affected: later sign-ins don't go through linking.
+  - `tenFailuresOnOneIndexRaiseOneAlert` now makes 10 failures and expects the 11th to be refused (429); it still
+    checks there is exactly one alert.
+  - For a frontend task: `linkErrorMessage` says "Wait a few minutes" for `rate_limited`; the wait can now be up
+    to an hour (`details.retryAfterSeconds`). Contract types are unchanged (descriptions only), `pnpm gen:api`
+    only refreshes the comments.
+  - 345 backend tests, `./mvnw verify` passes.
 
 ## B27 – Production database pool size and a Content-Security-Policy header
 - **Depends on:** B11

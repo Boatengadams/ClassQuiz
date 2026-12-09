@@ -129,11 +129,59 @@ class StudentLinkApiTest extends MariaDbTestBase {
 
     @Test
     void tenFailuresOnOneIndexRaiseOneAlert() throws Exception {
-        for (int i = 0; i < 11; i++) {
+        for (int i = 0; i < 10; i++) {
             link(pending(sub()), index, "WRONG-" + i, true).andExpect(status().isBadRequest());
         }
+        // B26: the 11th attempt within the hour is refused before it counts, so there is still one alert
+        link(pending(sub()), index, "WRONG-10", true).andExpect(status().isTooManyRequests());
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE action = 'student.link_alert' AND target = ?",
                 Integer.class, "index:" + index)).isEqualTo(1);
+    }
+
+    // ── B26: failed-link limit per index number, across Google accounts ──
+
+    @Test
+    void tenFailuresFromManyAccountsStopFurtherGuessesOnThatIndex() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            link(pending(sub()), index, "GUESS-" + i, true).andExpect(status().isBadRequest());
+        }
+        // even the right ref is refused now, from a fresh account, before the ref is checked
+        MockHttpServletResponse res = link(pending(sub()), index, "REF-77", true)
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("rate_limited"))
+                .andReturn().getResponse();
+        long retryAfter = Long.parseLong(res.getHeader("Retry-After"));
+        assertThat(retryAfter).isBetween(3500L, 3601L);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM students WHERE index_number = ? AND google_sub IS NOT NULL",
+                Integer.class, index)).isZero();
+        // refused attempts are not counted as failures
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM link_attempts WHERE index_number = ?", Integer.class,
+                index)).isEqualTo(10);
+    }
+
+    @Test
+    void theIndexOpensAgainOnceTheOldestFailureIsAnHourOld() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            link(pending(sub()), index, "GUESS-" + i, true).andExpect(status().isBadRequest());
+        }
+        link(pending(sub()), index, "REF-77", true).andExpect(status().isTooManyRequests());
+
+        // move the oldest failure just past the hour: 9 failures remain inside the window
+        jdbc.update("""
+                UPDATE link_attempts SET created_at = created_at - INTERVAL 61 MINUTE
+                WHERE index_number = ? ORDER BY created_at LIMIT 1""", index);
+        link(pending(sub()), index, "REF-77", true).andExpect(status().isOk());
+    }
+
+    @Test
+    void theLimitOnOneIndexLeavesOtherIndexesAlone() throws Exception {
+        String other = "9" + (System.nanoTime() % 1_000_000_000L);
+        addRow(course(), "Kofi Mensah", "REF-88", other);
+        for (int i = 0; i < 10; i++) {
+            link(pending(sub()), index, "GUESS-" + i, true).andExpect(status().isBadRequest());
+        }
+        link(pending(sub()), index, "REF-77", true).andExpect(status().isTooManyRequests());
+        link(pending(sub()), other, "REF-88", true).andExpect(status().isOk());
     }
 
     @Test

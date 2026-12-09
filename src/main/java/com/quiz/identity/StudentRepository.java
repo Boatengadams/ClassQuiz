@@ -155,6 +155,18 @@ public class StudentRepository {
         return n == null ? 0 : n;
     }
 
+    /**
+     * When the {@code n}th newest failed attempt on this index since {@code since} was made, or empty when there
+     * are fewer than {@code n}. Used for the per-index limit (B26).
+     */
+    public Optional<Instant> nthNewestFailureSince(String indexNumber, Instant since, int n) {
+        return jdbc.query("""
+                        SELECT created_at FROM link_attempts WHERE index_number = ? AND created_at > ?
+                        ORDER BY created_at DESC LIMIT 1 OFFSET ?""",
+                (rs, i) -> rs.getTimestamp("created_at").toInstant(),
+                indexNumber, Timestamp.from(since), n - 1).stream().findFirst();
+    }
+
     public void clearFailures(String indexNumber) {
         jdbc.update("DELETE FROM link_failures WHERE index_number = ?", indexNumber);
     }

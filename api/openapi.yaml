@@ -379,6 +379,11 @@ paths:
         **Admin alert:** 10 failed attempts on one index within 24 hours, from any accounts, writes an alert to the
         audit log and lists the index under `GET /admin/students?alerts=true`. It never locks anything.
 
+        **Limit per index number (B26):** once an index has had 10 failed attempts in the last hour, from any Google
+        accounts, further attempts on it get `429 rate_limited` with `Retry-After` (until the oldest of those 10 is an
+        hour old), before the ref is checked. This stops guessing a ref number with many Google accounts. The
+        trade-off: someone failing on purpose can delay that student's own first link by up to an hour.
+
         The consent notice must be accepted (Ghana Data Protection
         Act, Act 843): the consent time and notice version are stored. On success the student is signed in with
         `passkeyVerified: false` and must register a passkey next. Audited (link and failed link).

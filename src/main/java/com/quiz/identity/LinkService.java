@@ -32,6 +32,12 @@ public class LinkService {
     static final int ALERT_AFTER = 10;
     static final Duration ALERT_WINDOW = Duration.ofHours(24);
     static final RateLimiter.Limit LINK = new RateLimiter.Limit("student-link", 10, Duration.ofMinutes(10));
+    /**
+     * B26: failed attempts on one index, from any Google accounts, allowed per {@link #INDEX_WINDOW}. Beyond it the
+     * index is refused for everyone until the window moves on, so a ref can't be guessed with many accounts.
+     */
+    static final int INDEX_LIMIT = 10;
+    static final Duration INDEX_WINDOW = Duration.ofHours(1);
 
     /** What the Google callback does next. */
     public sealed interface GoogleResult {
@@ -113,6 +119,10 @@ public class LinkService {
         if (students.failures(index, sub) >= LOCK_AFTER) {
             throw locked();
         }
+        students.nthNewestFailureSince(index, now.minus(INDEX_WINDOW), INDEX_LIMIT).ifPresent(oldest -> {
+            long seconds = Math.max(1, Duration.between(now, oldest.plus(INDEX_WINDOW)).toSeconds() + 1);
+            throw ApiException.rateLimited(seconds);
+        });
         if (students.findByGoogleSub(sub).isPresent()) {
             // this Google account is already linked to another student
             throw alreadyLinked();
