@@ -1432,5 +1432,10 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
 - **May change:** `deploy/railway/Caddyfile`, this task's entry (approved on 9 Dec 2026)
 - **Done when:**
   - The Railway web service sends the same Content-Security-Policy as the backend's `deploy/Caddyfile` (B27).
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - Same header text as `backend_DB/deploy/Caddyfile` (compared with diff). `caddy adapt` (caddy:2 image) accepts the
+    file. The policy was checked in Chrome against `pnpm build` under B27: 0 violations on 19 screens, both map tile
+    hosts load.
+  - Takes effect on the next Railway deploy of the web service. If a new outside host is ever added (a font, an
+    analytics script, another tile server), it must be added to both Caddyfiles or the browser will block it.
