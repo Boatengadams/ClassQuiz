@@ -42,6 +42,12 @@ class ConfigurationTest {
     }
 
     @Test
+    void productionUsesALargerDatabasePool() throws Exception {
+        Properties prod = PropertiesLoaderUtils.loadProperties(new ClassPathResource("application-prod.properties"));
+        assertThat(prod.getProperty("spring.datasource.hikari.maximum-pool-size")).isEqualTo("20");
+    }
+
+    @Test
     void jwtSecretComesOnlyFromTheEnvironment() throws Exception {
         Properties p = PropertiesLoaderUtils.loadProperties(new ClassPathResource("application.properties"));
         assertThat(p.getProperty("app.jwt.secret")).isEqualTo("${JWT_SECRET}");

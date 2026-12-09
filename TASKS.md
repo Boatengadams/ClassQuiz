@@ -1153,8 +1153,22 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - `deploy/Caddyfile` sends a Content-Security-Policy that allows only the app itself plus the two map tile hosts,
     and blocks framing. The built frontend shows no CSP violations on its main screens.
   - `./mvnw verify` passes.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - Pool: `spring.datasource.hikari.maximum-pool-size=20` in the prod profile only; dev keeps 10. **Not measured:**
+    the running dev server is started outside this task, so the 150-student k6 run was not repeated with 20.
+    Re-run `k6 run -e VUS=150 load/checkin.js` on the prod-like stack to confirm.
+  - CSP: `default-src 'self'`, scripts, styles, fonts and API calls from the app only, images also from
+    `data:`/`blob:` and the two tile hosts (`tile.openstreetmap.org`, `server.arcgisonline.com`),
+    `object-src 'none'`, `base-uri`/`form-action 'self'`, `frame-ancestors 'none'`. No `'unsafe-inline'`.
+    Google sign-in is a page navigation, not a form, so `form-action 'self'` doesn't block it.
+  - Checked by serving `pnpm build` with `pnpm preview` on :5173 and adding the header in Chrome: 19 screens
+    (landing, sign-in, sign-up, lecturer quizzes, quiz editor, lectures, reports, courses, a course, classes, admin
+    venues, students, invites, the student home) with 0 CSP violations; a tile from each map host loads, an image
+    from another host is blocked. `caddy adapt` (caddy:2 image) accepts the file. The live check-in map with a
+    student's GPS dot was not opened (needs an open lecture and location).
+  - The Railway Caddyfile gets the same header in F48.
+  - 346 backend tests, `./mvnw verify` passes.
 
 ## B28 – Pin the Gemini model
 - **Depends on:** B20
