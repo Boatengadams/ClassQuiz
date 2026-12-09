@@ -3,8 +3,10 @@
 -- Remove with cleanup.sql. Pipe cleanup.sql in first to run it again: cat cleanup.sql seed.sql | mariadb …
 
 SET @admin := (SELECT id FROM lecturers WHERE role = 'ADMIN' ORDER BY id LIMIT 1);
-INSERT INTO courses (code, title, term, lecturer_id) VALUES ('LOAD999', 'Load test course', 'LOAD', @admin);
+-- Since V11 a course has no lecturer_id: created_by records who made it and course_lecturers who teaches it.
+INSERT INTO courses (code, title, term, created_by) VALUES ('LOAD999', 'Load test course', 'LOAD', @admin);
 SET @course := LAST_INSERT_ID();
+INSERT INTO course_lecturers (course_id, lecturer_id) VALUES (@course, @admin);
 
 -- about 220 m × 220 m around (6.6745, -1.5725); x = longitude, y = latitude
 INSERT INTO venues (name, area) VALUES ('Load test hall', ST_GeomFromText(

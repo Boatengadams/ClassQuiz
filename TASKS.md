@@ -1105,8 +1105,16 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     (courses have had no `lecturer_id` since V11).
   - `load/cleanup.sql` removes the `course_lecturers` row too, and leaves no load data behind.
   - Seed, `k6 run load/checkin.js` and cleanup run against the local dev stack.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - seed.sql also failed on `created_by` (NOT NULL, no default); it now sets it to the admin.
+  - cleanup.sql also left every load student's refresh tokens behind (`refresh_tokens` has no foreign key to
+    students): 500 rows per run. It now deletes them first. The 1,500 left by the three runs of the 9 Dec security
+    test were removed from the dev database by hand.
+  - Audit rows from load runs (opened/closed lectures) stay: the audit table is insert-only.
+  - Run on the dev stack (dev profile, port 8080, 50 VUs): seed, `k6 run load/checkin.js` (500 of 500 checked in,
+    p95 283 ms, 0 errors, every threshold met) and cleanup (no LOAD rows, no orphaned tokens).
+  - Not run by `./mvnw verify`; no Java changed.
 
 ## B26 – A failed-link limit per index number, across Google accounts
 - **Depends on:** B5
