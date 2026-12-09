@@ -1090,8 +1090,12 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
 - **Done when:**
   - Guava (through google-genai → google-auth-library) resolves to a version with the fix (33.7.2-android or later).
   - `trivy fs` reports no HIGH or CRITICAL finding for `pom.xml`. `./mvnw verify` passes.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - Pinned `com.google.guava:guava` to 33.8.0-android (the newest android build) in dependencyManagement, next to
+    the Kotlin BOM. It stays the android flavour google-auth-library asks for.
+  - `trivy fs` now reports 0 HIGH/CRITICAL for `pom.xml`. 342 backend tests, `./mvnw verify` passes.
+  - Drop the pin once google-genai ships a google-auth-library with a fixed Guava.
 
 ## B25 – The k6 load test's seed and cleanup match the schema again
 - **Depends on:** B11, B14
