@@ -186,9 +186,21 @@ class GeneratorWiringTest {
     }
 
     @Test
+    void theGeminiModelIsPinnedInTheProperties() throws Exception {
+        java.util.Properties p = org.springframework.core.io.support.PropertiesLoaderUtils.loadProperties(
+                new org.springframework.core.io.ClassPathResource("application.properties"));
+        assertThat(p.getProperty("app.ai.gemini-model"))
+                .isEqualTo("${APP_AI_GEMINI_MODEL:" + AiProperties.DEFAULT_GEMINI_MODEL + "}")
+                .doesNotContain("latest");
+    }
+
+    @Test
     void theDefaultGeminiModelIsUsedWhenNoneIsSet() {
         assertThat(new AiProperties(null, " ", null, null, null, null).geminiModelOrDefault())
-                .isEqualTo(AiProperties.DEFAULT_GEMINI_MODEL);
+                .isEqualTo(AiProperties.DEFAULT_GEMINI_MODEL)
+                .isEqualTo("gemini-3.8-flash");
+        assertThat(new AiProperties(null, " gemini-x ", null, null, null, null).geminiModelOrDefault())
+                .isEqualTo("gemini-x");
         assertThat(new AiProperties(null, null, null, null, null, null).cap()).isEqualTo(30);
         assertThat(new AiProperties(null, null, null, null, null, null).dailyLimit()).isEqualTo(20);
     }

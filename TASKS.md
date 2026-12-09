@@ -1178,5 +1178,13 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - The default Gemini model is the fixed `gemini-3.8-flash` instead of `gemini-flash-latest`;
     `APP_AI_GEMINI_MODEL` still overrides it. The comment explains why it is pinned.
   - `./mvnw verify` passes.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - `gemini-3.8-flash` is the newest stable Flash model on Google's models page (checked 9 Dec 2026;
+    `gemini-3.7-flash` is deprecated). Not checked with a live call: reading `.env` is blocked here, and a test
+    generation would use the lecturer's monthly AI cap. **Restart the backend** to pick it up, then generate one
+    quiz to confirm. If Google answers "model not found", set `APP_AI_GEMINI_MODEL`.
+  - The free-tier data note stays: Gemini's free tier may use lecture PDFs to improve Google's products. Use a paid
+    key or `APP_AI_PROVIDER=claude` (`claude-haiku-5-5`) before real lecture material is sent.
+  - Tests: the default constant, an override, and the properties default (no "latest"). 347 backend tests,
+    `./mvnw verify` passes.

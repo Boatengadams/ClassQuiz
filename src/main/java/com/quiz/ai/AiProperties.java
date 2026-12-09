@@ -14,7 +14,8 @@ public record AiProperties(String provider, String geminiModel, String geminiApi
     public static final String CLAUDE = "claude";
     /** The Claude model is fixed by the plan (AGENTS.md). */
     public static final String CLAUDE_MODEL = "claude-haiku-5-5";
-    public static final String DEFAULT_GEMINI_MODEL = "gemini-flash-latest";
+    /** Pinned (B28), not the floating gemini-flash-latest, so generation only changes when we choose. */
+    public static final String DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
     public static final int DEFAULT_MONTHLY_CAP = 30;
     public static final int DEFAULT_DAILY_ATTEMPTS = 20;
 
