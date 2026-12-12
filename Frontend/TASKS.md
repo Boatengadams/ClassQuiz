@@ -1465,3 +1465,25 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - `pnpm test` passed (285 tests) and `pnpm build` passed.
   - `backend_DB/deploy/Caddyfile` (VPS, unused) carries the same CSP. It is on the other branch, so it is not
     changed here; the lead records it for a later backend task.
+
+## F50 – App-shell service worker and answer resend on reconnect
+- **Agent:** Codex #4 · **Wave:** P1 wave 2 · **Plan:** `docs/superpowers/plans/2026-12-12-p1-production-hardening.md`,
+  Task F50 (the test approach below replaces the plan's hook-rendering test: Vitest runs in Node with no DOM)
+- **Depends on:** F49 (shares `package.json`)
+- **May change:** `package.json`, `pnpm-lock.yaml`, `vite.config.ts`, `src/offline/reconnect.ts` (new),
+  `src/offline/reconnect.test.ts` (new), `src/QuizPlay.tsx` (only to call the hook with the existing `flush`),
+  this task's Status/Notes (approved by the owner on 12 Dec 2026)
+- **Done when:**
+  - `watchReconnect(win: EventTarget, doc: EventTarget & { visibilityState: string }, flush: () => void): () => void`
+    calls `flush` on `online`, and on `visibilitychange` only when `visibilityState === "visible"`; the returned
+    function removes both listeners. `useResendOnReconnect(flush)` wraps it in `useEffect` with `window` and
+    `document`. Tested in Node with `new EventTarget()` fakes: online → 1 call, visible → 2, hidden → still 2,
+    after cleanup no more calls.
+  - `QuizPlay.tsx` calls `useResendOnReconnect` with its existing `flush` (failures still go to `showProblem`).
+  - `vite-plugin-pwa` (exact version) generates a service worker: `registerType: "autoUpdate"`,
+    `manifest: false`, workbox `navigateFallback: "/index.html"`, `navigateFallbackDenylist: [/^\/api\//]`,
+    `globPatterns: ["**/*.{js,css,html,svg,png,woff2}"]`, `skipWaiting: false`, `clientsClaim: false`. Nothing under
+    `/api/` is ever cached; a new version takes over on the next load, never mid-quiz.
+  - `pnpm test` and `pnpm build` pass, and the build output contains `sw.js`.
+- **Status:** todo
+- **Notes:**
