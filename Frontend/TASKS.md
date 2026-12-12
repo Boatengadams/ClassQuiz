@@ -1649,3 +1649,44 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     readers; `pnpm test` and `pnpm build` pass; `tsc --noEmit` stays at 0 errors.
 - **Status:** todo
 - **Notes:**
+
+## F67 – Admin adds a student and gives a one-time link code; the student links with it
+- **Agent:** Claude session · **Decided by the owner (12 Dec 2026)**, see B47.
+- **Depends on:** B47 (merged on `backend`), then `pnpm gen:api` on `frontend`.
+- **May change:** `src/admin/AdminStudents.tsx` (an "Add student" button), `src/admin/AddStudent.tsx` (new),
+  `src/admin/StudentDetail.tsx`, `src/admin/admin.css`, `src/api/admin.ts` + `src/api/admin.test.ts`,
+  `src/api/endpoints.ts` (one path), `src/api/types.ts` (aliases only), `src/api/schema.d.ts` (generated),
+  `src/student/LinkAccount.tsx`, `src/api/studentSignIn.ts` + `src/api/studentSignIn.test.ts`, this task's
+  Status/Notes
+- **Done when:**
+  - **Add student** in Admin → Students: name, index number, ref number, and a course or a class to add them to
+    (from the existing lists); it uses the existing register and class-member routes and their errors; on success
+    a toast and the list reloads.
+  - **Give link code** on the student's page opens the shared password dialog; the code is shown once, large, with
+    Copy and its expiry ("Valid until 13 Dec, 14:05. Give it to the student in person."), and is gone after the
+    dialog closes. The page shows "A link code is waiting (until …)" while one is pending.
+  - **Clear link locks** stays on the student's page whenever the index is locked (B26/F64).
+  - The student's link screen has "I have a code from the admin" which swaps the ref field for a code field
+    (uppercase, no spaces); `link_code_invalid` → "That code is wrong or has expired. Ask the admin for a new one."
+  - Loading, error and offline states; 360 px; keyboard and screen readers; `pnpm test` and `pnpm build` pass;
+    `tsc --noEmit` stays at 0 errors.
+- **Status:** todo
+- **Notes:**
+
+## F68 – The installed app opens the right area for who is signed in
+- **Agent:** Claude session · **Decided by the owner (12 Dec 2026):** route by role at launch.
+- **Depends on:** none (uses the existing refresh call; no contract change).
+- **May change:** `src/main.tsx`, `src/startRoute.ts` (new) + `src/startRoute.test.ts` (new), this task's
+  Status/Notes
+- **Done when:**
+  - When the app opens at `/` (the installed app's start page), it restores the session once: an ADMIN goes to
+    `/admin`, a LECTURER to `/lecturer` (with `history.replaceState`, so Back doesn't loop), anyone else stays on the
+    student entry. Typed or linked paths (`/student/...`, `/login`, a check-in link) are never redirected.
+  - The check finishes before the area loads, so the area's own session restore runs after it with the rotated
+    cookie (two refreshes in a row, never at the same time).
+  - While checking, the existing loading skeleton shows (no flash of the student page); offline, it stays on the
+    student page with the offline banner.
+  - The pure "which area for this role and path" rule is unit-tested; the student entry route stays under 150 kB
+    gzipped JS; `pnpm test` and `pnpm build` pass; `tsc --noEmit` stays at 0 errors.
+- **Status:** todo
+- **Notes:**
