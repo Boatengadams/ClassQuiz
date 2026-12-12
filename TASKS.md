@@ -1297,7 +1297,9 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   `src/main/java/com/quiz/quiz/RunAutopilot.java` (one call each to the notifier, after the action commits),
   `src/main/java/com/quiz/identity/StudentAdminService.java` (delete a student's subscriptions on unlink),
   `src/main/java/com/quiz/reporting/RetentionPurge.java` (purge subscriptions unused 400 days), `pom.xml` (only if a
-  library is used; see Notes), `deploy/railway/README.md` (the three VAPID variables), this task's Status/Notes
+  library is used; see Notes), `deploy/railway/README.md` (the three VAPID variables), this task's Status/Notes,
+  `src/test/java/com/quiz/FlywayMigrationTest.java` and `src/test/java/com/quiz/LegacyDatabaseBaselineTest.java`
+  (approved by the lead: V16 in the expected migration list)
 - **Done when:**
   - Table `push_subscriptions`: id, owner role (STUDENT/LECTURER/ADMIN) + owner id, endpoint (unique, max 2048),
     p256dh, auth, created_at, last_success_at. Nothing else is stored.
@@ -1322,12 +1324,40 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - Tests for every route, rule and event (including: no payload contains a score or name; role checks; the 5 limit;
     moving an endpoint; push off).
   - `./mvnw verify` passes; `npx @redocly/cli lint api/openapi.yaml` is clean.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
   - Library or JDK: prefer the JDK's own crypto (ECDH P-256, HKDF with HmacSHA256, AES-128-GCM, ES256) plus the
     RFC 8291 test vector, over an old library (e.g. `web-push` 5.1.1, last released 2021). If you use a library,
     pin it and check it passes the OWASP dependency check.
   - Lecturers receive only `lecture_summary`; the admin gets alerts later (B42).
+  - Added to "Done when" by the lead (security review, SSRF), done: an endpoint must be https on port 443 (explicit
+    or default), with no userinfo and no IP-literal host, on `fcm.googleapis.com`, `updates.push.services.mozilla.com`,
+    `web.push.apple.com` or a subdomain of `push.apple.com` / `notify.windows.com`, else 400 `invalid_push_endpoint`
+    on POST. Before every send the host is resolved and private, loopback, link-local, unique-local, multicast and
+    other non-public addresses (IPv4 and IPv6, including IPv4 inside IPv6) are refused; redirects are never followed;
+    timeouts 5 s connect / 10 s request. Tests: each allowed host passes; IP literal, userinfo, other port, http,
+    unknown host, and hosts resolving to 127.0.0.1 / 10.x / 169.254.x / ::1 are refused (`PushEndpoints`).
+  - Done with the JDK only (no library, `pom.xml` unchanged): `WebPushCrypto` reproduces the RFC 8291 Section 5 body
+    byte for byte (the RFC's `Content-Length: 145` is an erratum; the body is 144 octets); `Vapid` signs ES256 with
+    `SHA256withECDSAinP1363Format`. Keys: `VAPID_PUBLIC_KEY` (65-byte point) and `VAPID_PRIVATE_KEY` (32 bytes),
+    base64url; partial or mismatched keys also leave push off, with a warning naming the variables (never values).
+  - The lead approved changing the two Flyway tests above: each only gains "16" in its expected version list.
+  - Tests: 31 new in `com.quiz.push` (WebPushCryptoTest 6, VapidTest 3, PushEndpointsTest 3, PushApiTest 11,
+    PushEventsApiTest 7, PushOffApiTest 1); `./mvnw clean verify` 384 tests, 0 failures; redocly lint clean.
+  - The lecture summary comes from `LectureSummaryWatch`, which every 10 s looks for check-ins that ended (lecturer
+    close or window end), so it can arrive up to 10 s late. Its mark starts at app start: a check-in that ends while
+    the app is down gets no summary.
+  - Results: both quiz end and answer release send `results_ready`, with the same `tag` (`results-<runId>`), so the
+    second replaces the first on the device. Student notifications open `/`, lecturer ones `/lecturer/sessions`
+    (F60 may want other paths).
+  - Found, not changed: the consent sentence about notifications is frontend text (the backend only stores the
+    consent version the app sends), so it belongs to F60. The DNS check runs before the HTTP client connects, and the
+    client resolves again, leaving a small DNS-rebinding window. `RunControlService.end` ignores its guarded update's
+    result (existing behaviour), so two simultaneous lecturer "end" clicks could each send `results_ready` (same tag,
+    so one notification shows). In `application.properties` the B21 `app.quiz.*` lines sit after the dev-profile
+    `#---` separator, so they apply only under `dev` (the code's defaults are the same values).
+  - A stale `target/classes` (from the IDE's background compiler) once broke the test context; `./mvnw clean verify`
+    fixed it.
 
 ## B43 – Remove one device (passkey), by the student or the admin
 - **Agent:** Codex #1 · asked for by the owner on 12 Dec 2026 ("can the admin remove or change a user's device")

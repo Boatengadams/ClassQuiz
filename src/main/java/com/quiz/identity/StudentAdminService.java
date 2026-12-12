@@ -4,6 +4,7 @@ import com.quiz.common.ApiException;
 import com.quiz.common.AuditService;
 import com.quiz.common.AuditService.Actor;
 import com.quiz.common.Paging.Page;
+import com.quiz.push.PushService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,10 +35,12 @@ public class StudentAdminService {
     private final RefreshTokenRepository refreshTokens;
     private final AuditService audit;
     private final Clock clock;
+    private final PushService push;
 
     public StudentAdminService(JdbcTemplate jdbc, StudentRepository students, PasskeyRepository passkeys,
                                PasskeyCount passkeyCount, RefreshTokenRepository refreshTokens, AuditService audit,
-                               Clock clock) {
+                               Clock clock, PushService push) {
+        this.push = push;
         this.jdbc = jdbc;
         this.students = students;
         this.passkeys = passkeys;
@@ -107,9 +110,10 @@ public class StudentAdminService {
         int removedPasskeys = passkeys.deleteAll(studentId);
         refreshTokens.revokeOwner(AuthService.OWNER_STUDENT, studentId, now);
         students.clearFailures(student.indexNumber());
+        int removedPush = push.deleteAllForStudent(studentId);   // B40 (Act 843): their devices get nothing more
         audit.record(new Actor("LECTURER", String.valueOf(adminId)), "student.unlink", "student:" + studentId,
                 reason.strip(), Map.of("indexNumber", student.indexNumber(), "wasLinked", wasLinked,
-                        "passkeysRemoved", removedPasskeys));
+                        "passkeysRemoved", removedPasskeys, "pushSubscriptionsRemoved", removedPush));
         return status(find(studentId));
     }
 

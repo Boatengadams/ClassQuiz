@@ -12,6 +12,7 @@ import com.quiz.common.AuditService.Actor;
 import com.quiz.common.Paging;
 import com.quiz.common.Paging.Page;
 import com.quiz.course.CourseAccess;
+import com.quiz.push.PushNotifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,6 +40,7 @@ public class LectureSessionService {
     private final AuditService audit;
     private final Clock clock;
     private final CourseAccess access;
+    private final PushNotifier push;
     private final SecureRandom random = new SecureRandom();
 
     /** Open sessions by code: every check-in looks its code up. Short-lived, and cleared on close. */
@@ -48,8 +50,9 @@ public class LectureSessionService {
             .build();
 
     public LectureSessionService(LectureSessionRepository sessions, LectureQuizzes quizzes, AuditService audit,
-                                 Clock clock, CourseAccess access) {
+                                 Clock clock, CourseAccess access, PushNotifier push) {
         this.access = access;
+        this.push = push;
         this.sessions = sessions;
         this.quizzes = quizzes;
         this.audit = audit;
@@ -85,6 +88,7 @@ public class LectureSessionService {
         openByCode.invalidate(code);
         audit.record(new Actor("LECTURER", String.valueOf(caller.id())), "lecture_session.open",
                 "lecture_session:" + id, null, Map.of("courseId", courseId, "venueId", venueId, "windowMinutes", minutes));
+        push.checkInOpened(id);   // B40: sent after this transaction commits
         return view(id);
     }
 
