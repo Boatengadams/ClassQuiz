@@ -4,6 +4,8 @@ import { ApiError } from "../api/client";
 import { CONSENT_VERSION, linkAccount, linkErrorMessage, type StudentUser } from "../api/student";
 import {
   afterLinkError,
+  cleanLinkCode,
+  linkMessage,
   validateLinkForm,
   type LinkFormErrors,
   type SignInStep,
@@ -11,7 +13,8 @@ import {
 import { SetupSteps, SignInLayout, SignInMessage } from "./SignInParts";
 
 /**
- * First sign-in: the index number picks the student, the ref number proves it. The data notice (Act 843) must
+ * First sign-in: the index number picks the student, the ref number (or a one-time code from the admin, B47)
+ * proves it. The data notice (Act 843) must
  * be accepted; its version is stored with the consent.
  */
 export default function LinkAccount({
@@ -27,13 +30,15 @@ export default function LinkAccount({
 }) {
   const [indexNumber, setIndexNumber] = useState("");
   const [refNumber, setRefNumber] = useState("");
+  const [useCode, setUseCode] = useState(false);
+  const [linkCode, setLinkCode] = useState("");
   const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<LinkFormErrors>({});
   const [sending, setSending] = useState(false);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const found = validateLinkForm({ indexNumber, refNumber, consent });
+    const found = validateLinkForm({ indexNumber, refNumber, consent, useCode, linkCode });
     setErrors(found);
     if (Object.keys(found).length) return;
     setSending(true);
@@ -41,15 +46,14 @@ export default function LinkAccount({
       onLinked(
         await linkAccount({
           indexNumber: indexNumber.trim(),
-          refNumber: refNumber.trim(),
+          ...(useCode ? { linkCode: linkCode.trim() } : { refNumber: refNumber.trim() }),
           consent: true,
           consentVersion: CONSENT_VERSION,
         }),
       );
     } catch (error) {
-      onStep(
-        afterLinkError(error instanceof ApiError ? error.code : undefined, linkErrorMessage(error)),
-      );
+      const code = error instanceof ApiError ? error.code : undefined;
+      onStep(afterLinkError(code, linkMessage(code, linkErrorMessage(error), useCode)));
     } finally {
       setSending(false);
     }
@@ -68,8 +72,9 @@ export default function LinkAccount({
       <div className="screen-heading">
         <h1>Find yourself on the register</h1>
         <p>
-          You only do this once. Use the index number and ref number from your student ID or
-          admission letter.
+          {useCode
+            ? "You only do this once. Use your index number and the code the admin gave you."
+            : "You only do this once. Use the index number and ref number from your student ID or admission letter."}
         </p>
       </div>
       {message && <SignInMessage>{message}</SignInMessage>}
@@ -88,21 +93,52 @@ export default function LinkAccount({
             setErrors((e) => ({ ...e, indexNumber: undefined }));
           }}
         />
-        <TextInput
-          label="Ref number"
-          name="refNumber"
-          autoComplete="off"
-          autoCapitalize="characters"
-          spellcheck={false}
-          maxLength={30}
-          value={refNumber}
-          error={errors.refNumber}
-          hint="Your reference number, not your index number."
-          onInput={(event) => {
-            setRefNumber(event.currentTarget.value);
-            setErrors((e) => ({ ...e, refNumber: undefined }));
+        {useCode ? (
+          <TextInput
+            key="linkCode"
+            label="Code from the admin"
+            name="linkCode"
+            autoComplete="one-time-code"
+            autoCapitalize="characters"
+            spellcheck={false}
+            maxLength={20}
+            value={linkCode}
+            error={errors.linkCode}
+            hint="8 letters and digits. It works once, for 24 hours."
+            onInput={(event) => {
+              setLinkCode(cleanLinkCode(event.currentTarget.value));
+              setErrors((e) => ({ ...e, linkCode: undefined }));
+            }}
+          />
+        ) : (
+          <TextInput
+            key="refNumber"
+            label="Ref number"
+            name="refNumber"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellcheck={false}
+            maxLength={30}
+            value={refNumber}
+            error={errors.refNumber}
+            hint="Your reference number, not your index number."
+            onInput={(event) => {
+              setRefNumber(event.currentTarget.value);
+              setErrors((e) => ({ ...e, refNumber: undefined }));
+            }}
+          />
+        )}
+        <Button
+          variant="ghost"
+          size="sm"
+          type="button"
+          onClick={() => {
+            setUseCode((on) => !on);
+            setErrors((e) => ({ ...e, refNumber: undefined, linkCode: undefined }));
           }}
-        />
+        >
+          {useCode ? "Use my ref number instead" : "I have a code from the admin"}
+        </Button>
         <section className="signin-notice" aria-labelledby="notice-title">
           <h2 id="notice-title">What ClassQuiz keeps about you</h2>
           <ul>

@@ -1670,8 +1670,24 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     (uppercase, no spaces); `link_code_invalid` → "That code is wrong or has expired. Ask the admin for a new one."
   - Loading, error and offline states; 360 px; keyboard and screen readers; `pnpm test` and `pnpm build` pass;
     `tsc --noEmit` stays at 0 errors.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - `schema.d.ts` regenerated from the B47 contract (in a task worktree `pnpm gen:api` can't find `../backend_DB`,
+    so it was run with the full path).
+  - `link_code_invalid` and the code-mode `validation_failed` text live in `studentSignIn.ts` (`linkMessage`),
+    because `linkErrorMessage` is in the locked `student.ts`.
+  - Add student lists every course, and only the classes the admin can manage (`canManage`). Errors come from the
+    route used: the register's words for a course, the class's for a class.
+  - The code is shown once in its own dialog ("ABCD 2345"; the student may type it with or without the space),
+    kept only in that component's state, and cleared on Done or Escape. "Give link code" shows while the student
+    isn't linked; "Clear link locks" stays whenever the index is locked.
+  - The password dialog's confirm button is the red "danger" style for "Make code" too: `PasswordConfirm.tsx` is
+    shared and not in this task's list.
+  - History names `student.link_code_issued` and B48's `student.passkeys_trimmed`.
+  - Checked in Chromium at 360 px against `vite preview` with a stand-in API: form checks, a server error in the
+    dialog, issuing and closing the code, the pending note, and the link screen's code mode (typed "abcd 2345" sent
+    as `ABCD2345`, `link_code_invalid` worded). No sideways scroll.
+  - Found, not changed: at 360 px the admin header's "Change password" and "Sign out" crowd each other (AdminApp).
 
 ## F68 – The installed app opens the right area for who is signed in
 - **Agent:** Claude session · **Decided by the owner (12 Dec 2026):** route by role at launch.

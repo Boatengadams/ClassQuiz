@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  addStudent,
+  addStudentError,
   adminErrorMessage,
   createInvite,
+  issueLinkCode,
+  linkCodeValidText,
+  pendingLinkCodeText,
+  spacedCode,
+  validateNewStudent,
   getStudentDetail,
   historyText,
   inviteLink,
@@ -177,5 +184,66 @@ describe("admin routes", () => {
     const route = { page: "course" as const, id: "12/3" };
     expect(parseAdminRoute(adminPath(route))).toEqual(route);
     expect(sectionOf(route)).toBe("courses");
+  });
+});
+
+describe("add student and link codes (F67)", () => {
+  const form = {
+    name: " Kofi Asare ",
+    indexNumber: " 7012345 ",
+    refId: " REF-1 ",
+    target: { kind: "course" as const, id: "12" },
+  };
+
+  it("checks the form with the register's limits", () => {
+    expect(validateNewStudent(form)).toEqual({});
+    expect(validateNewStudent({ name: "K", indexNumber: "", refId: "a b", target: null })).toEqual({
+      name: "Enter the student's name (at least 2 characters).",
+      indexNumber: "Enter the index number.",
+      refId: "Use up to 30 letters, digits, / or -.",
+      target: "Pick a course or a class.",
+    });
+    expect(validateNewStudent({ ...form, indexNumber: "x".repeat(31) }).indexNumber).toBeDefined();
+  });
+
+  it("adds through the course register or the class members route, trimmed", async () => {
+    reply = () => json(201, {});
+    await addStudent(form);
+    await addStudent({ ...form, target: { kind: "class", id: "3" } });
+    const body = { name: "Kofi Asare", indexNumber: "7012345", refId: "REF-1" };
+    expect(calls).toEqual([
+      { url: "/courses/12/students", method: "POST", body },
+      { url: "/classes/3/members", method: "POST", body },
+    ]);
+  });
+
+  it("uses each route's own error words", () => {
+    const taken = new ApiError("x", 409, "student_in_other_class", { className: "BBA 2" });
+    expect(addStudentError("class", taken)).toBe(
+      "This student is already in BBA 2. Remove them there first.",
+    );
+    expect(addStudentError("course", new ApiError("x", 409, "duplicate_index"))).toBe(
+      "This index number is already on this course's register.",
+    );
+  });
+
+  it("issues a code with the admin's password on the contract path", async () => {
+    reply = () => json(201, { code: "ABCD2345", expiresAt: "2026-12-13T14:05:00Z" });
+    const code = await issueLinkCode("9", "pw");
+    expect(code.code).toBe("ABCD2345");
+    expect(calls).toEqual([
+      { url: "/admin/students/9/link-code", method: "POST", body: { password: "pw" } },
+    ]);
+  });
+
+  it("words the code's expiry and shows it in two groups", () => {
+    expect(linkCodeValidText("2026-12-13T14:05:00Z", "UTC")).toBe(
+      "Valid until 13 Dec, 14:05. Give it to the student in person.",
+    );
+    expect(pendingLinkCodeText("2026-12-13T14:05:00Z", "UTC")).toBe(
+      "A link code is waiting (until 13 Dec, 14:05).",
+    );
+    expect(spacedCode("ABCD2345")).toBe("ABCD 2345");
+    expect(historyText("student.link_code_issued")).toBe("Gave a link code");
   });
 });

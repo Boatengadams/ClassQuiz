@@ -53,8 +53,35 @@ export function afterLinkError(code: string | undefined, message: string): SignI
 }
 
 /** Client-side check of the link form, for fast feedback only (the server decides). */
-export type LinkForm = { indexNumber: string; refNumber: string; consent: boolean };
-export type LinkFormErrors = Partial<Record<keyof LinkForm, string>>;
+export type LinkForm = {
+  indexNumber: string;
+  refNumber: string;
+  consent: boolean;
+  /** B47: the student has a one-time code from the admin instead of the ref number. */
+  useCode?: boolean;
+  linkCode?: string;
+};
+export type LinkFormErrors = Partial<
+  Record<"indexNumber" | "refNumber" | "linkCode" | "consent", string>
+>;
+
+export const LINK_CODE_INVALID_MESSAGE =
+  "That code is wrong or has expired. Ask the admin for a new one.";
+
+/** As typed into the code field: upper case, no spaces (the server also ignores case, spaces and -). */
+export const cleanLinkCode = (value: string): string => value.toUpperCase().replace(/\s+/g, "");
+
+/** The words for a failed link: the code's own error, else the shared link message. */
+export function linkMessage(
+  code: string | undefined,
+  fallback: string,
+  usingCode: boolean,
+): string {
+  if (code === "link_code_invalid") return LINK_CODE_INVALID_MESSAGE;
+  if (usingCode && code === "validation_failed")
+    return "Enter your index number and the code from the admin.";
+  return fallback;
+}
 
 export function validateLinkForm(form: LinkForm): LinkFormErrors {
   const errors: LinkFormErrors = {};
@@ -62,7 +89,11 @@ export function validateLinkForm(form: LinkForm): LinkFormErrors {
   const ref = form.refNumber.trim();
   if (!index) errors.indexNumber = "Enter your index number.";
   else if (index.length > 30) errors.indexNumber = "An index number has at most 30 characters.";
-  if (!ref) errors.refNumber = "Enter your ref number.";
+  if (form.useCode) {
+    const code = (form.linkCode ?? "").trim();
+    if (!code) errors.linkCode = "Enter the code from the admin.";
+    else if (code.length > 20) errors.linkCode = "A link code has 8 characters.";
+  } else if (!ref) errors.refNumber = "Enter your ref number.";
   else if (ref.length > 30) errors.refNumber = "A ref number has at most 30 characters.";
   if (!form.consent) errors.consent = "Accept the data notice to continue.";
   return errors;

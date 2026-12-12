@@ -197,7 +197,15 @@ export interface paths {
         put?: never;
         /**
          * Link the Google account to a register row (first sign-in only)
-         * @description Needs the `cq_link` cookie from the Google redirect. The index number picks the student and the ref
+         * @description Needs the `cq_link` cookie from the Google redirect. Send exactly one of `refNumber` and `linkCode`.
+         *
+         *     **With a link code (B47):** the code an admin issued for this index's student
+         *     (`POST /admin/students/{studentId}/link-code`) proves it instead of the ref, so it also works for an index
+         *     whose register rows disagree on ref. A wrong, used or expired code fails with `link_code_invalid` and counts
+         *     as a failed attempt under the same lockout and per-index limits below, so codes can't be guessed. On success
+         *     the code is used up.
+         *
+         *     **With a ref number:** the index number picks the student and the ref
          *     number proves it: it is checked against every register row (in any course) holding that index. The link
          *     succeeds only when at least one row holds the index and all such rows have the same ref, equal to the one
          *     sent. If rows for the same index disagree on ref, linking fails with `link_failed` and the index is shown
@@ -526,6 +534,31 @@ export interface paths {
          *     password; audited.
          */
         post: operations["unlinkStudent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/students/{studentId}/link-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a student a one-time code to link their Google account without the ref number
+         * @description For a student who can't link with index + ref (a lost ref, or register rows that disagree on ref). Returns
+         *     an 8-character code once: it is stored only as a hash and is never shown again. Valid for 24 hours and for
+         *     one link; a new code replaces the student's pending one. The student enters it with their index number on
+         *     the link screen (`POST /students/link` with `linkCode`). No student email is collected. Confirmed with the
+         *     admin's password; audited (`student.link_code_issued`, reason "confirmed with admin password"; never the
+         *     code).
+         */
+        post: operations["issueStudentLinkCode"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1887,6 +1920,7 @@ export interface components {
             expiresAt: string;
             user: components["schemas"]["User"];
         };
+        /** @description Exactly one of `refNumber` and `linkCode`; both or neither is `400 validation_failed`. */
         LinkRequest: {
             /**
              * @description Normalised (NFKC, so full-width digits become 0-9) and trimmed, then it must use only letters, digits,
@@ -1894,7 +1928,9 @@ export interface components {
              *     is not counted as a failed attempt.
              */
             indexNumber: string;
-            refNumber: string;
+            refNumber?: string;
+            /** @description The one-time code from an admin (B47). Case, spaces and `-` are ignored. */
+            linkCode?: string;
             /**
              * @description The student accepted the data-protection notice.
              * @constant
@@ -2017,6 +2053,18 @@ export interface components {
             consentAt?: string | null;
             /** @description Overall attendance across their courses (excused sessions left out); null when none held (B44). */
             attendancePercent?: number | null;
+            /**
+             * Format: date-time
+             * @description When the student's pending link code expires (B47); null when none is pending. The code itself is never returned again.
+             */
+            linkCodeExpiresAt?: string | null;
+        };
+        /** @description Shown once (B47). */
+        LinkCode: {
+            /** @description 8 characters with no look-alikes (no 0/O, 1/I/L). */
+            code: string;
+            /** Format: date-time */
+            expiresAt: string;
         };
         /** @description The admin's own sign-in password, asked every time (B44). Never logged or stored. */
         AdminPasswordConfirm: {
@@ -3335,8 +3383,10 @@ export interface operations {
                 };
             };
             /**
-             * @description `validation_failed`, `consent_required` (consent was not true), or `link_failed` (no register row
-             *     with that index, a wrong ref, or rows that disagree on ref; one code for all of these).
+             * @description `validation_failed` (including both or neither of `refNumber` and `linkCode`), `consent_required`
+             *     (consent was not true), `link_failed` (no register row with that index, a wrong ref, or rows that
+             *     disagree on ref; one code for all of these), or `link_code_invalid` (a wrong, used or expired link code,
+             *     or one for another index).
              */
             400: {
                 headers: {
@@ -3910,6 +3960,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StudentAccountStatus"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description `forbidden`, `password_incorrect` (the admin's own password didn't match; counts toward the sign-in throttle) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `student_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    issueStudentLinkCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The student (the person behind one index number), not a register row. */
+                studentId: components["parameters"]["StudentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminPasswordConfirm"];
+            };
+        };
+        responses: {
+            /** @description Issued. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkCode"];
                 };
             };
             400: components["responses"]["ValidationFailed"];

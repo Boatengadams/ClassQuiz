@@ -18,6 +18,7 @@ export type StudentAccount = Schemas["StudentAccountStatus"];
 export type StudentAccountPage = Schemas["StudentAccountPage"];
 export type StudentDetail = Schemas["StudentDetail"];
 export type AdminPasswordConfirm = Schemas["AdminPasswordConfirm"];
+export type LinkCode = Schemas["LinkCode"];
 export type Course = Schemas["Course"];
 export type CourseInput = Schemas["CourseInput"];
 export type LecturerRef = Schemas["LecturerRef"];
