@@ -1542,25 +1542,21 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     passes (icons are plain Git files).
   - Not checked on real devices yet: install on iPhone Safari, Android Chrome, and desktop Chrome/Edge/Safari.
 
-## F63 – Remove one device: student Profile and Admin → Students
-- **Agent:** Codex #3 · asked for by the owner on 12 Dec 2026
-- **Depends on:** B43 (routes `DELETE /students/me/passkeys/{passkeyId}`, `GET /admin/students/{studentId}/passkeys`,
-  `POST /admin/students/{studentId}/passkeys/{passkeyId}/remove`); run `pnpm gen:api` first
-- **May change:** `src/api/schema.d.ts` (generated), `src/api/student.ts`, `src/api/admin.ts` and their tests,
-  `src/student/Profile.tsx`, `src/admin/AdminStudents.tsx`, this task's Status/Notes
+## F63 – Student removes their own device (Profile)
+- **Agent:** Claude session · asked for by the owner on 12 Dec 2026; the admin half moved to F64
+- **Depends on:** B43 (merged; `DELETE /students/me/passkeys/{passkeyId}` needs a passkey-verified session, else 403
+  `passkey_required`). API types are already regenerated on `frontend`.
+- **May change:** `src/student/Profile.tsx`, `src/api/student.ts`, `src/api/student.test.ts`, this task's Status/Notes
 - **Done when:**
-  - Profile lists the student's devices (label, added, last used) with **Remove** on each; a confirm dialog says
+  - Profile lists the student's devices (label, added, last used) with **Remove** on each. A confirm dialog says
     "This signs you out on every device. Sign in again with your other passkey, or with Google." After removing,
     the app signs out and goes to sign-in.
-  - Admin → Students: the student row opens their devices with **Remove** on each (reason required, as for reset);
-    the existing **Reset passkeys** and **Unlink** stay, and Reset's confirm text adds "and turns off their
-    notifications".
-  - Error codes shown in plain words (`passkey_not_found`, `rate_limited`).
-  - 360 px, keyboard and screen-reader friendly; same look as the current screens.
-  - `pnpm test` and `pnpm build` pass.
+  - `passkey_required` shows "Sign in with one of your passkeys to remove a device. Lost every device? Ask the
+    admin." `passkey_not_found` and `rate_limited` in plain words.
+  - 360 px, keyboard and screen-reader friendly; same look as the current screens; `pnpm test` and `pnpm build`
+    pass; `tsc --noEmit` stays at 0 errors.
 - **Status:** todo
 - **Notes:**
-
 ## F60 – Web push in the app: permission card, switches, service-worker handlers
 - **Agent:** Codex #3 · **Design:** `docs/superpowers/specs/2026-12-12-install-and-push-design.md` (approved)
 - **Depends on:** B40 (merged on `backend`: `GET /push/public-key`, `POST`/`DELETE /push/subscriptions`), F59.
@@ -1608,3 +1604,43 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     and the server deletes the row on its next send). The student sign-in screen's "use another account" sign-out
     also turns push off first. Not covered: an expired session that's never signed out keeps its subscription until
     the user turns it off or is unlinked/reset (Reset passkeys deletes them, B43).
+
+## F64 – Admin → Students: directory, detail page, password-confirmed actions
+- **Agent:** Claude session · **Design:** `docs/superpowers/specs/2026-12-12-students-attendance-tas-design.md`
+  (approved 12 Dec 2026)
+- **Depends on:** B44 (merged on `backend`). API types already regenerated on `frontend`.
+- **May change:** `src/admin/AdminStudents.tsx`, `src/admin/StudentDetail.tsx` (new), `src/admin/PasswordConfirm.tsx`
+  (new), `src/admin/adminRoutes.ts` + `src/admin/adminRoutes.test.ts` (a `/admin/students/:id` route),
+  `src/admin/AdminApp.tsx` (only to render the detail route), `src/admin/admin.css`, `src/api/admin.ts` +
+  `src/api/admin.test.ts`, this task's Status/Notes
+- **Done when:**
+  - The list shows every student (no filter needed), with a class filter and a course filter (from the existing
+    class and course lists), a search box (name or index), sort by name / index / attendance % with asc/desc, 50
+    per page with "Load more" (cursor). Columns: name, index, classes/courses, linked, devices, attendance %, alerts.
+  - A row opens `/admin/students/:id`: profile and link status; devices with **Remove** each and **Reset all**;
+    notifications on N devices; attendance per course (held, attended, excused, %); last 20 check-ins with flags;
+    quiz results; admin history. No ref ID anywhere. Back returns to the list with its filters kept.
+  - **Remove**, **Reset all** and **Unlink** open one shared dialog asking for the admin's password (no reason);
+    `password_incorrect` → "That password is wrong."; `rate_limited` → "Too many tries. Wait a few minutes."; on
+    success the page refreshes and a toast confirms. The password is never stored or logged in the client.
+  - Loading, empty, error and offline states like the other admin screens; 360 px; keyboard and screen readers;
+    `pnpm test` and `pnpm build` pass; `tsc --noEmit` stays at 0 errors.
+- **Status:** todo
+- **Notes:**
+
+## F65 – Quick manual attendance in the live view and Admin → Lectures
+- **Agent:** Claude session · **Design:** as F64
+- **Depends on:** B45 (merged on `backend`). API types already regenerated on `frontend`.
+- **May change:** `src/attendance/QuickMark.tsx` (new), `src/lecturer/LiveLecture.tsx` (render it),
+  `src/admin/AdminLectures.tsx` (render it for an open or recent lecture), `src/api/lecture.ts` +
+  `src/api/lecture.test.ts`, this task's Status/Notes
+- **Done when:**
+  - A "Student index number" field: on submit it calls `GET /lecture-sessions/{id}/register-lookup`; a match pops
+    up name, index and current status; **Mark present** calls the existing manual-mark route with reason
+    pre-filled "Present in class, couldn't check in" (editable, 5–500 characters); already present → says so, no
+    button. `not_enrolled` → "No one with that index is on this course's register."; `rate_limited` in plain words.
+  - The live headcount updates from the existing live stream (no extra polling).
+  - Works for lecturers in the live view and for the admin in Admin → Lectures; 360 px; keyboard and screen
+    readers; `pnpm test` and `pnpm build` pass; `tsc --noEmit` stays at 0 errors.
+- **Status:** todo
+- **Notes:**
