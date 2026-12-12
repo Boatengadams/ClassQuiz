@@ -2674,7 +2674,11 @@ paths:
             schema: { $ref: "#/components/schemas/PushSubscription" }
       responses:
         "204": { description: Saved. }
-        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "400":
+          description: "`validation_failed`, `invalid_push_endpoint` (not a known push service; see `PushSubscription`)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "409":
           description: "`too_many_subscriptions` (already 5; remove one first), `push_not_configured`"
@@ -2961,7 +2965,12 @@ components:
           description: The VAPID public key, URL-safe base64 without padding, or null when push is off.
     PushSubscription:
       type: object
-      description: What the browser's `PushSubscription.toJSON()` gives, minus `expirationTime`.
+      description: >-
+        What the browser's `PushSubscription.toJSON()` gives, minus `expirationTime`. The server only accepts and
+        only sends to endpoints on a known push service: host `fcm.googleapis.com`, `updates.push.services.mozilla.com`,
+        `web.push.apple.com`, or a subdomain of `push.apple.com` or `notify.windows.com`; `https` on port 443 only,
+        no user info, no IP-literal host. Before each send the host is resolved and private, loopback, link-local and
+        other non-public addresses are refused. Anything else is 400 `invalid_push_endpoint`.
       required: [endpoint, keys]
       properties:
         endpoint: { type: string, format: uri, pattern: "^https://", maxLength: 2048 }
