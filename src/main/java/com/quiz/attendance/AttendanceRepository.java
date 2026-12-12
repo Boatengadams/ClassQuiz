@@ -42,6 +42,21 @@ public class AttendanceRepository {
                 .stream().findFirst();
     }
 
+    /** The register row of this course with exactly this index, and this session's record for it, if any. */
+    public Optional<AttendanceDtos.RegisterLookup> registerLookup(long courseId, long sessionId, String indexNumber) {
+        return jdbc.query("""
+                SELECT r.name, r.index_number, s.id AS student_id, a.status, a.created_at
+                FROM register_rows r
+                LEFT JOIN students s ON s.index_number = r.index_number
+                LEFT JOIN attendance a ON a.student_id = s.id AND a.lecture_session_id = ?
+                WHERE r.course_id = ? AND r.index_number = ?""", (rs, n) -> {
+            Timestamp at = rs.getTimestamp("created_at");
+            long student = rs.getLong("student_id");
+            return new AttendanceDtos.RegisterLookup(rs.wasNull() ? null : String.valueOf(student), rs.getString("name"),
+                    rs.getString("index_number"), rs.getString("status"), at == null ? null : at.toInstant().toString());
+        }, sessionId, courseId, indexNumber).stream().findFirst();
+    }
+
     /** Students with a failed attempt in this session who aren't present (B15: a count, no positions). */
     public int refused(long sessionId) {
         Integer n = jdbc.queryForObject("""

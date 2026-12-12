@@ -8,6 +8,7 @@ import com.quiz.attendance.AttendanceDtos.CheckInVenue;
 import com.quiz.attendance.AttendanceDtos.LectureSession;
 import com.quiz.attendance.AttendanceDtos.ManualAttendanceRequest;
 import com.quiz.attendance.AttendanceDtos.OpenLectureSessionRequest;
+import com.quiz.attendance.AttendanceDtos.RegisterLookup;
 import com.quiz.attendance.AttendanceDtos.StreamTicket;
 import com.quiz.attendance.AttendanceDtos.StreamTicketRequest;
 import com.quiz.common.ApiException;
@@ -89,6 +90,13 @@ public class AttendanceController {
                                   @RequestParam(required = false) String cursor,
                                   @AuthenticationPrincipal Jwt jwt) {
         return checkIns.list(Who.of(jwt), lectureSessionId, flagged, limit(limit), cursor);
+    }
+
+    @GetMapping("/lecture-sessions/{lectureSessionId}/register-lookup")
+    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
+    public RegisterLookup registerLookup(@PathVariable String lectureSessionId, @RequestParam String indexNumber,
+                                         @AuthenticationPrincipal Jwt jwt) {
+        return checkIns.lookUpRegisterStudent(Who.of(jwt), lectureSessionId, indexNumber);
     }
 
     @PostMapping("/lecture-sessions/{lectureSessionId}/check-ins/manual")

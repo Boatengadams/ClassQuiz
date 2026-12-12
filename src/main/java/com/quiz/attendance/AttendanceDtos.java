@@ -51,6 +51,11 @@ public final class AttendanceDtos {
                           String markedAt) {
     }
 
+    /** One register row of a lecture's course, with its record in that lecture (no ref number, ever). */
+    public record RegisterLookup(String studentId, String name, String indexNumber, String status,
+                                 String checkedInAt) {
+    }
+
     public record ManualAttendanceRequest(@NotBlank @Size(max = 30) String indexNumber,
                                           @NotNull @Pattern(regexp = "present|absent|excused") String status,
                                           @NotBlank @Size(min = 5, max = 500) String reason) {

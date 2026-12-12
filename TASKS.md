@@ -1427,5 +1427,14 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     caller (e.g. 120 per 10 minutes), 429 after.
   - Marking still goes through the existing manual-mark route (unchanged; the client pre-fills the reason).
   - Tests for every rule above; `./mvnw clean verify` passes.
-- **Status:** todo
-- **Notes:**
+- **Status:** done
+- **Notes:** `RegisterLookupTest` (12 tests, MariaDB); `./mvnw clean verify`: 398 tests, 0 failures.
+  - `LinkService.canonicalIndex` is package-private in `identity` (locked), so it can't be called from `attendance`.
+    `attendance/IndexNumbers` repeats the same rule (NFKC, strip, `[A-Za-z0-9/-]{1,30}`, else 400
+    `validation_failed`), and a test compares it with `canonicalIndex` by reflection so they can't drift. Lead: make
+    `canonicalIndex` public later and delete `IndexNumbers` if you prefer one copy.
+  - A lecturer who doesn't teach the course gets 404 `lecture_session_not_found` (same as the manual-mark route via
+    `sessions.managed`); students get 403, no token 401.
+  - The limit (120 per 10 minutes) is per caller and is checked after the access check, so a lecturer can't burn
+    another's budget; 429 `rate_limited` after.
+  - Not changed: `markManually` still trims but doesn't normalise the index (full-width digits fail there).

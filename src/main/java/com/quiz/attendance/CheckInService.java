@@ -9,6 +9,7 @@ import com.quiz.attendance.AttendanceDtos.CheckIn;
 import com.quiz.attendance.AttendanceDtos.CheckInRequest;
 import com.quiz.attendance.AttendanceDtos.CheckInResult;
 import com.quiz.attendance.AttendanceDtos.ManualAttendanceRequest;
+import com.quiz.attendance.AttendanceDtos.RegisterLookup;
 import com.quiz.attendance.LectureSessionRepository.SessionRow;
 import com.quiz.common.ApiException;
 import com.quiz.common.AuditService;
@@ -45,6 +46,8 @@ public class CheckInService {
     static final Duration LAST_MINUTE = Duration.ofMinutes(1);
     /** Per student, across sessions: enough for retries, not for guessing codes. */
     static final Limit CHECKIN = new Limit("checkin", 20, Duration.ofMinutes(10));
+    /** Per lecturer or admin: a lecturer typing index numbers at the door, not a way to scan the register. */
+    static final Limit REGISTER_LOOKUP = new Limit("register-lookup", 120, Duration.ofMinutes(10));
 
     private final LectureSessionService sessions;
     private final AttendanceRepository attendance;
@@ -219,6 +222,15 @@ public class CheckInService {
         List<AttendanceRepository.Paged> rows = attendance.page(session.id(), flagged, after, limit);
         Page<AttendanceRepository.Paged> page = Paging.page(rows, limit, AttendanceRepository.Paged::rowId);
         return new Page<>(page.items().stream().map(AttendanceRepository.Paged::checkIn).toList(), page.nextCursor());
+    }
+
+    public RegisterLookup lookUpRegisterStudent(Who caller, String lectureSessionId, String indexNumber) {
+        SessionRow session = sessions.managed(caller, lectureSessionId);
+        limiter.check(REGISTER_LOOKUP, caller.type() + ":" + caller.id());
+        String index = IndexNumbers.canonical(indexNumber);
+        return attendance.registerLookup(session.courseId(), session.id(), index)
+                .orElseThrow(() -> ApiException.notFound("not_enrolled", "No one with that index number is on this "
+                        + "course's register."));
     }
 
     @Transactional
