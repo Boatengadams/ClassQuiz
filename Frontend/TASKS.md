@@ -1459,7 +1459,9 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - The Railway CSP `connect-src` adds `https://*.ingest.sentry.io https://*.ingest.de.sentry.io`;
     `.env.example` lists `VITE_SENTRY_DSN=` empty.
   - `pnpm test` and `pnpm build` pass.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - Added Sentry event scrubbing and conditional initialization, plus jittered reconnect delays for both streams.
+  - `pnpm test` passed (285 tests) and `pnpm build` passed.
   - `backend_DB/deploy/Caddyfile` (VPS, unused) carries the same CSP. It is on the other branch, so it is not
     changed here; the lead records it for a later backend task.

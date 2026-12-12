@@ -1,6 +1,6 @@
 import { ApiError, apiBase, request } from "./client";
 import { endpoints } from "./endpoints";
-import { RECONNECT_DELAYS_MS } from "./play";
+import { reconnectDelay } from "./play";
 import type {
   FlagReason,
   LectureLive,
@@ -112,7 +112,12 @@ export function roomCounts(live: Pick<LectureLive, "checkedIn" | "refused" | "fl
   if (!live) return null;
   const people = (n: number) => (n === 1 ? "1 student" : `${n} students`);
   return [
-    { key: "in", value: live.checkedIn, label: "Checked in", detail: `${people(live.checkedIn)} in` },
+    {
+      key: "in",
+      value: live.checkedIn,
+      label: "Checked in",
+      detail: `${people(live.checkedIn)} in`,
+    },
     {
       key: "refused",
       value: live.refused,
@@ -225,6 +230,7 @@ export type LectureStreamDeps = {
   open: (url: string) => EventSourceLike;
   setTimer: (fn: () => void, ms: number) => unknown;
   clearTimer: (id: unknown) => void;
+  random?: () => number;
 };
 
 const browserDeps: LectureStreamDeps = {
@@ -267,7 +273,7 @@ export function openLectureLive(
   const retry = () => {
     if (stopped) return;
     handlers.onConnection?.("reconnecting");
-    const delay = RECONNECT_DELAYS_MS[Math.min(failures, RECONNECT_DELAYS_MS.length - 1)];
+    const delay = reconnectDelay(failures, deps.random);
     failures++;
     timer = deps.setTimer(() => {
       timer = null;

@@ -13,7 +13,7 @@ import {
   pickCelebration,
   playProblem,
   popupFor,
-  RECONNECT_DELAYS_MS,
+  reconnectDelay,
   RESULT_WAIT_MS,
   resultFor,
   sendsResults,
@@ -251,6 +251,7 @@ function harness(ticket: PlayStreamDeps["ticket"]) {
     open: (url: string) => new FakeSource(url),
     setTimer: (fn: () => void, ms: number) => timers.push({ fn, ms }),
     clearTimer: () => undefined,
+    random: () => 0,
   } as unknown as PlayStreamDeps;
   return { deps, timers };
 }
@@ -258,6 +259,15 @@ function harness(ticket: PlayStreamDeps["ticket"]) {
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 describe("play events", () => {
+  it("calculates jittered reconnect delays", () => {
+    expect(reconnectDelay(0, () => 0)).toBe(250);
+    expect(reconnectDelay(0, () => 1)).toBe(3000);
+    expect(reconnectDelay(1, () => 0)).toBe(1000);
+    expect(reconnectDelay(1, () => 1)).toBe(2000);
+    expect(reconnectDelay(5, () => 1)).toBe(30000);
+    expect(reconnectDelay(10, () => 0)).toBe(15000);
+  });
+
   it("opens with a fresh ticket per connection and reconnects with growing waits", async () => {
     let n = 0;
     const { deps, timers } = harness(async () => ({ ticket: `t${++n}`, expiresAt: "" }));
@@ -278,12 +288,12 @@ describe("play events", () => {
 
     first.onerror?.(new Event("error"));
     expect(first.closed).toBe(true);
-    expect(timers.at(-1)?.ms).toBe(RECONNECT_DELAYS_MS[0]);
+    expect(timers.at(-1)?.ms).toBe(250);
     timers.at(-1)?.fn();
     await tick();
     expect(FakeSource.all[1].url).toMatch(/ticket=t2$/);
     FakeSource.all[1].onerror?.(new Event("error"));
-    expect(timers.at(-1)?.ms).toBe(RECONNECT_DELAYS_MS[1]);
+    expect(timers.at(-1)?.ms).toBe(1_000);
     expect(connection).toEqual([true, false, false]);
   });
 
@@ -296,14 +306,14 @@ describe("play events", () => {
       const current = FakeSource.all.at(-1)!;
       current.onerror?.(new Event("error"));
       expect(current.closed).toBe(true);
-      expect(timers.at(-1)!.ms).toBeLessThanOrEqual(3_000);
+      expect(timers.at(-1)!.ms).toBeLessThanOrEqual(30_000);
       timers.at(-1)!.fn();
       await tick();
     }
     expect(FakeSource.all.map((s) => s.url.split("ticket=")[1])).toEqual(
       Array.from({ length: 11 }, (_, i) => `t${i + 1}`),
     );
-    expect(timers[0].ms).toBeLessThanOrEqual(500);
+    expect(timers[0].ms).toBe(250);
   });
 
   it("retries when a ticket can't be had for now, and stops for good when the student may not watch", async () => {
