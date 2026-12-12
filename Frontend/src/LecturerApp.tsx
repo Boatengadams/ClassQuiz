@@ -64,6 +64,9 @@ import { ApiError, onSignedOut } from "./api/client";
 import CourseListScreen from "./lecturer/CourseListScreen";
 import CourseScreen from "./lecturer/CourseScreen";
 import ClassesArea from "./classes/ClassesArea";
+import { request } from "./api/client";
+import { PushPermissionCard, PushSettings } from "./push/Notifications";
+import { turnOffPushBeforeSignOut } from "./api/push";
 import "./lecturer.css";
 import { showToast } from "./components/toast";
 import InstallInvite from "./install/InstallInvite";
@@ -239,12 +242,17 @@ export function LecturerAppShell({
             });
           }}
           onClose={() => setProfileOpen(false)}
-          onSignOut={onSignOut}
+          onSignOut={() => {
+            // F60: turn push off on this device first (never waits more than 2 s)
+            void turnOffPushBeforeSignOut().finally(onSignOut);
+          }}
           onChangePassword={() => {
             setProfileOpen(false);
             setPasswordOpen(true);
           }}
-        />
+        >
+          <PushSettings requester={request} />
+        </UserProfileDialog>
       )}
       <ChangePasswordDialog
         open={passwordOpen}
@@ -2168,6 +2176,7 @@ export default function LecturerPrototype() {
       }}
     >
       {showInstallInvite && <InstallInvite />}
+      <PushPermissionCard requester={request} />
       {content}
     </LecturerAppShell>
   );

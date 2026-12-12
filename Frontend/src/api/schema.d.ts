@@ -211,6 +211,15 @@ export interface paths {
          *     **Admin alert:** 10 failed attempts on one index within 24 hours, from any accounts, writes an alert to the
          *     audit log and lists the index under `GET /admin/students?alerts=true`. It never locks anything.
          *
+         *     **Limit per index number (B26):** once an index has had 10 failed attempts in the last hour, from any Google
+         *     accounts, further attempts on it get `429 rate_limited` with `Retry-After` (until the oldest of those 10 is an
+         *     hour old), before the ref is checked. This stops guessing a ref number with many Google accounts. Attempts on
+         *     one index are handled one at a time, so simultaneous requests can't get past the limit. The trade-off:
+         *     someone who knows a student's index can keep failing on purpose (3 tries per Google account) and keep the
+         *     block going for as long as they keep at it. An admin ends it with
+         *     `POST /admin/students/{studentId}/unlink`, which clears the index's failed attempts; the student can then
+         *     link at once.
+         *
          *     The consent notice must be accepted (Ghana Data Protection
          *     Act, Act 843): the consent time and notice version are stored. On success the student is signed in with
          *     `passkeyVerified: false` and must register a passkey next. Audited (link and failed link).
@@ -373,6 +382,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/students/me/passkeys/{passkeyId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove one of the signed-in student's own devices (passkeys)
+         * @description For an old or lost phone. Removes that passkey and revokes all of the student's refresh tokens, so every device (including a lost one) is signed out; the student signs in again with a remaining passkey, or with Google and registers a new one. Push subscriptions are not tied to a passkey and stay until that device turns notifications off or the push service drops them. Audited.
+         */
+        delete: operations["removeMyPasskey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/lecturers": {
         parameters: {
             query?: never;
@@ -471,8 +500,9 @@ export interface paths {
         /**
          * Remove the Google link and clear every link lock on this index
          * @description Removes the Google link (the student must link again with Google + index + ref) and revokes their refresh
-         *     tokens. Also clears every Google account's link lock on this index; for a student who isn't linked yet,
-         *     that is all it does. Audited with the reason.
+         *     tokens. Also clears every Google account's link lock on this index and its failed link attempts, which
+         *     ends the per-index limit (B26) and takes the index off `GET /admin/students?alerts=true`; for a student who
+         *     isn't linked yet, that is all it does. The failed attempts stay in the audit log. Audited with the reason.
          */
         post: operations["unlinkStudent"];
         delete?: never;
@@ -492,9 +522,46 @@ export interface paths {
         put?: never;
         /**
          * Delete all of a student's passkeys (lost or new phone)
-         * @description Revokes their refresh tokens. The student signs in with Google and registers a new passkey. Audited with the reason.
+         * @description Revokes their refresh tokens and deletes all their push subscriptions (a lost phone stops getting notifications). The student signs in with Google and registers a new passkey. Audited with the reason.
          */
         post: operations["resetStudentPasskeys"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/students/{studentId}/passkeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A student's devices (passkeys), so the admin can remove just the old one */
+        get: operations["listStudentPasskeys"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/students/{studentId}/passkeys/{passkeyId}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove one of a student's devices (passkeys), keeping the other
+         * @description For a lost or replaced phone when the student keeps their other device. Revokes all of the student's refresh tokens (every device signs in again). Audited with the reason.
+         */
+        post: operations["removeStudentPasskey"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1602,6 +1669,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/push/public-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The VAPID public key browsers need to subscribe
+         * @description Public. `publicKey` is null when push isn't configured on this server (no VAPID keys); the app then hides every notification option.
+         */
+        get: operations["getPushPublicKey"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/push/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save this device's push subscription for the signed-in user
+         * @description Idempotent by `endpoint`. An endpoint already saved for another user moves to the caller (the device changed hands). At most 5 subscriptions per user. Stores only the endpoint, its two keys and times. The pushed payload (encrypted, shown by the service worker) is JSON `{kind, title, body, url, tag?}` with `kind` one of `checkin_opened`, `lap_opened`, `results_ready`, `lecture_summary`; `title` is the course code (max 60), `body` the event (max 120, e.g. "Your results are ready"), and `url` an app path starting with `/` to open on tap. It never holds scores, ranks or names.
+         */
+        post: operations["addPushSubscription"];
+        /**
+         * Remove this device's push subscription
+         * @description Only the caller's own; an unknown endpoint also answers 204, so the device can always clean up.
+         */
+        delete: operations["removePushSubscription"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether the service and its database are up
+         * @description Public and not rate-limited. Runs one trivial database query with a 2-second timeout. Used by Railway's health check and the uptime monitor. Never returns details of a failure.
+         */
+        get: operations["getHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dev/test-login": {
         parameters: {
             query?: never;
@@ -1634,6 +1765,29 @@ export interface components {
             details?: {
                 [key: string]: unknown;
             };
+        };
+        PushPublicKey: {
+            /** @description The VAPID public key, URL-safe base64 without padding, or null when push is off. */
+            publicKey: string | null;
+        };
+        /** @description What the browser's `PushSubscription.toJSON()` gives, minus `expirationTime`. The server only accepts and only sends to endpoints on a known push service: host `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `web.push.apple.com`, or a subdomain of `push.apple.com` or `notify.windows.com`; `https` on port 443 only, no user info, no IP-literal host. Before each send the host is resolved and private, loopback, link-local and other non-public addresses are refused. Anything else is 400 `invalid_push_endpoint`. */
+        PushSubscription: {
+            /** Format: uri */
+            endpoint: string;
+            keys: {
+                p256dh: string;
+                auth: string;
+            };
+        };
+        PushSubscriptionRef: {
+            /** Format: uri */
+            endpoint: string;
+        };
+        Health: {
+            /** @enum {string} */
+            status: "up" | "down";
+            /** @enum {string} */
+            database: "up" | "down";
         };
         /** @enum {string} */
         OptionLetter: "A" | "B" | "C" | "D";
@@ -1691,6 +1845,11 @@ export interface components {
             user: components["schemas"]["User"];
         };
         LinkRequest: {
+            /**
+             * @description Normalised (NFKC, so full-width digits become 0-9) and trimmed, then it must use only letters, digits,
+             *     `/` and `-`, like the register; otherwise `400 validation_failed` (`details.fields.indexNumber`), which
+             *     is not counted as a failed attempt.
+             */
             indexNumber: string;
             refNumber: string;
             /**
@@ -1822,6 +1981,11 @@ export interface components {
             items: components["schemas"]["StudentAccountStatus"][];
             nextCursor: string | null;
         };
+        /**
+         * @description Text is cleaned before it is stored: markup is removed, control characters are dropped and spaces collapsed
+         *     (the description keeps its line breaks). A code, title or term with fewer than 2 characters left after
+         *     cleaning is `400 validation_failed`.
+         */
         CourseInput: {
             /** @example BMGT 351 */
             code: string;
@@ -3368,6 +3532,38 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
+    removeMyPasskey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                passkeyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed; the student is signed out everywhere. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `passkey_not_found` (not one of the caller's passkeys) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
     listLecturers: {
         parameters: {
             query?: never;
@@ -3606,6 +3802,80 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             /** @description `student_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listStudentPasskeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The student (the person behind one index number), not a register row. */
+                studentId: components["parameters"]["StudentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description At most 2 passkeys. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Passkey"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `student_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    removeStudentPasskey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The student (the person behind one index number), not a register row. */
+                studentId: components["parameters"]["StudentId"];
+                passkeyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminReason"];
+            };
+        };
+        responses: {
+            /** @description Removed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentAccountStatus"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `student_not_found`, `passkey_not_found` */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6043,6 +6313,123 @@ export interface operations {
                 };
             };
             429: components["responses"]["RateLimited"];
+        };
+    };
+    getPushPublicKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The key, or null. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushPublicKey"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    addPushSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushSubscription"];
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `validation_failed`, `invalid_push_endpoint` (not a known push service; see `PushSubscription`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `too_many_subscriptions` (already 5; remove one first), `push_not_configured` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    removePushSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushSubscriptionRef"];
+            };
+        };
+        responses: {
+            /** @description Removed (or wasn't there). */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The service and its database are up. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
+                };
+            };
+            /** @description The database didn't answer (`status` and `database` are `down`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
+                };
+            };
         };
     };
     devTestLogin: {

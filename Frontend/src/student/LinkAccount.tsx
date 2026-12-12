@@ -124,6 +124,11 @@ export default function LinkAccount({
             It is used only to record attendance and quiz scores for your courses. Under the Ghana
             Data Protection Act, 2012 (Act 843) you can ask the admin to see or correct it.
           </p>
+          <p>
+            If you turn on notifications, ClassQuiz keeps a delivery address for this device so it
+            can tell you when check-in opens and results are ready. You can turn them off in
+            Profile.
+          </p>
           <label className={`signin-consent ${errors.consent ? "has-error" : ""}`}>
             <input
               type="checkbox"

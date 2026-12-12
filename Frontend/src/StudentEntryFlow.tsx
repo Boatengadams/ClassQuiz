@@ -12,6 +12,9 @@ import Profile from "./student/Profile";
 import Splash from "./student/Splash";
 import StudentTabBar, { type StudentTab } from "./student/StudentTabBar";
 import "./student-flow.css";
+import { PushPermissionCard } from "./push/Notifications";
+import { studentRequest } from "./api/student";
+import { turnOffPushBeforeSignOut } from "./api/push";
 
 export function StudentLayout({
   children,
@@ -212,37 +215,45 @@ export default function StudentEntryFlow() {
       );
     case "profile":
       return user ? (
-        <Profile
-          key={screen.section}
-          user={user}
-          offline={offline}
-          section={screen.section}
-          tabs={tabs(screen.section)}
-          onSignOut={() => {
-            void signOutStudent().finally(() => window.location.replace("/"));
-          }}
-        />
+        <>
+          <PushPermissionCard requester={studentRequest} />
+          <Profile
+            key={screen.section}
+            user={user}
+            offline={offline}
+            section={screen.section}
+            tabs={tabs(screen.section)}
+            onSignOut={() => {
+              void turnOffPushBeforeSignOut(studentRequest)
+                .finally(() => signOutStudent())
+                .finally(() => window.location.replace("/"));
+            }}
+          />
+        </>
       ) : null;
     default:
       return (
-        <CheckIn
-          offline={offline}
-          tabs={tabs("join")}
-          corner={
-            user ? (
-              <button
-                type="button"
-                className="student-avatar"
-                aria-label={`Your profile: ${user.name}`}
-                onClick={() => setScreen({ name: "profile", section: "profile" })}
-              >
-                {initials(user.name)}
-              </button>
-            ) : undefined
-          }
-          onCheckedIn={(value) => void onCheckedIn(value)}
-          onSignIn={(reason) => setScreen({ name: "sign-in", reason })}
-        />
+        <>
+          {user && <PushPermissionCard requester={studentRequest} />}
+          <CheckIn
+            offline={offline}
+            tabs={tabs("join")}
+            corner={
+              user ? (
+                <button
+                  type="button"
+                  className="student-avatar"
+                  aria-label={`Your profile: ${user.name}`}
+                  onClick={() => setScreen({ name: "profile", section: "profile" })}
+                >
+                  {initials(user.name)}
+                </button>
+              ) : undefined
+            }
+            onCheckedIn={(value) => void onCheckedIn(value)}
+            onSignIn={(reason) => setScreen({ name: "sign-in", reason })}
+          />
+        </>
       );
   }
 }

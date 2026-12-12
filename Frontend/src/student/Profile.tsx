@@ -20,6 +20,8 @@ import type { PlayReviewQuestion, StudentCourse, StudentQuiz, StudentResult } fr
 import { AnswerReviewScreen, FinalResultsScreen } from "../StudentResults";
 import { SignInLayout, SignInMessage } from "./SignInParts";
 import InstallInvite from "../install/InstallInvite";
+import { PushSettings } from "../push/Notifications";
+import { studentRequest } from "../api/student";
 
 type Load<T> =
   | { state: "loading" }
@@ -216,6 +218,10 @@ export default function Profile({
             <section className="profile-section" aria-labelledby="install-classquiz">
               <h2 id="install-classquiz">Install ClassQuiz</h2>
               <InstallInvite always />
+            </section>
+            <section className="profile-section" aria-labelledby="notifications-setting">
+              <h2 id="notifications-setting">Notifications</h2>
+              <PushSettings requester={studentRequest} />
             </section>
           </>
         ) : (

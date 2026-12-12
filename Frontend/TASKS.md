@@ -1589,5 +1589,17 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - The consent notice at linking adds: "If you turn on notifications, ClassQuiz keeps a delivery address for this
     device so it can tell you when check-in opens and results are ready. You can turn them off in Profile."
   - `pnpm test` and `pnpm build` pass; `dist/sw.js` imports `/push-sw.js`.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - Codex #3 built it and stopped at its usage limit after a passing build; the lead reviewed, fixed and committed.
+  - Lead fixes: `LecturerApp.tsx` had the shared `UserProfileDialog` replaced by an inline copy (that file was
+    locked). Reverted; `UserProfileDialog` gained an optional `children` slot (approved by the lead: a 5-line,
+    backwards-compatible change) and the lecturer dialog passes the Notifications switch into it. A tap on a
+    student notification ("/") now only focuses an open ClassQuiz window instead of reloading it (it could reload
+    mid-quiz). If saving the subscription fails, the browser's subscription is dropped too, so the switch tells the
+    truth. Two new type errors fixed (`Uint8Array<ArrayBuffer>` for the server key; a typed fetch mock); `tsc`
+    is back to the 1 existing error on `frontend`.
+  - The card shows on the join screen and in Profile, only the first time the installed app opens, signed in,
+    push configured, permission "default"; "Not now" is remembered per device.
+  - `vitest`: 28 files, 300 tests. `vite build` passes; `dist/sw.js` imports `/push-sw.js`.
+  - Not checked on real devices yet (needs the VAPID keys on Railway and an installed app).

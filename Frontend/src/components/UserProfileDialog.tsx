@@ -1,3 +1,4 @@
+import { type ComponentChildren } from "preact";
 import { useState } from "react";
 import { type AppUser, getUserInitials } from "../auth";
 import { Button } from "./Foundation";
@@ -9,12 +10,15 @@ export default function UserProfileDialog({
   onClose,
   onSignOut,
   onChangePassword,
+  children,
 }: {
   user: AppUser;
   onUpdate: (user: AppUser) => void;
   onClose: () => void;
   onSignOut: () => void;
   onChangePassword?: () => void;
+  /** Extra settings shown under the username (F60: the lecturer's Notifications switch). */
+  children?: ComponentChildren;
 }) {
   const [name, setName] = useState(user.name);
   const valid = name.trim().length >= 2 && name.trim().length <= 30;
@@ -26,6 +30,7 @@ export default function UserProfileDialog({
         <label><span>Username</span><input value={name} onChange={(event) => setName(event.currentTarget.value)} maxLength={30} /></label>
         <p className="profile-helper">This name appears on quiz rankings.</p>
         <div className="profile-dialog-actions"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={!valid} onClick={() => onUpdate({ ...user, name: name.trim() })}>Save username</Button></div>
+        {children}
         <a href="/lecturer/quizzes">Create quiz</a>
         {onChangePassword && (
           <button className="profile-signout profile-change-password" onClick={onChangePassword}>

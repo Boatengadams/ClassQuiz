@@ -25,7 +25,7 @@ export type StudentUser = User & {
 };
 
 /** The notice shown at linking; its version is stored with the consent (Act 843). */
-export const CONSENT_VERSION = "2026-12";
+export const CONSENT_VERSION = "2026-12-push";
 
 let studentToken: string | null = null;
 
