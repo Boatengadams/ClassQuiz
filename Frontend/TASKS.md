@@ -1690,3 +1690,22 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     gzipped JS; `pnpm test` and `pnpm build` pass; `tsc --noEmit` stays at 0 errors.
 - **Status:** todo
 - **Notes:**
+
+## F69 – "New version ready" bar, and one device per student in the wording
+- **Agent:** Claude session · **Decided by the owner (12 Dec 2026).**
+- **Depends on:** the wording part needs B48 merged; the bar doesn't.
+- **May change:** `vite.config.ts` (register the service worker from the app instead of the injected script; keep
+  `registerType: "prompt"`, no skipWaiting/clientsClaim), `src/main.tsx` (mount the bar), `src/components/UpdateBar.tsx`
+  (new), `src/components/update.ts` + `src/components/update.test.ts` (new), `src/index.css`, `src/api/student.ts` +
+  `src/api/student.test.ts` (the `passkey_limit_reached` text), `src/api/schema.d.ts` (generated after B48), this
+  task's Status/Notes
+- **Done when:**
+  - When a new version is waiting, a small bar says "A new version of ClassQuiz is ready." with **Reload**, which
+    activates it and reloads once. It never shows during a quiz lap or an open check-in (it waits until the screen
+    leaves them), and it can be closed for this visit.
+  - `passkey_limit_reached` → "You already have a passkey on another phone. Remove it there, or ask your admin to
+    remove it."
+  - Works offline (no bar, nothing breaks); 360 px; keyboard and screen readers (`role="status"`); `pnpm test` and
+    `pnpm build` pass; `tsc --noEmit` stays at 0 errors; the student entry route stays under 150 kB gzipped JS.
+- **Status:** todo
+- **Notes:**
