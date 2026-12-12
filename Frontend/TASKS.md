@@ -1775,3 +1775,31 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     student who has a passkey no longer sees "Set up this device instead", which B48 would refuse),
     `src/api/studentSignIn.test.ts` and `src/student/PasskeyStep.tsx` (its "You already have 2 devices" text now
     matches the message above).
+
+## F66 – Teaching assistant screens: lecturer's Assistants page, TA sign-up, admin TA list
+- **Agent:** Claude session · **Design:** `docs/superpowers/specs/2026-12-12-students-attendance-tas-design.md`
+  (decision 5). Written 12 Dec 2026, **for the owner's review before it is built.**
+- **Depends on:** B46 (merged on `backend`), then `pnpm gen:api` on `frontend`.
+- **May change:** `src/api/schema.d.ts` (generated), `src/api/types.ts` (aliases only), `src/api/endpoints.ts`
+  (the B46 paths), `src/api/assistants.ts` + `src/api/assistants.test.ts` (new), `src/lecturer/Assistants.tsx`
+  (new), `src/LecturerApp.tsx` (an "Assistants" item for lecturers; for a TA, hide what B46 refuses: new course,
+  course settings and lecturers, classes, venues, Assistants), `src/SignUpScreen.tsx` (a TA invite's wording),
+  `src/api/client.ts` (`TA` is a staff role), `src/startRoute.ts` + `src/startRoute.test.ts` (TA → `/lecturer`),
+  `src/admin/AdminAssistants.tsx` (new), `src/admin/AdminApp.tsx` + `src/admin/adminRoutes.ts` +
+  `src/admin/adminRoutes.test.ts` (an "Assistants" section), `src/admin/admin.css`, `src/lecturer.css`, this task's
+  Status/Notes
+- **Done when:**
+  - **Lecturer → Assistants:** invite by email with a tick list of their own courses (the invite link is shown once
+    with Copy, as Admin → Invites does); a list of their TAs and pending invites, each with its courses; change the
+    ticks; revoke an invite; **Remove** a TA (confirm: "They are signed out everywhere and lose these courses.").
+  - **TA sign-up:** the existing sign-up screen opens from a TA invite and says "You're joining as an assistant to
+    {lecturer}"; after sign-up the TA lands in the lecturer area.
+  - **A signed-in TA** sees only their ticked courses and everything B46 allows on them (lectures, live view and
+    quick marks, quizzes and AI, register, reports); the header says "Assistant to {lecturer}". Controls B46 refuses
+    are not shown.
+  - **Admin → Assistants:** every TA with lecturer, courses and created date; Remove with a confirm. The installed
+    app (F68) opens a TA in `/lecturer`.
+  - Every B46 error in plain words; loading, error and offline states; 360 px; keyboard and screen readers;
+    `pnpm test` and `pnpm build` pass; `tsc --noEmit` stays at 0 errors.
+- **Status:** todo
+- **Notes:**
