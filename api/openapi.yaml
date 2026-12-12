@@ -110,6 +110,8 @@ tags:
     description: Attendance exports and quiz reports.
   - name: Streams
     description: Tickets for server-sent event streams.
+  - name: Push
+    description: Web push notifications for installed and browser apps (VAPID). Optional per device.
   - name: Ops
     description: Health of the running service, for the platform's health check and the uptime monitor.
   - name: Dev
@@ -2635,6 +2637,68 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
+  # ───────────────────────────── Push ─────────────────────────────
+  /push/public-key:
+    get:
+      tags: [Push]
+      operationId: getPushPublicKey
+      summary: The VAPID public key browsers need to subscribe
+      description: Public. `publicKey` is null when push isn't configured on this server (no VAPID keys); the app then
+        hides every notification option.
+      security: []
+      x-roles: [PUBLIC]
+      responses:
+        "200":
+          description: The key, or null.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PushPublicKey" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /push/subscriptions:
+    post:
+      tags: [Push]
+      operationId: addPushSubscription
+      summary: Save this device's push subscription for the signed-in user
+      description: >-
+        Idempotent by `endpoint`. An endpoint already saved for another user moves to the caller (the device
+        changed hands). At most 5 subscriptions per user. Stores only the endpoint, its two keys and times.
+        The pushed payload (encrypted, shown by the service worker) is JSON `{kind, title, body, url, tag?}` with
+        `kind` one of `checkin_opened`, `lap_opened`, `results_ready`, `lecture_summary`; `title` is the course code
+        (max 60), `body` the event (max 120, e.g. "Your results are ready"), and `url` an app path starting with `/`
+        to open on tap. It never holds scores, ranks or names.
+      x-roles: [STUDENT, LECTURER, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PushSubscription" }
+      responses:
+        "204": { description: Saved. }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "409":
+          description: "`too_many_subscriptions` (already 5; remove one first), `push_not_configured`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    delete:
+      tags: [Push]
+      operationId: removePushSubscription
+      summary: Remove this device's push subscription
+      description: Only the caller's own; an unknown endpoint also answers 204, so the device can always clean up.
+      x-roles: [STUDENT, LECTURER, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PushSubscriptionRef" }
+      responses:
+        "204": { description: Removed (or wasn't there). }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
   # ───────────────────────────── Ops ─────────────────────────────
   /health:
     get:
@@ -2888,6 +2952,30 @@ components:
         message: { type: string, description: "Human-readable and safe to show." }
         code: { type: string, pattern: "^[a-z][a-z0-9_]*$", description: "Stable lower_snake_case code." }
         details: { type: object, additionalProperties: true }
+    PushPublicKey:
+      type: object
+      required: [publicKey]
+      properties:
+        publicKey:
+          type: [string, "null"]
+          description: The VAPID public key, URL-safe base64 without padding, or null when push is off.
+    PushSubscription:
+      type: object
+      description: What the browser's `PushSubscription.toJSON()` gives, minus `expirationTime`.
+      required: [endpoint, keys]
+      properties:
+        endpoint: { type: string, format: uri, pattern: "^https://", maxLength: 2048 }
+        keys:
+          type: object
+          required: [p256dh, auth]
+          properties:
+            p256dh: { type: string, minLength: 1, maxLength: 200 }
+            auth: { type: string, minLength: 1, maxLength: 100 }
+    PushSubscriptionRef:
+      type: object
+      required: [endpoint]
+      properties:
+        endpoint: { type: string, format: uri, pattern: "^https://", maxLength: 2048 }
     Health:
       type: object
       required: [status, database]

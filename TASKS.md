@@ -1284,3 +1284,47 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - `hall.js` accepts only localhost, `127.0.0.1` or `[::1]`, or a host with a `staging` label plus
     `ALLOW_STAGING=1`; it always refuses `classquiz.up.railway.app`.
   - `./mvnw verify` passed (348 tests). The full 500-student run on Railway staging is B32.
+
+## B40 – Web push: subscriptions, VAPID sender and the four events
+- **Agent:** Claude #2 · **Design:** `docs/superpowers/specs/2026-12-12-install-and-push-design.md` (frontend branch,
+  top-level folder), approved by the owner on 12 Dec 2026
+- **Depends on:** the contract change (already committed by the lead: `GET /push/public-key`,
+  `POST`/`DELETE /push/subscriptions`, schemas `PushPublicKey`, `PushSubscription`, `PushSubscriptionRef`)
+- **May change:** `src/main/java/com/quiz/push/**` (new), `src/test/java/com/quiz/push/**` (new),
+  `src/main/resources/db/migration/V16__push_subscriptions.sql` (new), `src/main/java/com/quiz/common/SecurityConfig.java`
+  (permit `GET /push/public-key`), `src/main/resources/application.properties` (VAPID properties),
+  `src/main/java/com/quiz/attendance/LectureSessionService.java`, `src/main/java/com/quiz/quiz/RunControlService.java`,
+  `src/main/java/com/quiz/quiz/RunAutopilot.java` (one call each to the notifier, after the action commits),
+  `src/main/java/com/quiz/identity/StudentAdminService.java` (delete a student's subscriptions on unlink),
+  `src/main/java/com/quiz/reporting/RetentionPurge.java` (purge subscriptions unused 400 days), `pom.xml` (only if a
+  library is used; see Notes), `deploy/railway/README.md` (the three VAPID variables), this task's Status/Notes
+- **Done when:**
+  - Table `push_subscriptions`: id, owner role (STUDENT/LECTURER/ADMIN) + owner id, endpoint (unique, max 2048),
+    p256dh, auth, created_at, last_success_at. Nothing else is stored.
+  - `GET /push/public-key` (public) returns `{publicKey}` from `VAPID_PUBLIC_KEY`, or null when the VAPID variables
+    are unset; the app starts and every other route works without them. `POST /push/subscriptions` saves or moves
+    the endpoint to the caller (idempotent), 409 `too_many_subscriptions` at 5, 409 `push_not_configured` when push
+    is off; `DELETE` removes the caller's own (204 even if unknown). Rate-limited per user like other routes.
+  - Sending follows RFC 8291 (`aes128gcm`) with VAPID (RFC 8292, ES256 JWT, `sub` from `VAPID_SUBJECT`), TTL 1 hour,
+    `Urgency: high` for lap/check-in. Verified against the RFC 8291 Appendix A test vector.
+  - Events, each sent after the action commits, in the background (virtual threads, ≤ 500 concurrent), one retry at
+    most, never slowing the lecturer's request:
+    - lecture opened → students on that course's register: `checkin_opened`, body "Check-in is open in <room>";
+    - lap unlocked (lecturer or autopilot) → students checked in to that lecture: `lap_opened`, "Lap <n> is open";
+    - answers released, or run ended → students served questions in the run: `results_ready`,
+      "Your results are ready";
+    - check-in closed (the lecturer closes it or its window ends) → that course's lecturers: `lecture_summary`,
+      "<n> checked in, <m> flagged".
+    `title` is the course code; `url` is the app path to open; no scores, ranks or names in any payload.
+  - A 404 or 410 from a push service deletes that subscription; other failures are logged without the endpoint or
+    any personal data. `last_success_at` updates on success.
+  - Unlinking a student deletes their subscriptions; the retention purge removes subscriptions unused for 400 days.
+  - Tests for every route, rule and event (including: no payload contains a score or name; role checks; the 5 limit;
+    moving an endpoint; push off).
+  - `./mvnw verify` passes; `npx @redocly/cli lint api/openapi.yaml` is clean.
+- **Status:** todo
+- **Notes:**
+  - Library or JDK: prefer the JDK's own crypto (ECDH P-256, HKDF with HmacSHA256, AES-128-GCM, ES256) plus the
+    RFC 8291 test vector, over an old library (e.g. `web-push` 5.1.1, last released 2021). If you use a library,
+    pin it and check it passes the OWASP dependency check.
+  - Lecturers receive only `lecture_summary`; the admin gets alerts later (B42).
