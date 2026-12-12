@@ -1555,8 +1555,17 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     admin." `passkey_not_found` and `rate_limited` in plain words.
   - 360 px, keyboard and screen-reader friendly; same look as the current screens; `pnpm test` and `pnpm build`
     pass; `tsc --noEmit` stays at 0 errors.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - Wording follows B48 (one passkey per student), not the "other passkey" texts written before it. The dialog says
+    "This signs you out on every device. To sign in again, continue with Google and set up a passkey on the phone
+    you want to use." `passkey_required` → "Sign in with your passkey to remove it. Lost your phone? Ask the
+    admin." The section is "My device".
+  - The DELETE path is built from `endpoints.myPasskeys` in `student.ts`, so `endpoints.ts` (locked) didn't change.
+  - After a removal the app uses Profile's existing sign-out (push off first, at most 2 s, then sign-out and
+    reload). The dialog stays open with its button busy until then, so nothing looks stuck.
+  - Checked in Chromium at 360 px against `vite preview` with a stand-in API: the device shows with its dates,
+    the dialog, DELETE → logout → back to the signed-out start. No sideways scroll.
 ## F60 – Web push in the app: permission card, switches, service-worker handlers
 - **Agent:** Codex #3 · **Design:** `docs/superpowers/specs/2026-12-12-install-and-push-design.md` (approved)
 - **Depends on:** B40 (merged on `backend`: `GET /push/public-key`, `POST`/`DELETE /push/subscriptions`), F59.

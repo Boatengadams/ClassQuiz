@@ -10,13 +10,23 @@ import {
 } from "../api/history";
 import { getResult, getReview, playProblem } from "../api/play";
 import {
+  deviceErrorMessage,
+  myPasskeys,
+  removeMyPasskey,
   saveHaptics,
   settingsErrorMessage,
   studentHaptics,
   type StudentUser,
 } from "../api/student";
+import Modal from "../components/Modal";
 import { canVibrate, tapBuzz } from "../components/haptics";
-import type { PlayReviewQuestion, StudentCourse, StudentQuiz, StudentResult } from "../api/types";
+import type {
+  Passkey,
+  PlayReviewQuestion,
+  StudentCourse,
+  StudentQuiz,
+  StudentResult,
+} from "../api/types";
 import { AnswerReviewScreen, FinalResultsScreen } from "../StudentResults";
 import { SignInLayout, SignInMessage } from "./SignInParts";
 import InstallInvite from "../install/InstallInvite";
@@ -37,6 +47,8 @@ const when = (iso: string) =>
   new Date(iso).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
 
 const problemText = (error: unknown) => playProblem(error).message;
+
+const deviceDate = (iso: string | null | undefined) => (iso ? when(iso) : "never");
 
 /**
  * The signed-in student's page: who they are, their courses (lectures attended), the quizzes they played with
@@ -65,7 +77,27 @@ export default function Profile({
   const [haptics, setHaptics] = useState(studentHaptics.get());
   const [savingHaptics, setSavingHaptics] = useState(false);
   const [hapticsProblem, setHapticsProblem] = useState("");
+  const [devices, setDevices] = useState<Load<Passkey>>({ state: "loading" });
+  const [removing, setRemoving] = useState<Passkey | null>(null);
+  const [removeBusy, setRemoveBusy] = useState(false);
+  const [removeProblem, setRemoveProblem] = useState("");
   const vibrates = canVibrate();
+
+  async function removeDevice() {
+    if (!removing || removeBusy) return;
+    setRemoveBusy(true);
+    setRemoveProblem("");
+    try {
+      await removeMyPasskey(removing.id);
+    } catch (error) {
+      setRemoveProblem(deviceErrorMessage(error));
+      setRemoveBusy(false);
+      return;
+    }
+    // the server has ended every session of theirs: sign out here too and go to sign-in. The dialog stays open
+    // with its button busy until the page changes (turning push off first can take up to 2 s)
+    onSignOut();
+  }
 
   async function changeHaptics(on: boolean) {
     setHapticsProblem("");
@@ -93,6 +125,15 @@ export default function Profile({
       .catch(
         (error: unknown) => alive && setCourses({ state: "error", message: problemText(error) }),
       );
+    if (section === "profile") {
+      setDevices({ state: "loading" });
+      myPasskeys()
+        .then((items) => alive && setDevices({ state: "ready", items }))
+        .catch(
+          (error: unknown) =>
+            alive && setDevices({ state: "error", message: deviceErrorMessage(error) }),
+        );
+    }
     listMyQuizzes()
       .then((items) => alive && setQuizzes({ state: "ready", items }))
       .catch(
@@ -101,7 +142,7 @@ export default function Profile({
     return () => {
       alive = false;
     };
-  }, [attempt]);
+  }, [attempt, section]);
 
   async function openResult(runId: string) {
     setProblem("");
@@ -191,6 +232,44 @@ export default function Profile({
               )}
             </section>
 
+            <section className="profile-section" aria-labelledby="my-devices">
+              <h2 id="my-devices">My device</h2>
+              {devices.state === "loading" && <SkeletonList rows={1} label="Loading your device" />}
+              {devices.state === "error" && (
+                <Retry message={devices.message} onRetry={() => setAttempt((n) => n + 1)} />
+              )}
+              {devices.state === "ready" && devices.items.length === 0 && (
+                <p className="profile-empty">
+                  No passkey yet. You set one up the next time you sign in.
+                </p>
+              )}
+              {devices.state === "ready" && devices.items.length > 0 && (
+                <ul className="profile-list">
+                  {devices.items.map((device) => (
+                    <li key={device.id} className="profile-item">
+                      <strong>{device.label}</strong>
+                      <span>
+                        Added {deviceDate(device.createdAt)} · Last used{" "}
+                        {deviceDate(device.lastUsedAt)}
+                      </span>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        aria-label={`Remove ${device.label}`}
+                        disabled={offline}
+                        onClick={() => {
+                          setRemoveProblem("");
+                          setRemoving(device);
+                        }}
+                      >
+                        Remove
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
             <section className="profile-section" aria-labelledby="my-settings">
               <h2 id="my-settings">Settings</h2>
               <label className="toggle-row profile-setting">
@@ -273,6 +352,26 @@ export default function Profile({
         )}
       </SignInLayout>
       {tabs}
+      <Modal
+        open={removing !== null}
+        onClose={() => {
+          if (!removeBusy) setRemoving(null);
+        }}
+        title={removing ? `Remove "${removing.label}"?` : ""}
+        description="This signs you out on every device. To sign in again, continue with Google and set up a passkey on the phone you want to use."
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => setRemoving(null)} disabled={removeBusy}>
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={() => void removeDevice()} loading={removeBusy}>
+              Remove and sign out
+            </Button>
+          </>
+        }
+      >
+        {removeProblem && <SignInMessage>{removeProblem}</SignInMessage>}
+      </Modal>
     </>
   );
 }
