@@ -1539,3 +1539,52 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - Frontend follow-up: F69's `passkey_limit_reached` wording can now be done (the message reads "Remove it first,
     or ask an admin to reset it").
   - `./mvnw clean verify`: 416 tests, 0 failures.
+
+## B46 – Teaching assistants: TA accounts, lecturer invites, per-course access
+- **Agent:** Claude session · **Design:** `docs/superpowers/specs/2026-12-12-students-attendance-tas-design.md`
+  (decision 5, owner 12 Dec 2026). Written 12 Dec 2026, **for the owner's review before it is built.**
+- **Depends on:** B44, B45, B48 (merged). **Contract first**, in its own commit on `backend`:
+  - `Role` gains `TA`. `User.role` can be `TA`; a TA's `User` also has `lecturerName` (who they work under).
+  - `POST /assistants/invites` `{ email, courseIds[] }` → `201 { id, email, token, expiresAt }` (LECTURER only;
+    every course must be one the caller teaches, else 404 `course_not_found`; an email that already has an account
+    → 409 `email_taken`). Single use, 7 days, like the admin's lecturer invites. `DELETE /assistants/invites/{id}`.
+  - `GET /assistants` → the caller's TAs and pending invites, each with its courses. `PUT /assistants/{taId}/courses`
+    `{ courseIds[] }` changes the ticks. `DELETE /assistants/{taId}` removes the TA.
+  - `POST /auth/signup` accepts a TA invite token: the account is created with role `TA` under the inviting
+    lecturer, with the invite's courses.
+  - `GET /admin/assistants` (every TA: name, email, lecturer, courses, created) and `DELETE /admin/assistants/{taId}`
+    (ADMIN). Errors: 404 `assistant_not_found`.
+- **May change:** `api/openapi.yaml` (the contract commit), the next free migration
+  (`src/main/resources/db/migration/V19__teaching_assistants.sql`), `src/main/java/com/quiz/identity/**`,
+  `src/main/java/com/quiz/course/CourseAccess.java`, the `@PreAuthorize` lines (and only those) in the controllers of
+  `course`, `attendance`, `quiz`, `ai`, `reporting`, `src/main/java/com/quiz/ai/AiService.java` (whose cap a TA
+  uses), the matching test folders under `src/test/java/com/quiz/**`, `FlywayMigrationTest` and
+  `LegacyDatabaseBaselineTest` (add `"19"` only), this task's Status/Notes
+- **Done when:**
+  - **Data:** `lecturers.role` gains `TA`; `lecturers.lecturer_id` (the inviting lecturer, TAs only) and
+    `disabled_at`; `invites` gains `kind` (`LECTURER`/`TA`) and `invited_by`; new `invite_courses` and
+    `course_assistants (course_id, ta_id)`. No new data about students.
+  - **Access:** `CourseAccess.teaches` (and `teachesClause`) also counts a TA's ticked courses, **only while their
+    lecturer still teaches that course**, so every course area (lectures and live view, manual marks and look-up,
+    register and CSV import, quizzes, AI, reports and exports) works for the TA on those courses and nowhere else.
+    The listed `@PreAuthorize` lines add `TA` where lecturers are allowed.
+  - **Not for TAs** (403 `forbidden`): creating, editing or deleting courses, changing a course's lecturers,
+    inviting or managing TAs, classes (create/rename/delete/members), venues, admin routes. `GET /courses` lists
+    only their ticked courses.
+  - **AI:** a TA's generations count against their lecturer's monthly cap (the same counter).
+  - **Sign-in and sessions:** TAs use `/auth/login` with email + password; B48's 2-device limit applies. Removing a
+    TA (by the lecturer or an admin) sets `disabled_at`, deletes their course links and revokes every refresh token;
+    a disabled account can't sign in (`invalid_credentials`, so it doesn't reveal the account) or refresh. A TA with
+    every course unticked stays signed in but sees no courses.
+  - **Audit:** every write a TA makes is audited with actor `TA` and `details.lecturerId`; invites, tick changes and
+    removals are audited as the lecturer or admin who made them.
+  - **Push:** TAs get no notifications in this task (`push_subscriptions.owner_role` has no `TA`); the
+    subscription route returns 403 for them.
+  - Tests for every rule above, including: a TA reaches a ticked course and gets 404 on an unticked one; loses it
+    when unticked, when the lecturer stops teaching the course, and when removed; can't do any "Not for TAs"
+    action; AI counts against the lecturer; invite only for the caller's own courses; signup creates a TA;
+    `./mvnw clean verify` passes.
+- **Open for the owner:** one TA works under one lecturer (a second lecturer gets `email_taken`). Say if a TA should
+  be able to help several lecturers.
+- **Status:** todo
+- **Notes:**
