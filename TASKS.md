@@ -1328,3 +1328,23 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     RFC 8291 test vector, over an old library (e.g. `web-push` 5.1.1, last released 2021). If you use a library,
     pin it and check it passes the OWASP dependency check.
   - Lecturers receive only `lecture_summary`; the admin gets alerts later (B42).
+
+## B43 – Remove one device (passkey), by the student or the admin
+- **Agent:** Codex #1 · asked for by the owner on 12 Dec 2026 ("can the admin remove or change a user's device")
+- **Depends on:** B40 merged (uses its push subscription repository; both touch `StudentAdminService.java`). The
+  contract change is already committed by the lead: `DELETE /students/me/passkeys/{passkeyId}`,
+  `GET /admin/students/{studentId}/passkeys`, `POST /admin/students/{studentId}/passkeys/{passkeyId}/remove`, and
+  the reset description (now also deletes push subscriptions).
+- **May change:** `src/main/java/com/quiz/identity/**` (passkey and admin student services, repositories,
+  controllers), `src/test/java/com/quiz/identity/**`, this task's Status/Notes
+- **Done when:**
+  - A student removes one of their own passkeys: 204; another student's or an unknown id → 404 `passkey_not_found`;
+    all the student's refresh tokens are revoked; audited (`passkey.remove`, actor the student).
+  - The admin lists a student's passkeys (id, label, created, last used) and removes one with a reason: 200 with
+    the account status; refresh tokens revoked; audited with the reason; the other passkey stays.
+  - **Reset passkeys** (existing) now also deletes all the student's push subscriptions.
+  - After removing one passkey a student can register a new device again (the 2-device limit counts what's left).
+  - Role checks: only the student for `/students/me/...`, only ADMIN for `/admin/...`. Rate limits as on other routes.
+  - Tests for every rule above; `./mvnw verify` passes.
+- **Status:** todo
+- **Notes:**

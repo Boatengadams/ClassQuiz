@@ -630,6 +630,30 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
+  /students/me/passkeys/{passkeyId}:
+    delete:
+      tags: [Passkeys]
+      operationId: removeMyPasskey
+      summary: Remove one of the signed-in student's own devices (passkeys)
+      description: >-
+        For an old or lost phone. Removes that passkey and revokes all of the student's refresh tokens, so every
+        device (including a lost one) is signed out; the student signs in again with a remaining passkey, or with
+        Google and registers a new one. Push subscriptions are not tied to a passkey and stay until that device turns
+        notifications off or the push service drops them. Audited.
+      x-roles: [STUDENT]
+      parameters:
+        - { name: passkeyId, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Removed; the student is signed out everywhere. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "`passkey_not_found` (not one of the caller's passkeys)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
   # ───────────────────────────── Admin ─────────────────────────────
   /admin/lecturers:
     get:
@@ -807,8 +831,8 @@ paths:
       tags: [Admin]
       operationId: resetStudentPasskeys
       summary: Delete all of a student's passkeys (lost or new phone)
-      description: Revokes their refresh tokens. The student signs in with Google and registers a new passkey.
-        Audited with the reason.
+      description: Revokes their refresh tokens and deletes all their push subscriptions (a lost phone stops getting
+        notifications). The student signs in with Google and registers a new passkey. Audited with the reason.
       x-roles: [ADMIN]
       parameters: [{ $ref: "#/components/parameters/StudentId" }]
       requestBody:
@@ -827,6 +851,61 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404":
           description: "`student_not_found`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /admin/students/{studentId}/passkeys:
+    get:
+      tags: [Admin]
+      operationId: listStudentPasskeys
+      summary: A student's devices (passkeys), so the admin can remove just the old one
+      x-roles: [ADMIN]
+      parameters: [{ $ref: "#/components/parameters/StudentId" }]
+      responses:
+        "200":
+          description: At most 2 passkeys.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 2
+                items: { $ref: "#/components/schemas/Passkey" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "`student_not_found`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /admin/students/{studentId}/passkeys/{passkeyId}/remove:
+    post:
+      tags: [Admin]
+      operationId: removeStudentPasskey
+      summary: Remove one of a student's devices (passkeys), keeping the other
+      description: >-
+        For a lost or replaced phone when the student keeps their other device. Revokes all of the student's
+        refresh tokens (every device signs in again). Audited with the reason.
+      x-roles: [ADMIN]
+      parameters:
+        - { $ref: "#/components/parameters/StudentId" }
+        - { name: passkeyId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdminReason" }
+      responses:
+        "200":
+          description: Removed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StudentAccountStatus" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "`student_not_found`, `passkey_not_found`"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
