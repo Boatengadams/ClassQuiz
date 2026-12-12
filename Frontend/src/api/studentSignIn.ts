@@ -1,7 +1,7 @@
 import type { GoogleResult, StudentUser } from "./student";
 
 /** At most this many passkeys per student (the contract's `passkeyCount` maximum). */
-export const PASSKEY_LIMIT = 2;
+export const PASSKEY_LIMIT = 1;
 
 /**
  * Which student sign-in screen to show. Pure, so the order of the flow is unit-tested:
