@@ -1,6 +1,7 @@
 package com.quiz.quiz;
 
 import com.quiz.course.CourseAccess;
+import com.quiz.push.PushNotifier;
 
 import com.quiz.common.ApiException;
 import com.quiz.common.AuditService;
@@ -23,10 +24,12 @@ public class RunControlService {
     private final AuditService audit;
     private final Clock clock;
     private final CourseAccess access;
+    private final PushNotifier push;
 
     public RunControlService(RunRepository runs, RankingService ranking, PlayEvents events, AuditService audit,
-                             Clock clock, CourseAccess access) {
+                             Clock clock, CourseAccess access, PushNotifier push) {
         this.access = access;
+        this.push = push;
         this.runs = runs;
         this.ranking = ranking;
         this.events = events;
@@ -59,6 +62,7 @@ public class RunControlService {
         ranking.changed(run.id());
         audit.record(actor(me), "quiz_run.unlock", "quiz_run:" + run.id(), null, Map.of("lap", lap));
         events.publish(run.id(), "lap_unlocked");
+        push.lapOpened(run.id(), lap);
         return state(run.id());
     }
 
@@ -68,6 +72,7 @@ public class RunControlService {
             runs.end(run.id(), clock.instant());
             audit.record(actor(me), "quiz_run.end", "quiz_run:" + run.id(), null, Map.of());
             events.publish(run.id(), "run_ended");
+            push.resultsReady(run.id());
         }
         return state(run.id());
     }
@@ -83,6 +88,7 @@ public class RunControlService {
         ranking.changed(runId);
         audit.record(Actor.SYSTEM, "quiz_run.auto_unlock", "quiz_run:" + runId, null, Map.of("lap", lap));
         events.publish(runId, "lap_unlocked");
+        push.lapOpened(runId, lap);
         return true;
     }
 
@@ -93,6 +99,7 @@ public class RunControlService {
         }
         audit.record(Actor.SYSTEM, "quiz_run.auto_end", "quiz_run:" + runId, null, Map.of("reason", reason));
         events.publish(runId, "run_ended");
+        push.resultsReady(runId);
         return true;
     }
 
@@ -105,6 +112,7 @@ public class RunControlService {
             runs.releaseAnswers(run.id());
             audit.record(actor(me), "quiz_run.release_answers", "quiz_run:" + run.id(), null, Map.of());
             events.publish(run.id(), "answers_released");
+            push.resultsReady(run.id());
         }
         return state(run.id());
     }
