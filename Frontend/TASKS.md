@@ -1439,3 +1439,27 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     hosts load.
   - Takes effect on the next Railway deploy of the web service. If a new outside host is ever added (a font, an
     analytics script, another tile server), it must be added to both Caddyfiles or the browser will block it.
+
+## F49 – Scrubbed web error tracking and jittered stream reconnects
+- **Agent:** Codex #3 · **Wave:** P1 wave 1 · **Plan:** `docs/superpowers/plans/2026-12-12-p1-production-hardening.md`,
+  Task F49
+- **Depends on:** none
+- **May change:** `src/observability/sentry.ts` (new), `src/observability/sentry.test.ts` (new), `src/main.tsx`,
+  `src/api/play.ts`, `src/api/lecture.ts`, `src/api/play.test.ts`, `src/api/lecture.test.ts`, `package.json`,
+  `pnpm-lock.yaml`, `deploy/railway/Caddyfile`, `.env.example`, this task's Status/Notes (approved by the owner on
+  12 Dec 2026)
+- **Done when:**
+  - `reconnectDelay(failures, random = Math.random)` in `src/api/play.ts` replaces `RECONNECT_DELAYS_MS` in both
+    stream clients: 250–3000 ms after a routine drop (`failures === 0`), then `2^failures` s × (0.5–1), capped at
+    30 s. The six values in the plan's Step 1 are tested.
+  - `initSentry(dsn = import.meta.env.VITE_SENTRY_DSN)` with `@sentry/browser` (exact version): does nothing and
+    returns `false` when the DSN is empty; `sendDefaultPii: false`, no tracing.
+  - `scrubEvent` removes the user, request query, cookies, headers, body and extras, turns digit-only path
+    segments into `{id}`, drops console breadcrumbs and strips queries from fetch breadcrumbs. Tested.
+  - The Railway CSP `connect-src` adds `https://*.ingest.sentry.io https://*.ingest.de.sentry.io`;
+    `.env.example` lists `VITE_SENTRY_DSN=` empty.
+  - `pnpm test` and `pnpm build` pass.
+- **Status:** todo
+- **Notes:**
+  - `backend_DB/deploy/Caddyfile` (VPS, unused) carries the same CSP. It is on the other branch, so it is not
+    changed here; the lead records it for a later backend task.

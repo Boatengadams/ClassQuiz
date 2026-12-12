@@ -155,7 +155,7 @@ Spring Boot Actuator + `micrometer-registry-prometheus` · Preact + Vite 8 · `@
 - Create: `deploy/railway/backup/backup.sh`
 - Create: `deploy/railway/backup/test_backup.sh`
 - Create: `deploy/railway/backup/RESTORE.md`
-- Modify: `deploy/railway/README.md` (a "Backups" section: the cron service, schedule `30 1 * * *` UTC, variables)
+- Create: `deploy/railway/backup/README.md` (the cron service, schedule `30 1 * * *` UTC, variables; not the main Railway README, which B29 edits in the same wave)
 
 **Interfaces:**
 - Consumes env: `DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD BACKUP_AGE_RECIPIENT RCLONE_CONFIG_REMOTE_TYPE=s3
