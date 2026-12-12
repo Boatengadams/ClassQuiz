@@ -1500,3 +1500,34 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     back to `/index.html` except `/^\/api\//`, and no `/api` URL is precached. CSP needs no change
     (`script-src 'self'`, `worker-src 'self'`).
   - `pnpm test`: 25 files, 286 tests pass. `pnpm build` passes.
+
+## F59 – Install ClassQuiz from the browser (phones and laptops)
+- **Agent:** Codex #3 · **Design:** `docs/superpowers/specs/2026-12-12-install-and-push-design.md` (approved by the
+  owner on 12 Dec 2026)
+- **Depends on:** F50 (service worker)
+- **May change:** `vite.config.ts` (turn the manifest on), `index.html` (Apple tags), `public/icons/**` (new, generated
+  from `public/class-quiz-icon.png`), `src/install/**` (new: platform detection, the invite, tests), `src/main.tsx`
+  (one import that captures `beforeinstallprompt` before any screen mounts), `src/student/PasskeyStep.tsx` (show the
+  invite once the first passkey is registered), `src/student/Profile.tsx` ("Install the app" entry),
+  `src/LecturerApp.tsx` (render the invite once after a lecturer's sign-in; nothing else in that file), this task's
+  Status/Notes
+- **Done when:**
+  - Manifest (via `vite-plugin-pwa`): `id` and `start_url` `/`, `scope` `/`, `name` and `short_name` "ClassQuiz",
+    `display` `standalone`, `theme_color` and `background_color` `#11162a`, icons 192 and 512 px (`any`) and 512 px
+    `maskable` (logo inside the 80 % safe zone on `#11162a`). `registerType` stays `"prompt"` (see F50 Notes).
+  - `index.html`: `apple-touch-icon` 180 px from `public/icons/`, `apple-mobile-web-app-capable`,
+    `mobile-web-app-capable`, `apple-mobile-web-app-title` "ClassQuiz". Icons are plain Git files (not LFS: the
+    `Frontend/public/**` rule already covers them); the build's LFS check passes.
+  - `src/install/platform.ts`: a pure `installMode(env)` returning `"installed" | "prompt" | "ios" | "safari-mac" |
+    "firefox" | "unsupported"` from `{ userAgent, maxTouchPoints, standalone, hasPromptEvent }` (iPadOS reporting a
+    Mac user agent with touch counts as iOS). Tested for iPhone Safari, iPad (Mac UA + touch), Android Chrome,
+    Windows/Linux Chrome and Edge, macOS Safari, Firefox, and an already-installed app.
+  - The invite: "prompt" → an "Install ClassQuiz" button that calls the saved `beforeinstallprompt`; "ios" → the
+    steps "Tap Share, then Add to Home Screen"; "safari-mac" → "File → Add to Dock"; "firefox" → "To install,
+    open ClassQuiz in Chrome or Edge"; "installed"/"unsupported" → nothing. It shows once after the first passkey is
+    registered (students) and after a lecturer's sign-in, never during check-in or a quiz; "Not now" hides it
+    (a `localStorage` flag holding only `"dismissed"`), and Profile always offers it again.
+  - Works at 360 px, keyboard and screen-reader friendly, respects reduced motion; same look as the current screens.
+  - `pnpm test` and `pnpm build` pass; `dist/manifest.webmanifest` exists and lists the three icons.
+- **Status:** todo
+- **Notes:**
