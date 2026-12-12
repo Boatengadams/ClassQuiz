@@ -1541,3 +1541,22 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - `pnpm test`: 26 files, 295 tests. `pnpm build` passes; `dist/manifest.webmanifest` lists the 3 icons; the LFS check
     passes (icons are plain Git files).
   - Not checked on real devices yet: install on iPhone Safari, Android Chrome, and desktop Chrome/Edge/Safari.
+
+## F63 – Remove one device: student Profile and Admin → Students
+- **Agent:** Codex #3 · asked for by the owner on 12 Dec 2026
+- **Depends on:** B43 (routes `DELETE /students/me/passkeys/{passkeyId}`, `GET /admin/students/{studentId}/passkeys`,
+  `POST /admin/students/{studentId}/passkeys/{passkeyId}/remove`); run `pnpm gen:api` first
+- **May change:** `src/api/schema.d.ts` (generated), `src/api/student.ts`, `src/api/admin.ts` and their tests,
+  `src/student/Profile.tsx`, `src/admin/AdminStudents.tsx`, this task's Status/Notes
+- **Done when:**
+  - Profile lists the student's devices (label, added, last used) with **Remove** on each; a confirm dialog says
+    "This signs you out on every device. Sign in again with your other passkey, or with Google." After removing,
+    the app signs out and goes to sign-in.
+  - Admin → Students: the student row opens their devices with **Remove** on each (reason required, as for reset);
+    the existing **Reset passkeys** and **Unlink** stay, and Reset's confirm text adds "and turns off their
+    notifications".
+  - Error codes shown in plain words (`passkey_not_found`, `rate_limited`).
+  - 360 px, keyboard and screen-reader friendly; same look as the current screens.
+  - `pnpm test` and `pnpm build` pass.
+- **Status:** todo
+- **Notes:**
