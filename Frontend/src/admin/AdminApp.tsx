@@ -24,6 +24,7 @@ const AdminLectures = lazy(() => import("./AdminLectures"));
 const AdminLecturers = lazy(() => import("./AdminLecturers"));
 const ClassesArea = lazy(() => import("../classes/ClassesArea"));
 const AdminStudents = lazy(() => import("./AdminStudents"));
+const StudentDetail = lazy(() => import("./StudentDetail"));
 
 type Gate =
   | { state: "checking" }
@@ -117,7 +118,12 @@ export default function AdminApp() {
   const section = sectionOf(route);
   let content: ReactNode;
   if (route.page === "invites") content = <AdminInvites />;
-  else if (route.page === "students") content = <AdminStudents />;
+  else if (route.page === "students")
+    content = <AdminStudents onOpen={(id) => go({ page: "student", id })} />;
+  else if (route.page === "student")
+    content = (
+      <StudentDetail key={route.id} studentId={route.id} onBack={() => go({ page: "students" })} />
+    );
   else if (route.page === "lectures") content = <AdminLectures />;
   else if (route.page === "classes" || route.page === "class")
     content = (

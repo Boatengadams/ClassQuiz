@@ -10,6 +10,8 @@ describe("admin routes", () => {
     expect(parseAdminRoute("/admin/classes/9")).toEqual({ page: "class", id: "9" });
     expect(parseAdminRoute("/admin/courses/12")).toEqual({ page: "course", id: "12" });
     expect(parseAdminRoute("/admin/students")).toEqual({ page: "students" });
+    expect(parseAdminRoute("/admin/students/42")).toEqual({ page: "student", id: "42" });
+    expect(parseAdminRoute("/admin/students/42/")).toEqual({ page: "student", id: "42" });
     expect(parseAdminRoute("/admin/nope")).toEqual({ page: "venues" });
   });
 
@@ -24,5 +26,7 @@ describe("admin routes", () => {
     expect(adminPath({ page: "class", id: "9" })).toBe("/admin/classes/9");
     expect(LECTURER_TABS.map((t) => t.page)).toEqual(["lecturers", "invites", "lectures"]);
     expect(sectionOf({ page: "course", id: "1" })).toBe("courses");
+    expect(adminPath({ page: "student", id: "a/b" })).toBe("/admin/students/a%2Fb");
+    expect(sectionOf({ page: "student", id: "42" })).toBe("students");
   });
 });
