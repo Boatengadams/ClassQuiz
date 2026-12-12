@@ -1376,5 +1376,13 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - After removing one passkey a student can register a new device again (the 2-device limit counts what's left).
   - Role checks: only the student for `/students/me/...`, only ADMIN for `/admin/...`. Rate limits as on other routes.
   - Tests for every rule above; `./mvnw verify` passes.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - Codex #1 built the routes and tests, then hit its usage limit during the final full test run; the lead reviewed,
+    fixed and committed.
+  - Lead fixes: a duplicate import; the admin removal is audited with actor type `LECTURER` (as every other admin
+    action, e.g. the reset), not `ADMIN`, and its test now checks that.
+  - Students may remove at most 10 passkeys an hour (`passkey-removal` limit). Every removal revokes all the
+    student's refresh tokens. Reset passkeys also deletes the student's push subscriptions (count in the audit row).
+  - `./mvnw clean verify` passes (2 new tests in `PasskeyAndAdminApiTest`: student removal incl. another student's
+    passkey → 404; admin list + remove one + reset removes push subscriptions).

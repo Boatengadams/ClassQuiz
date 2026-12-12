@@ -4,6 +4,7 @@ import com.quiz.common.ApiException;
 import com.quiz.common.Paging;
 import com.quiz.common.Paging.Page;
 import com.quiz.identity.StudentAdminService.StudentAccountStatus;
+import com.quiz.identity.PasskeyService.Passkey;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -58,11 +59,31 @@ public class AdminStudentController {
         return admin.resetPasskeys(AuthController.lecturerId(jwt), id(studentId), body.reason());
     }
 
+    @GetMapping("/{studentId}/passkeys")
+    public java.util.List<Passkey> passkeys(@PathVariable String studentId) {
+        return admin.passkeys(id(studentId));
+    }
+
+    @PostMapping("/{studentId}/passkeys/{passkeyId}/remove")
+    public StudentAccountStatus removePasskey(@PathVariable String studentId, @PathVariable String passkeyId,
+                                              @Valid @RequestBody AdminReason body,
+                                              @AuthenticationPrincipal Jwt jwt) {
+        return admin.removePasskey(AuthController.lecturerId(jwt), id(studentId), passkeyId(passkeyId), body.reason());
+    }
+
     private static long id(String studentId) {
         try {
             return Long.parseLong(studentId);
         } catch (NumberFormatException e) {
             throw ApiException.notFound("student_not_found", "No such student.");
+        }
+    }
+
+    private static long passkeyId(String id) {
+        try {
+            return Long.parseLong(id);
+        } catch (NumberFormatException e) {
+            throw ApiException.notFound("passkey_not_found", "No such passkey.");
         }
     }
 }

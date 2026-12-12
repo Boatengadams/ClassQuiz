@@ -18,6 +18,10 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
@@ -78,6 +82,21 @@ public class PasskeyController {
     @PreAuthorize("hasRole('STUDENT')")
     public List<Passkey> mine(@AuthenticationPrincipal Jwt jwt) {
         return passkeys.list(studentId(jwt));
+    }
+
+    @DeleteMapping("/students/me/passkeys/{passkeyId}")
+    @PreAuthorize("hasRole('STUDENT')")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void remove(@PathVariable String passkeyId, @AuthenticationPrincipal Jwt jwt) {
+        passkeys.remove(studentId(jwt), id(passkeyId));
+    }
+
+    private static long id(String value) {
+        try {
+            return Long.parseLong(value);
+        } catch (NumberFormatException e) {
+            throw ApiException.notFound("passkey_not_found", "No such passkey.");
+        }
     }
 
     static long studentId(Jwt jwt) {

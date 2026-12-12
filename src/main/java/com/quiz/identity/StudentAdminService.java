@@ -5,6 +5,7 @@ import com.quiz.common.AuditService;
 import com.quiz.common.AuditService.Actor;
 import com.quiz.common.Paging.Page;
 import com.quiz.push.PushService;
+import com.quiz.identity.PasskeyService.Passkey;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -122,9 +123,29 @@ public class StudentAdminService {
         StudentRepository.Student student = find(studentId);
         int removed = passkeys.deleteAll(studentId);
         refreshTokens.revokeOwner(AuthService.OWNER_STUDENT, studentId, clock.instant());
+        int removedPush = push.deleteAllForStudent(studentId);
         audit.record(new Actor("LECTURER", String.valueOf(adminId)), "student.passkeys_reset",
                 "student:" + studentId, reason.strip(),
-                Map.of("indexNumber", student.indexNumber(), "passkeysRemoved", removed));
+                Map.of("indexNumber", student.indexNumber(), "passkeysRemoved", removed,
+                        "pushSubscriptionsRemoved", removedPush));
+        return status(find(studentId));
+    }
+
+    public List<Passkey> passkeys(long studentId) {
+        find(studentId);
+        return passkeys.forStudent(studentId).stream().map(p -> new Passkey(String.valueOf(p.id()), p.label(),
+                p.createdAt().toString(), p.lastUsedAt() == null ? null : p.lastUsedAt().toString())).toList();
+    }
+
+    @Transactional
+    public StudentAccountStatus removePasskey(long adminId, long studentId, long passkeyId, String reason) {
+        StudentRepository.Student student = find(studentId);
+        if (passkeys.delete(studentId, passkeyId) != 1) {
+            throw ApiException.notFound("passkey_not_found", "No such passkey for this student.");
+        }
+        refreshTokens.revokeOwner(AuthService.OWNER_STUDENT, studentId, clock.instant());
+        audit.record(new Actor("LECTURER", String.valueOf(adminId)), "passkey.remove", "passkey:" + passkeyId,
+                reason.strip(), Map.of("studentId", studentId, "indexNumber", student.indexNumber()));
         return status(find(studentId));
     }
 

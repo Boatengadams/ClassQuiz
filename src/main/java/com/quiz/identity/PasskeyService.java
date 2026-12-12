@@ -61,6 +61,8 @@ public class PasskeyService {
     /** Signing in is public, and a whole campus can share one address: a high limit for everyone together. */
     static final RateLimiter.Limit AUTHENTICATION_OPTIONS =
             new RateLimiter.Limit("passkey-authentication-options", 3000, Duration.ofMinutes(1));
+    static final RateLimiter.Limit PASSKEY_REMOVAL =
+            new RateLimiter.Limit("passkey-removal", 10, Duration.ofHours(1));
 
     private static final List<PublicKeyCredentialParameters> ALGORITHMS = List.of(
             new PublicKeyCredentialParameters(PublicKeyCredentialType.PUBLIC_KEY, COSEAlgorithmIdentifier.ES256),
@@ -127,10 +129,12 @@ public class PasskeyService {
     private final Clock clock;
     private final Origin origin;
     private final String rpId;
+    private final RefreshTokenRepository refreshTokens;
 
     public PasskeyService(PasskeyRepository passkeys, StudentRepository students, AuthService auth,
                           RateLimiter rateLimiter, AuditService audit, Clock clock,
-                          @Value("${app.frontend-origin}") String frontendOrigin) {
+                          @Value("${app.frontend-origin}") String frontendOrigin,
+                          RefreshTokenRepository refreshTokens) {
         this.passkeys = passkeys;
         this.students = students;
         this.auth = auth;
@@ -140,6 +144,7 @@ public class PasskeyService {
         String trimmed = frontendOrigin.replaceAll("/+$", "");
         this.origin = new Origin(trimmed);
         this.rpId = URI.create(trimmed).getHost();
+        this.refreshTokens = refreshTokens;
     }
 
     String rpId() {
@@ -151,6 +156,17 @@ public class PasskeyService {
                 .map(p -> new Passkey(String.valueOf(p.id()), p.label(), p.createdAt().toString(),
                         p.lastUsedAt() == null ? null : p.lastUsedAt().toString()))
                 .toList();
+    }
+
+    @Transactional
+    public void remove(long studentId, long passkeyId) {
+        rateLimiter.check(PASSKEY_REMOVAL, "student:" + studentId);
+        if (passkeys.delete(studentId, passkeyId) != 1) {
+            throw ApiException.notFound("passkey_not_found", "No such passkey.");
+        }
+        refreshTokens.revokeOwner(AuthService.OWNER_STUDENT, studentId, clock.instant());
+        audit.record(new Actor("STUDENT", String.valueOf(studentId)), "passkey.remove", "passkey:" + passkeyId,
+                "Student removed this passkey.", Map.of("studentId", studentId));
     }
 
     @Transactional

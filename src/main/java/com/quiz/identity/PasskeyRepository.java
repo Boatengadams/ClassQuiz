@@ -59,6 +59,10 @@ public class PasskeyRepository {
         return jdbc.update("DELETE FROM passkeys WHERE student_id = ?", studentId);
     }
 
+    public int delete(long studentId, long passkeyId) {
+        return jdbc.update("DELETE FROM passkeys WHERE student_id = ? AND id = ?", studentId, passkeyId);
+    }
+
     /** Locks the student row, so two registrations can't both pass the limit check. */
     public void lockStudent(long studentId) {
         jdbc.queryForList("SELECT id FROM students WHERE id = ? FOR UPDATE", Long.class, studentId);
