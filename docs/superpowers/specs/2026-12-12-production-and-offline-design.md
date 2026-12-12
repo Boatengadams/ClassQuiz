@@ -123,7 +123,10 @@ recorded offline is uploaded later and checked by the server, so attendance stay
 ### 5.4 Student self-service
 - Each course: attendance %, session history (present / absent / excused / flagged-and-accepted), at-risk banner.
 - Excuse request: the student submits a reason for a missed session; the lecturer accepts or rejects; the
-  decision is audited like today's manual marks. Attachments: see §9.
+  decision is audited like today's manual marks.
+- **Attachments are not built.** The excuse form shows a locked "Attach a file – coming soon" button. Each tap
+  adds 1 to an anonymous counter per course (no student id stored), and the admin sees the total, so the owner
+  can judge interest before deciding on storing medical notes.
 
 ### 5.5 UI redesign
 - A design system in Tailwind 4 `@theme` tokens: colour, type scale, spacing, radius, elevation, motion.
@@ -251,13 +254,12 @@ Research facts behind A:
 - Android recommended as the lecturer hub; iPhone hub supported in the foreground.
 - Question import formats: CSV/XLSX and Aiken (no Word import in this round).
 
-## 9. Questions only the owner can answer
-1. **Excuse attachments:** text reason only, or allow a photo/PDF (for example a medical note)? Attachments are
-   sensitive health data under Act 843 and need storage and retention rules.
-2. **Error tracking:** is sending scrubbed error reports to Sentry (an outside service) acceptable?
-3. **Where the Expo app lives:** a third long-lived branch `mobile` in a `mobile/` worktree, like `backend_DB/`?
-   This adds a row to the folder/branch table in `AGENTS.md`.
-4. **Offline upload deadline:** is 7 days right for rural campuses, or longer?
+## 9. Owner's answers (12 Dec 2026)
+1. **Excuse attachments:** not now. A locked "coming soon" button counts interest anonymously (§5.4).
+2. **Error tracking:** Sentry with personal data scrubbed is approved.
+3. **Expo app location:** a third long-lived branch `mobile` in a `mobile/` worktree, like `backend_DB/`, never
+   merged with the others. `AGENTS.md` gets a new row in the first P3 task.
+4. **Offline upload deadline:** 7 days (configurable).
 
 ## 10. Left to the builder
 - Exact JVM flags, pool size and container size after the load test.
