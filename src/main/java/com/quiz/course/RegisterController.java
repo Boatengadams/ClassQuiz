@@ -35,7 +35,7 @@ import java.io.IOException;
 
 @RestController
 @RequestMapping("/courses/{courseId}/students")
-@PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
+@PreAuthorize("hasAnyRole('LECTURER', 'ADMIN', 'TA')")
 public class RegisterController {
 
     private final RegisterService register;

@@ -1586,5 +1586,29 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     `./mvnw clean verify` passes.
 - **Open for the owner:** one TA works under one lecturer (a second lecturer gets `email_taken`). Say if a TA should
   be able to help several lecturers.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - Contract `f20de4f` (on `backend`). Migration `V19__teaching_assistants.sql`: `lecturers.role` gains `TA`, plus
+    `lecturer_id` and `disabled_at`; `invites.kind`; new `invite_courses` and `course_assistants`. The inviting
+    lecturer is the existing `invites.created_by`, so no separate `invited_by` column was needed.
+  - Access is one view, `course_staff`: a course's lecturers, plus each active TA ticked on it whose lecturer still
+    teaches it. `CourseAccess.teaches` and `teachesClause` read it, so every course area follows without other
+    changes. Unticking, the lecturer leaving the course and removal all take effect on the next request, including
+    for an access token issued earlier.
+  - Role lines: `TA` is added on lectures, check-ins, look-up, stream tickets, quizzes and runs, AI, reports, the
+    register, `GET /courses` and `GET /courses/{id}`, and reading rooms. Creating, editing and deleting courses,
+    classes, room writes, push, `/assistants` and every admin route stay closed to TAs.
+  - Approved locked files: `venue/VenueController.java` (the 2 read lines), `common/AuditService.java` (an actor
+    whose account is a TA is stored as `TA` with `details.lecturerId`, so the existing audit calls in 5 areas
+    needed no change), `common/SecurityConfig.java` (`/auth/invite-preview` is public), and `"19"` in the two
+    migration-list tests.
+  - New public `POST /auth/invite-preview` (in the contract) tells the sign-up screen whether a token is a lecturer or TA
+    invite, and whose. It is limited to 30 an hour per address and refuses used, revoked or expired tokens.
+  - AI: a TA spends their lecturer's **daily attempts and monthly cap** (both counters, so a TA doesn't multiply
+    the daily limit). The per-minute limit stays per person, and the generation log records the TA. The cap
+    message still says "You have used this month's…" (wording left as is).
+  - One lecturer per TA (owner, 12 Dec 2026): any existing account's email gets `email_taken`. A removed TA's
+    account is disabled, not deleted (their lectures and quizzes keep their author), so **that email can't be
+    invited again**. A later task could reactivate a removed TA on a new invite.
+  - The admin's `/admin/invites` list and revoke ignore TA invites (they belong to their lecturer).
+  - `AssistantApiTest` (11 tests, MariaDB). `./mvnw clean verify`: 438 tests, 0 failures.

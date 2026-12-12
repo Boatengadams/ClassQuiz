@@ -77,6 +77,11 @@ public class AiService {
         this.dailyLimit = props.dailyLimit();
     }
 
+    /** B46: the account whose allowance the caller spends (a TA spends their lecturer's). */
+    private long payer(Staff me) {
+        return access.allowanceOwner(me.id());
+    }
+
     /** The caller: a lecturer or admin id from the access token. */
     public record Staff(long id, boolean admin) {
     }
@@ -88,7 +93,7 @@ public class AiService {
 
     public AiUsage usage(Staff me) {
         YearMonth month = YearMonth.now(clock.withZone(ZoneOffset.UTC));
-        return usage(repo.used(me.id(), month.toString()), month);
+        return usage(repo.used(payer(me), month.toString()), month);
     }
 
     public AiGenerationResult generate(Staff me, AiQuestionsRequest in) {
@@ -107,10 +112,10 @@ public class AiService {
         limiter.check(GENERATE, String.valueOf(me.id()));
         // every attempt from here on counts for the day, whether it succeeds or not
         LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
-        if (!repo.takeAttempt(me.id(), today, dailyLimit)) {
+        if (!repo.takeAttempt(payer(me), today, dailyLimit)) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "ai_daily_limit",
                     "You have made today's " + dailyLimit + " AI generation attempts. Try again tomorrow.",
-                    Map.of("attempts", repo.attempts(me.id(), today), "limit", dailyLimit,
+                    Map.of("attempts", repo.attempts(payer(me), today), "limit", dailyLimit,
                             "resetsAt", today.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC).toString()));
         }
         String source = switch (kind) {
@@ -119,11 +124,12 @@ public class AiService {
             default -> PdfText.extract(bytes(in.file()));
         };
 
-        // counted against the caller (an admin generating into someone's quiz spends their own allowance)
+        // counted against the caller (an admin generating into someone's quiz spends their own allowance; a TA spends
+        // their lecturer's, B46)
         YearMonth month = YearMonth.now(clock.withZone(ZoneOffset.UTC));
         String m = month.toString();
-        if (!repo.reserve(me.id(), m, cap)) {
-            int used = repo.used(me.id(), m);
+        if (!repo.reserve(payer(me), m, cap)) {
+            int used = repo.used(payer(me), m);
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "ai_cap_reached",
                     "You have used this month's " + cap + " AI generations.",
                     Map.of("used", used, "cap", cap, "resetsAt", resetsAt(month)));
@@ -156,7 +162,7 @@ public class AiService {
                 .map(q -> new QuizQuestion(String.valueOf(q.id()), q.lap(), q.position(), q.topic(), q.text(),
                         q.options(), q.correct(), q.explanation(), q.seconds(), q.status(), q.aiGenerated()))
                 .toList();
-        return new AiGenerationResult(questions, usage(repo.used(me.id(), m), month));
+        return new AiGenerationResult(questions, usage(repo.used(payer(me), m), month));
     }
 
     /** Valid drafts that pass the quality check; a reply with none is retried once like an invalid one. */
@@ -185,25 +191,25 @@ public class AiService {
         try {
             return work.get();
         } catch (NotConfigured e) {
-            repo.release(me.id(), month);
+            repo.release(payer(me), month);
             repo.log(me.id(), quizId, generator.provider(), generator.model(), logSource, requested, 0, "unavailable");
             log.warn("AI provider {} refused this server's key: {}", generator.provider(), e.getMessage());
             throw notConfigured();
         } catch (ProviderLimit e) {
-            repo.release(me.id(), month);
+            repo.release(payer(me), month);
             repo.log(me.id(), quizId, generator.provider(), generator.model(), logSource, requested, 0, "unavailable");
             log.warn("AI provider {} limit reached: {}", generator.provider(), e.getMessage());
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ai_provider_limit",
                     "The AI provider's limit for this server is used up for now. Try again later; nothing was "
                             + "counted.");
         } catch (Unavailable e) {
-            repo.release(me.id(), month);
+            repo.release(payer(me), month);
             repo.log(me.id(), quizId, generator.provider(), generator.model(), logSource, requested, 0, "unavailable");
             log.warn("AI provider {} unavailable: {}", generator.provider(), e.getMessage());
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ai_unavailable",
                     "The AI service isn't available right now. Try again later; nothing was counted.");
         } catch (BadOutput e) {
-            repo.release(me.id(), month);
+            repo.release(payer(me), month);
             repo.log(me.id(), quizId, generator.provider(), generator.model(), logSource, requested, 0, "bad_output");
             log.warn("AI provider {} gave invalid questions twice: {}", generator.provider(), e.getMessage());
             throw new ApiException(HttpStatus.BAD_GATEWAY, "ai_bad_output",
@@ -215,17 +221,17 @@ public class AiService {
     private String takeGeneration(Staff me) {
         limiter.check(GENERATE, String.valueOf(me.id()));
         LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
-        if (!repo.takeAttempt(me.id(), today, dailyLimit)) {
+        if (!repo.takeAttempt(payer(me), today, dailyLimit)) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "ai_daily_limit",
                     "You have made today's " + dailyLimit + " AI generation attempts. Try again tomorrow.",
-                    Map.of("attempts", repo.attempts(me.id(), today), "limit", dailyLimit,
+                    Map.of("attempts", repo.attempts(payer(me), today), "limit", dailyLimit,
                             "resetsAt", today.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC).toString()));
         }
         YearMonth month = YearMonth.now(clock.withZone(ZoneOffset.UTC));
-        if (!repo.reserve(me.id(), month.toString(), cap)) {
+        if (!repo.reserve(payer(me), month.toString(), cap)) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "ai_cap_reached",
                     "You have used this month's " + cap + " AI generations.",
-                    Map.of("used", repo.used(me.id(), month.toString()), "cap", cap, "resetsAt", resetsAt(month)));
+                    Map.of("used", repo.used(payer(me), month.toString()), "cap", cap, "resetsAt", resetsAt(month)));
         }
         return month.toString();
     }
@@ -273,7 +279,7 @@ public class AiService {
         }));
         if (!replaced) {
             // approved (or deleted) while the model was writing: nothing changed, so nothing is counted
-            repo.release(me.id(), m);
+            repo.release(payer(me), m);
             throw notDraft();
         }
         QuizQuestion question = quizzes.questions(quiz.quizId()).stream().filter(x -> x.id() == id)
@@ -281,7 +287,7 @@ public class AiService {
                         x.options(), x.correct(), x.explanation(), x.seconds(), x.status(), x.aiGenerated()))
                 .findFirst().orElseThrow(AiService::questionNotFound);
         YearMonth month = YearMonth.parse(m);
-        return new AiRewriteResult(question, usage(repo.used(me.id(), m), month));
+        return new AiRewriteResult(question, usage(repo.used(payer(me), m), month));
     }
 
     private static ApiException questionNotFound() {

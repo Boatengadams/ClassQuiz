@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** AI question generation (api/openapi.yaml, tag "AI"). */
 @RestController
-@PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
+@PreAuthorize("hasAnyRole('LECTURER', 'ADMIN', 'TA')")
 @EnableConfigurationProperties(AiProperties.class)
 public class AiController {
 

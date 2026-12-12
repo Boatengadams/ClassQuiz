@@ -89,7 +89,7 @@ public class InviteService {
 
     @Transactional
     public void revoke(long adminId, long inviteId) {
-        InviteRow row = invites.findById(inviteId)
+        InviteRow row = invites.findById(inviteId).filter(r -> "LECTURER".equals(r.kind()))
                 .orElseThrow(() -> ApiException.notFound("invite_not_found", "No such invite."));
         if (row.usedAt() != null) {
             throw ApiException.conflict("invite_used", "This invite has already been used.");
@@ -102,17 +102,35 @@ public class InviteService {
     }
 
     /**
-     * Uses the invite for {@code email} inside the signup transaction and returns its id. Unknown, used, revoked,
-     * expired and wrong-email invites all give the same 403 {@code invite_invalid}.
+     * Uses the invite for {@code email} inside the signup transaction and returns it (its kind says whether it makes
+     * a lecturer or a TA). Unknown, used, revoked, expired and wrong-email invites all give the same 403
+     * {@code invite_invalid}.
      */
     @Transactional
-    public long consume(String rawToken, String email) {
+    public InviteRow consume(String rawToken, String email) {
         Instant now = clock.instant();
         InviteRow row = invites.findByTokenHash(Tokens.sha256(rawToken)).orElse(null);
         if (row == null || !row.email().equalsIgnoreCase(email) || !"pending".equals(row.status(now))
                 || !invites.markUsed(row.id(), now)) {
-            throw ApiException.forbidden("invite_invalid", "This invite is not valid. Ask an admin for a new one.");
+            throw invalid();
         }
-        return row.id();
+        return row;
+    }
+
+    /** B46: what a usable invite is for (the sign-up screen's wording). Changes nothing. */
+    public InvitePreview preview(String rawToken) {
+        InviteRow row = invites.findByTokenHash(Tokens.sha256(rawToken))
+                .filter(r -> "pending".equals(r.status(clock.instant())))
+                .orElseThrow(InviteService::invalid);
+        return "TA".equals(row.kind()) ? new InvitePreview("TA", row.createdByName())
+                : new InvitePreview("LECTURER", null);
+    }
+
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    public record InvitePreview(String kind, String lecturerName) {
+    }
+
+    private static ApiException invalid() {
+        return ApiException.forbidden("invite_invalid", "This invite is not valid. Ask for a new one.");
     }
 }
