@@ -1232,8 +1232,8 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
 - **Notes:**
   - `./mvnw -q verify`: 350 tests, 0 failures, 0 errors, 0 skipped; focused scrubber and shutdown tests rerun after final edits (2 tests, all passed).
   - No B29 findings were left unchanged. Added `resentAnswerIsAcknowledgedNotRefused` to `QuizPlayApiTest` to verify the stored result is returned and persisted once.
-  - The lead couldn't run `npx @redocly/cli lint` (not installed offline); a structural check passed (YAML parses,
-    all refs resolve, unique operation ids). Run the lint once before committing.
+  - Redocly lint run by the owner on 12 Dec 2026: valid. Its one warning (no 4xx on `GET /health`, which only
+    answers 200 or 503) is accepted in `.redocly.lint-ignore.yaml` (commit `9fb3e29`).
 
 ## B30 – Nightly encrypted off-site backups and a restore guide
 - **Agent:** Codex #2 · **Wave:** P1 wave 1 · **Plan:** as B29, Task B30
@@ -1269,5 +1269,14 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - A local dry run at 50 students evaluates every threshold.
   - `STAGING.md` explains the separate Railway `staging` environment (`prod,dev` profiles, own database and domain,
     never real data). Load tests never run on production.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - Dry run on 12 Dec 2026 against the local dev backend (`dev` profile, `classquiz-db`), 50 students: every
+    threshold passed. p95 check-in 45.7 ms, lap 29.6 ms, answer 27.2 ms; 0 of 1,314 requests failed; 0 streams
+    dropped; 50 check-ins, 100 laps and 1,000 answers recorded. Cleanup before and after left 0 load rows.
+  - The lead ran the dry run: the agents may not read `.env`, so the owner approved a dev backend started from it
+    in a terminal, and the seed was loaded with `docker exec` inside `classquiz-db` (no password printed).
+    `STAFF_EMAIL` was set to the local admin account.
+  - `hall.js` accepts only localhost, `127.0.0.1` or `[::1]`, or a host with a `staging` label plus
+    `ALLOW_STAGING=1`; it always refuses `classquiz.up.railway.app`.
+  - `./mvnw verify` passed (348 tests). The full 500-student run on Railway staging is B32.
