@@ -1494,7 +1494,10 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - A code can be issued for a student who is already linked; linking with it then gets `already_linked` and leaves
     the code unused. Not refused at issue time, since the contract has no error for it.
   - An unknown index with a code is `link_code_invalid` and counted, like a wrong code.
-  - `./mvnw clean verify`: 425 tests, 0 failures.
+  - Security review fixes: a code link stores the register's ref hash when the rows agree, so the "linked
+    student's ref must match" register check still applies; when they disagree (the code's main use) no hash is
+    kept and that check is skipped for them until an admin unlinks. Unlink and a ref link cancel any pending code.
+  - `./mvnw clean verify`: 427 tests, 0 failures.
 
 ## B48 – Device limits: 1 passkey per student, 2 signed-in devices per lecturer or admin
 - **Agent:** Claude session · **Decided by the owner (12 Dec 2026):** students go from 2 devices to 1 and keep only

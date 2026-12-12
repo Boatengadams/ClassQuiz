@@ -218,6 +218,7 @@ public class LinkService {
             throw alreadyLinked();
         }
         students.deletePending(tokenHash);
+        linkCodes.deletePending(student.id());   // linked: a code issued earlier must not work after an unlink
         audit.record(new Actor("STUDENT", String.valueOf(student.id())), "student.link", "student:" + student.id(),
                 null, Map.of("indexNumber", student.indexNumber(), "consentVersion", in.consentVersion(),
                         "method", "ref"));
@@ -240,8 +241,13 @@ public class LinkService {
             throw alreadyLinked();
         }
         String name = rows.isEmpty() ? student.displayName() : rows.getFirst().name();
+        // the register's ref when its rows agree, so the "linked student's ref must match" check keeps working;
+        // none when they disagree (the case the code is for) or there are no rows
+        List<String> refs = rows.stream().map(r -> r.refId().trim()).distinct().toList();
+        boolean oneRef = refs.stream().map(r -> r.toLowerCase(Locale.ROOT)).distinct().count() == 1;
+        String refHash = oneRef ? StudentLinkLookup.refHash(student.indexNumber(), refs.getFirst()) : null;
         if (!linkCodes.use(student.id(), codeHash, now)
-                || !students.link(student.id(), sub, name, null, now, in.consentVersion())) {
+                || !students.link(student.id(), sub, name, refHash, now, in.consentVersion())) {
             throw alreadyLinked();
         }
         students.deletePending(tokenHash);
