@@ -372,7 +372,15 @@ paths:
       operationId: linkStudent
       summary: Link the Google account to a register row (first sign-in only)
       description: |
-        Needs the `cq_link` cookie from the Google redirect. The index number picks the student and the ref
+        Needs the `cq_link` cookie from the Google redirect. Send exactly one of `refNumber` and `linkCode`.
+
+        **With a link code (B47):** the code an admin issued for this index's student
+        (`POST /admin/students/{studentId}/link-code`) proves it instead of the ref, so it also works for an index
+        whose register rows disagree on ref. A wrong, used or expired code fails with `link_code_invalid` and counts
+        as a failed attempt under the same lockout and per-index limits below, so codes can't be guessed. On success
+        the code is used up.
+
+        **With a ref number:** the index number picks the student and the ref
         number proves it: it is checked against every register row (in any course) holding that index. The link
         succeeds only when at least one row holds the index and all such rows have the same ref, equal to the one
         sent. If rows for the same index disagree on ref, linking fails with `link_failed` and the index is shown
@@ -416,8 +424,10 @@ paths:
               schema: { $ref: "#/components/schemas/AuthResponse" }
         "400":
           description: |
-            `validation_failed`, `consent_required` (consent was not true), or `link_failed` (no register row
-            with that index, a wrong ref, or rows that disagree on ref; one code for all of these).
+            `validation_failed` (including both or neither of `refNumber` and `linkCode`), `consent_required`
+            (consent was not true), `link_failed` (no register row with that index, a wrong ref, or rows that
+            disagree on ref; one code for all of these), or `link_code_invalid` (a wrong, used or expired link code,
+            or one for another index).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -867,6 +877,46 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/StudentAccountStatus" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "`forbidden`, `password_incorrect` (the admin's own password didn't match; counts toward the
+            sign-in throttle)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "404":
+          description: "`student_not_found`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /admin/students/{studentId}/link-code:
+    post:
+      tags: [Admin]
+      operationId: issueStudentLinkCode
+      summary: Give a student a one-time code to link their Google account without the ref number
+      description: |
+        For a student who can't link with index + ref (a lost ref, or register rows that disagree on ref). Returns
+        an 8-character code once: it is stored only as a hash and is never shown again. Valid for 24 hours and for
+        one link; a new code replaces the student's pending one. The student enters it with their index number on
+        the link screen (`POST /students/link` with `linkCode`). No student email is collected. Confirmed with the
+        admin's password; audited (`student.link_code_issued`, reason "confirmed with admin password"; never the
+        code).
+      x-roles: [ADMIN]
+      parameters: [{ $ref: "#/components/parameters/StudentId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdminPasswordConfirm" }
+      responses:
+        "201":
+          description: Issued.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LinkCode" }
         "400": { $ref: "#/components/responses/ValidationFailed" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403":
@@ -3248,7 +3298,8 @@ components:
         user: { $ref: "#/components/schemas/User" }
     LinkRequest:
       type: object
-      required: [indexNumber, refNumber, consent, consentVersion]
+      description: Exactly one of `refNumber` and `linkCode`; both or neither is `400 validation_failed`.
+      required: [indexNumber, consent, consentVersion]
       properties:
         indexNumber:
           type: string
@@ -3259,6 +3310,11 @@ components:
             `/` and `-`, like the register; otherwise `400 validation_failed` (`details.fields.indexNumber`), which
             is not counted as a failed attempt.
         refNumber: { type: string, minLength: 1, maxLength: 30 }
+        linkCode:
+          type: string
+          minLength: 1
+          maxLength: 20
+          description: The one-time code from an admin (B47). Case, spaces and `-` are ignored.
         consent:
           type: boolean
           const: true
@@ -3399,6 +3455,21 @@ components:
           minimum: 0
           maximum: 100
           description: Overall attendance across their courses (excused sessions left out); null when none held (B44).
+        linkCodeExpiresAt:
+          type: [string, "null"]
+          format: date-time
+          description: When the student's pending link code expires (B47); null when none is pending. The code itself
+            is never returned again.
+    LinkCode:
+      type: object
+      required: [code, expiresAt]
+      description: Shown once (B47).
+      properties:
+        code:
+          type: string
+          pattern: "^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$"
+          description: 8 characters with no look-alikes (no 0/O, 1/I/L).
+        expiresAt: { type: string, format: date-time }
     AdminPasswordConfirm:
       type: object
       required: [password]
