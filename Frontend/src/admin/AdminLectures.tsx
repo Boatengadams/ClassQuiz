@@ -8,6 +8,7 @@ import {
   openLectureLive,
 } from "../api/lecture";
 import type { LectureLive, LectureSession } from "../api/types";
+import QuickMark from "../attendance/QuickMark";
 import LectureRoomCard from "../lecturer/LectureRoomCard";
 import "../lecturer.css";
 
@@ -131,6 +132,7 @@ function LectureDetail({ session, onBack }: { session: LectureSession; onBack: (
         </p>
       )}
       <LectureRoomCard venueId={session.venueId} venueName={session.venueName} live={live} />
+      <QuickMark lectureSessionId={session.id} />
     </div>
   );
 }

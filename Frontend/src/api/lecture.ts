@@ -1,6 +1,7 @@
 import { ApiError, apiBase, request } from "./client";
 import { endpoints } from "./endpoints";
 import { reconnectDelay } from "./play";
+import type { components } from "./schema";
 import type {
   FlagReason,
   LectureLive,
@@ -216,6 +217,74 @@ export function lectureErrorMessage(error: unknown): string {
     default:
       return error.message || "Something went wrong. Try again.";
   }
+}
+
+// ── quick manual marking (F65, B45) ──
+
+type Schemas = components["schemas"];
+export type RegisterLookup = Schemas["RegisterLookup"];
+export type AttendanceStatus = Schemas["AttendanceStatus"];
+
+export const QUICK_MARK_REASON = "Present in class, couldn't check in";
+
+/** The one student on this lecture's register with exactly this index, and their status in it. */
+export const lookUpRegisterStudent = (lectureSessionId: string, indexNumber: string) =>
+  request<RegisterLookup>(
+    `${endpoints.lectureSession(lectureSessionId)}/register-lookup?indexNumber=${encodeURIComponent(
+      indexNumber.trim(),
+    )}`,
+  );
+
+/**
+ * Marks the student present: a new manual record when they have none, else an override of their absent or
+ * excused record (a record can't be added twice). Present already: nothing to do.
+ */
+export function markPresent(lectureSessionId: string, student: RegisterLookup, reason: string) {
+  const body = { status: "present" as const, reason: reason.trim() };
+  if (student.status === null || student.status === undefined) {
+    return request<unknown>(`${endpoints.lectureSession(lectureSessionId)}/check-ins/manual`, {
+      method: "POST",
+      body: JSON.stringify({ indexNumber: student.indexNumber, ...body }),
+    });
+  }
+  if (!student.studentId) return Promise.reject(new ApiError("", 409, "already_checked_in"));
+  return request<unknown>(
+    `${endpoints.lectureSession(lectureSessionId)}/check-ins/${encodeURIComponent(student.studentId)}`,
+    { method: "PUT", body: JSON.stringify(body) },
+  );
+}
+
+/** Empty when the reason is fine (the contract: 5 to 500 characters). */
+export function quickReasonProblem(reason: string): string {
+  const length = reason.trim().length;
+  if (length < 5) return "Give a reason of at least 5 characters.";
+  if (length > 500) return "Keep the reason under 500 characters.";
+  return "";
+}
+
+const STATUS_WORDS: Record<AttendanceStatus, string> = {
+  present: "Present",
+  absent: "Absent",
+  excused: "Excused",
+};
+
+export const lookupStatusText = (status: AttendanceStatus | null | undefined): string =>
+  status ? STATUS_WORDS[status] : "Not checked in";
+
+export function quickMarkErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    switch (error.code) {
+      case "not_enrolled":
+        return "No one with that index is on this course's register.";
+      case "rate_limited":
+        return "Too many look-ups. Wait a minute and try again.";
+      case "already_checked_in":
+        return "This student already has a record. Look them up again to see it.";
+      case "validation_failed":
+        return "Check the index number and the reason (at least 5 characters).";
+    }
+  }
+  return lectureErrorMessage(error);
 }
 
 // ── the live stream ──

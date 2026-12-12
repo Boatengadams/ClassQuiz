@@ -1656,8 +1656,20 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - The live headcount updates from the existing live stream (no extra polling).
   - Works for lecturers in the live view and for the admin in Admin → Lectures; 360 px; keyboard and screen
     readers; `pnpm test` and `pnpm build` pass; `tsc --noEmit` stays at 0 errors.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - A student with no record gets the manual-mark route (`POST …/check-ins/manual`). One marked absent or excused
+    gets the existing override (`PUT …/check-ins/{studentId}`) with the same reason, since a second record would
+    be refused with `already_checked_in`. Already present: "Already marked present. Nothing to do." and no button.
+  - Paths are built from `endpoints.lectureSession` in `lecture.ts` and types come from `schema.d.ts` there, so
+    the locked `endpoints.ts` and `types.ts` didn't change.
+  - No stylesheet is in this task's list: QuickMark uses the design tokens in a few inline layout rules, and the
+    existing `live-lecture__message` style for errors.
+  - The headcount comes from the existing live stream in both views; QuickMark makes no other requests.
+  - Checked in Chromium at 360 px (Admin → Lectures, stand-in API): `not_enrolled` worded, a match shows name,
+    index and status, Mark present posts the pre-filled reason and clears the form, a present student gets no
+    button. The lecturer's live view renders the same component (unit-tested API; not clicked through in a
+    browser).
 
 ## F67 – Admin adds a student and gives a one-time link code; the student links with it
 - **Agent:** Claude session · **Decided by the owner (12 Dec 2026)**, see B47.

@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  QUICK_MARK_REASON,
+  lookUpRegisterStudent,
+  lookupStatusText,
+  markPresent,
+  quickMarkErrorMessage,
+  quickReasonProblem,
   defaultRoom,
   FLAG_TEXT,
   headcount,
@@ -304,5 +310,64 @@ describe("defaultRoom", () => {
   it("falls back to the first venue, or nothing when there are no venues", () => {
     expect(defaultRoom(undefined, venues)).toBe("1");
     expect(defaultRoom({ venueId: "2" }, [])).toBe("");
+  });
+});
+
+describe("quick manual marking (F65)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    tokenStore.clearCreator();
+  });
+
+  const student = {
+    studentId: "40",
+    name: "Kofi Asare",
+    indexNumber: "7012345",
+    status: null,
+    checkedInAt: null,
+  };
+
+  it("looks a student up by exact index on the lecture's register", async () => {
+    tokenStore.setCreator("t");
+    const calls = mockFetch([{ status: 200, body: student }]);
+    expect(await lookUpRegisterStudent("s/1", " 70/123 ")).toEqual(student);
+    expect(calls[0].url).toMatch(
+      /\/lecture-sessions\/s%2F1\/register-lookup\?indexNumber=70%2F123$/,
+    );
+  });
+
+  it("adds a manual record when there is none, and overrides an absent one", async () => {
+    tokenStore.setCreator("t");
+    const calls = mockFetch([
+      { status: 201, body: {} },
+      { status: 200, body: {} },
+    ]);
+    await markPresent("9", student, `  ${QUICK_MARK_REASON} `);
+    await markPresent("9", { ...student, status: "absent" }, "Was in row 3");
+    expect(calls[0].url).toMatch(/\/lecture-sessions\/9\/check-ins\/manual$/);
+    expect(calls[0].init.method).toBe("POST");
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({
+      indexNumber: "7012345",
+      status: "present",
+      reason: QUICK_MARK_REASON,
+    });
+    expect(calls[1].url).toMatch(/\/lecture-sessions\/9\/check-ins\/40$/);
+    expect(calls[1].init.method).toBe("PUT");
+    expect(JSON.parse(String(calls[1].init.body))).toEqual({
+      status: "present",
+      reason: "Was in row 3",
+    });
+  });
+
+  it("checks the reason and words the errors", () => {
+    expect(quickReasonProblem(QUICK_MARK_REASON)).toBe("");
+    expect(quickReasonProblem(" abc ")).toBe("Give a reason of at least 5 characters.");
+    expect(quickReasonProblem("x".repeat(501))).toBe("Keep the reason under 500 characters.");
+    expect(quickMarkErrorMessage(new ApiError("", 404, "not_enrolled"))).toBe(
+      "No one with that index is on this course's register.",
+    );
+    expect(quickMarkErrorMessage(new ApiError("", 429, "rate_limited"))).toContain("Too many");
+    expect(lookupStatusText(null)).toBe("Not checked in");
+    expect(lookupStatusText("excused")).toBe("Excused");
   });
 });

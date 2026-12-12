@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import QuickMark from "../attendance/QuickMark";
 import { Button, Card, Icon } from "../components/Foundation";
 import Modal from "../components/Modal";
 import { showToast } from "../components/toast";
@@ -546,6 +547,8 @@ function LiveView({ session, onNew }: { session: LectureSession; onNew: () => vo
             )}
           </p>
         </Card>
+
+        <QuickMark lectureSessionId={session.id} />
 
         <Card className="live-quiz">
           {quiz ? (
