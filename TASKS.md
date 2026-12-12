@@ -1237,9 +1237,9 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
 - **Agent:** Codex #2 · **Wave:** P1 wave 1 · **Plan:** as B29, Task B30
 - **Depends on:** none
 - **May change:** `deploy/railway/backup/Dockerfile`, `deploy/railway/backup/backup.sh`,
-  `deploy/railway/backup/test_backup.sh`, `deploy/railway/backup/RESTORE.md` (all new), `deploy/railway/README.md`
-  ("Backups" section only, so it doesn't clash with B29's edits: add it at the end of the file), this task's
-  Status/Notes (approved by the owner on 12 Dec 2026)
+  `deploy/railway/backup/test_backup.sh`, `deploy/railway/backup/RESTORE.md`, `deploy/railway/backup/README.md`
+  (all new: how to add the cron service and its variables), this task's Status/Notes (approved by the owner on
+  12 Dec 2026). Not `deploy/railway/README.md`: B29 edits it in the same wave; the lead adds a link later.
 - **Done when:**
   - A Railway cron service (schedule `30 1 * * *` UTC) dumps the database with `--single-transaction`, gzips it,
     encrypts it with `age` to `BACKUP_AGE_RECIPIENT`, uploads it with `rclone` as
