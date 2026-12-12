@@ -394,7 +394,7 @@ export interface paths {
         post?: never;
         /**
          * Remove one of the signed-in student's own devices (passkeys)
-         * @description For an old or lost phone. Removes that passkey and revokes all of the student's refresh tokens, so every device (including a lost one) is signed out; the student signs in again with a remaining passkey, or with Google and registers a new one. Push subscriptions are not tied to a passkey and stay until that device turns notifications off or the push service drops them. Audited.
+         * @description For an old or lost phone. Needs a passkey-verified session (a Google-only session gets 403 `passkey_required`; a student who lost every passkey asks the admin). Removes that passkey and revokes all of the student's refresh tokens, so every device (including a lost one) is signed out; the student signs in again with a remaining passkey, or with Google and registers a new one. Push subscriptions are not tied to a passkey and stay until that device turns notifications off or the push service drops them. Audited.
          */
         delete: operations["removeMyPasskey"];
         options?: never;
@@ -475,11 +475,31 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Find students and their account status (paged)
-         * @description Give `q`, or `refConflict=true` / `locked=true` / `alerts=true` to list cases to resolve, or several of
-         *     them.
+         * List and find students and their account status (paged)
+         * @description With no filter, every student (one row per index on any register). Filters combine: `q`, `classId`,
+         *     `courseId`, `refConflict`, `locked`, `alerts`. Sorted by `sort` (default `index`), then index number.
          */
         get: operations["searchStudentAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/students/{studentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Everything about one student for the admin's detail page (B44)
+         * @description The ref ID is never returned. Lists are capped (20 recent check-ins, 50 history rows, 100 quiz runs).
+         */
+        get: operations["getStudentDetail"];
         put?: never;
         post?: never;
         delete?: never;
@@ -502,7 +522,8 @@ export interface paths {
          * @description Removes the Google link (the student must link again with Google + index + ref) and revokes their refresh
          *     tokens. Also clears every Google account's link lock on this index and its failed link attempts, which
          *     ends the per-index limit (B26) and takes the index off `GET /admin/students?alerts=true`; for a student who
-         *     isn't linked yet, that is all it does. The failed attempts stay in the audit log. Audited with the reason.
+         *     isn't linked yet, that is all it does. The failed attempts stay in the audit log. Confirmed with the admin's
+         *     password; audited.
          */
         post: operations["unlinkStudent"];
         delete?: never;
@@ -522,7 +543,7 @@ export interface paths {
         put?: never;
         /**
          * Delete all of a student's passkeys (lost or new phone)
-         * @description Revokes their refresh tokens and deletes all their push subscriptions (a lost phone stops getting notifications). The student signs in with Google and registers a new passkey. Audited with the reason.
+         * @description Revokes their refresh tokens and deletes all their push subscriptions (a lost phone stops getting notifications). The student signs in with Google and registers a new passkey. Confirmed with the admin's password; audited (reason \"confirmed with admin password\").
          */
         post: operations["resetStudentPasskeys"];
         delete?: never;
@@ -559,7 +580,7 @@ export interface paths {
         put?: never;
         /**
          * Remove one of a student's devices (passkeys), keeping the other
-         * @description For a lost or replaced phone when the student keeps their other device. Revokes all of the student's refresh tokens (every device signs in again). Audited with the reason.
+         * @description For a lost or replaced phone when the student keeps their other device. Revokes all of the student's refresh tokens (every device signs in again). Confirmed with the admin's password; audited.
          */
         post: operations["removeStudentPasskey"];
         delete?: never;
@@ -1053,6 +1074,28 @@ export interface paths {
          * @description Check-ins and manual marks. Students on the register with no record are absent.
          */
         get: operations["listCheckIns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lecture-sessions/{lectureSessionId}/register-lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lectureSessionId: components["parameters"]["LectureSessionId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Find one student on this lecture's course register by exact index number (B45)
+         * @description For quick manual marking. Exact index match only (after the usual index normalisation); the ref number can't be used. Returns the student and their status in this session. Only the course's lecturer or an admin. Rate-limited per caller.
+         */
+        get: operations["lookUpRegisterStudent"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1914,10 +1957,6 @@ export interface components {
             /** Format: date-time */
             lastUsedAt?: string | null;
         };
-        AdminReason: {
-            /** @description Stored in the audit log. */
-            reason: string;
-        };
         /** @enum {string} */
         InviteStatus: "pending" | "used" | "revoked" | "expired";
         InviteRequest: {
@@ -1976,6 +2015,71 @@ export interface components {
             passkeyCount: number;
             /** Format: date-time */
             consentAt?: string | null;
+            /** @description Overall attendance across their courses (excused sessions left out); null when none held (B44). */
+            attendancePercent?: number | null;
+        };
+        /** @description The admin's own sign-in password, asked every time (B44). Never logged or stored. */
+        AdminPasswordConfirm: {
+            /** Format: password */
+            password: string;
+        };
+        StudentDetail: {
+            account: components["schemas"]["StudentAccountStatus"];
+            classes: {
+                id: string;
+                name: string;
+            }[];
+            devices: components["schemas"]["Passkey"][];
+            /** @description Devices with push notifications on. */
+            notificationDevices: number;
+            attendance: {
+                courseId: string;
+                courseCode: string;
+                courseTitle: string;
+                held: number;
+                attended: number;
+                excused: number;
+                percent?: number | null;
+            }[];
+            recentCheckIns: {
+                lectureSessionId: string;
+                courseCode: string;
+                /** Format: date-time */
+                at: string;
+                status: components["schemas"]["AttendanceStatus"];
+                /** @enum {string} */
+                source: "checkin" | "manual";
+                flags: string[];
+            }[];
+            quizResults: {
+                runId: string;
+                courseCode: string;
+                quizTitle: string;
+                /** Format: date-time */
+                at: string;
+                correct: number;
+                total: number;
+            }[];
+            /** @description Admin and staff actions on this student, newest first. */
+            history: {
+                /** Format: date-time */
+                at: string;
+                /** @description e.g. student.unlink, passkey.remove, attendance.manual */
+                action: string;
+                /** @description The staff member's name, or SYSTEM. */
+                actor: string;
+                reason?: string | null;
+            }[];
+        };
+        RegisterLookup: {
+            /** @description Null when the register row has no student account yet. */
+            studentId: string | null;
+            name: string;
+            indexNumber: string;
+            /** @description Their record in this session, or null when they have none yet. */
+            status: components["schemas"]["AttendanceStatus"] | null;
+            /** Format: date-time */
+            checkedInAt?: string | null;
         };
         StudentAccountPage: {
             items: components["schemas"]["StudentAccountStatus"][];
@@ -3551,7 +3655,15 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
+            /** @description `forbidden` (not a student), `passkey_required` (signed in without a passkey) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description `passkey_not_found` (not one of the caller's passkeys) */
             404: {
                 headers: {
@@ -3702,6 +3814,13 @@ export interface operations {
                 locked?: boolean;
                 /** @description Only indexes with 10 or more failed link attempts (any accounts) in the last 24 hours. */
                 alerts?: boolean;
+                /** @description Only students in this class (B44). */
+                classId?: string;
+                /** @description Only students on this course's register (B44). */
+                courseId?: string;
+                /** @description `name`, `index` or `attendance` (overall attendance %, lowest first with `order=asc`). */
+                sort?: "name" | "index" | "attendance";
+                order?: "asc" | "desc";
                 limit?: components["parameters"]["Limit"];
                 /** @description The `nextCursor` of the previous page. Leave out for the first page. */
                 cursor?: components["parameters"]["Cursor"];
@@ -3712,7 +3831,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Sorted by index number. */
+            /** @description Sorted as asked. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3721,7 +3840,7 @@ export interface operations {
                     "application/json": components["schemas"]["StudentAccountPage"];
                 };
             };
-            /** @description `validation_failed`, `invalid_cursor`, `filter_required` (none of q, refConflict, locked, alerts) */
+            /** @description `validation_failed`, `invalid_cursor` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -3732,6 +3851,40 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getStudentDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The student (the person behind one index number), not a register row. */
+                studentId: components["parameters"]["StudentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The student's details. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentDetail"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `student_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     unlinkStudent: {
@@ -3746,7 +3899,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AdminReason"];
+                "application/json": components["schemas"]["AdminPasswordConfirm"];
             };
         };
         responses: {
@@ -3761,7 +3914,15 @@ export interface operations {
             };
             400: components["responses"]["ValidationFailed"];
             401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
+            /** @description `forbidden`, `password_incorrect` (the admin's own password didn't match; counts toward the sign-in throttle) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description `student_not_found` */
             404: {
                 headers: {
@@ -3771,6 +3932,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            429: components["responses"]["RateLimited"];
         };
     };
     resetStudentPasskeys: {
@@ -3785,7 +3947,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AdminReason"];
+                "application/json": components["schemas"]["AdminPasswordConfirm"];
             };
         };
         responses: {
@@ -3800,7 +3962,15 @@ export interface operations {
             };
             400: components["responses"]["ValidationFailed"];
             401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
+            /** @description `forbidden`, `password_incorrect` (the admin's own password didn't match; counts toward the sign-in throttle) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description `student_not_found` */
             404: {
                 headers: {
@@ -3810,6 +3980,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            429: components["responses"]["RateLimited"];
         };
     };
     listStudentPasskeys: {
@@ -3859,7 +4030,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AdminReason"];
+                "application/json": components["schemas"]["AdminPasswordConfirm"];
             };
         };
         responses: {
@@ -3874,7 +4045,15 @@ export interface operations {
             };
             400: components["responses"]["ValidationFailed"];
             401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
+            /** @description `forbidden`, `password_incorrect` (the admin's own password didn't match; counts toward the sign-in throttle) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description `student_not_found`, `passkey_not_found` */
             404: {
                 headers: {
@@ -3884,6 +4063,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            429: components["responses"]["RateLimited"];
         };
     };
     listCourses: {
@@ -5185,6 +5365,43 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["LectureSessionNotFound"];
+        };
+    };
+    lookUpRegisterStudent: {
+        parameters: {
+            query: {
+                indexNumber: string;
+            };
+            header?: never;
+            path: {
+                lectureSessionId: components["parameters"]["LectureSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The student on the register. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterLookup"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `lecture_session_not_found`, `not_enrolled` (no row with that index on this course's register) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
         };
     };
     markAttendanceManually: {
