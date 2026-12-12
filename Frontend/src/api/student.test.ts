@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  deviceErrorMessage,
   linkAccount,
   linkErrorMessage,
   passkeyErrorMessage,
   readGoogleResult,
   registerPasskey,
+  removeMyPasskey,
   restoreStudent,
   saveHaptics,
   settingsErrorMessage,
@@ -192,5 +194,28 @@ describe("student API", () => {
     const cancelled = new Error("x");
     cancelled.name = "NotAllowedError";
     expect(passkeyErrorMessage(cancelled)).toContain("closed");
+  });
+});
+
+describe("removing my device (F63)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("deletes the passkey on the contract path with the student's token", async () => {
+    const calls = mockFetch([{ status: 204 }]);
+    await removeMyPasskey("pk/7");
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toMatch(/\/students\/me\/passkeys\/pk%2F7$/);
+    expect(calls[0].init.method).toBe("DELETE");
+  });
+
+  it("explains why a removal was refused", () => {
+    expect(deviceErrorMessage(new ApiError("", 403, "passkey_required"))).toBe(
+      "Sign in with your passkey to remove it. Lost your phone? Ask the admin.",
+    );
+    expect(deviceErrorMessage(new ApiError("", 404, "passkey_not_found"))).toContain(
+      "already removed",
+    );
+    expect(deviceErrorMessage(new ApiError("", 429, "rate_limited"))).toContain("Too many tries");
+    expect(deviceErrorMessage(new Error("x"))).toBe("Something went wrong. Try again.");
   });
 });

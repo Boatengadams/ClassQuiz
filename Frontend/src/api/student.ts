@@ -193,6 +193,32 @@ export async function saveHaptics(haptics: boolean): Promise<boolean> {
 
 export const myPasskeys = (): Promise<Passkey[]> => studentRequest<Passkey[]>(endpoints.myPasskeys);
 
+/**
+ * F63: removes one of the student's own passkeys. Needs a passkey-verified session (B43). The server then ends
+ * every session of theirs, so the app signs out after this.
+ */
+export const removeMyPasskey = (passkeyId: string): Promise<void> =>
+  studentRequest<void>(`${endpoints.myPasskeys}/${encodeURIComponent(passkeyId)}`, {
+    method: "DELETE",
+  });
+
+/** A message for a failed device removal. */
+export function deviceErrorMessage(error: unknown): string {
+  if (!(error instanceof ApiError)) return "Something went wrong. Try again.";
+  switch (error.code) {
+    case "passkey_required":
+      return "Sign in with your passkey to remove it. Lost your phone? Ask the admin.";
+    case "passkey_not_found":
+      return "This device was already removed. Reload Profile to see your devices.";
+    case "rate_limited":
+      return "Too many tries. Wait a few minutes and try again.";
+    case "NETWORK_ERROR":
+      return "Can't reach ClassQuiz. Check your connection and try again.";
+    default:
+      return error.message || "Something went wrong. Try again.";
+  }
+}
+
 /** Ends the student's session on the server and forgets the token. */
 export async function signOutStudent(): Promise<void> {
   studentToken = null;
