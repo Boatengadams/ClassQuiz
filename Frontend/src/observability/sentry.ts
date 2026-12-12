@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/browser";
 
-type ErrorEvent = Sentry.Event;
+type ErrorEvent = Sentry.ErrorEvent;
 type Breadcrumb = Sentry.Breadcrumb;
 
 function withoutQuery(value: string): string {
@@ -61,7 +61,15 @@ export function initSentry(dsn: string = import.meta.env.VITE_SENTRY_DSN): boole
   if (!dsn) return false;
   Sentry.init({
     dsn,
-    sendDefaultPii: false,
+    // Sentry 11 dropped sendDefaultPii and collects user info, cookies, headers, bodies and URL queries by default:
+    // turn every category off at the source (scrubEvent below still removes them as a second layer).
+    dataCollection: {
+      userInfo: false,
+      cookies: false,
+      httpHeaders: false,
+      httpBodies: [],
+      urlQueryParams: false,
+    },
     tracesSampleRate: 0,
     beforeSend: scrubEvent,
     beforeBreadcrumb,
