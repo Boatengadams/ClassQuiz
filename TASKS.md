@@ -1248,8 +1248,10 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     variable value is ever printed.
   - `bash deploy/railway/backup/test_backup.sh` covers those 4 cases with stubbed tools and passes.
   - `RESTORE.md` restores into the **staging** database and compares row counts.
-- **Status:** todo
-- **Notes:**
+- **Status:** done
+- **Notes:** Backup script and stubbed test pass. The live restore drill remains for B32; the owner must configure
+  the Railway cron service at `30 1 * * *` UTC and supply the database credentials, age recipient, and S3-compatible
+  rclone endpoint, access key, secret key, provider, and bucket. No real bucket or key was created.
 
 ## B31 – Load scenarios for a full hall and the staging guide
 - **Agent:** Claude #2 · **Wave:** P1 wave 1 · **Plan:** as B29, Task B31
