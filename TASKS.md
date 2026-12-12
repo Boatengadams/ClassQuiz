@@ -1230,6 +1230,8 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - `./mvnw verify` passes.
 - **Status:** todo
 - **Notes:**
+- **Status:** todo
+- **Notes:**
   - The lead couldn't run `npx @redocly/cli lint` (not installed offline); a structural check passed (YAML parses,
     all refs resolve, unique operation ids). Run the lint once before committing.
 
@@ -1265,5 +1267,9 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - A local dry run at 50 students evaluates every threshold.
   - `STAGING.md` explains the separate Railway `staging` environment (`prod,dev` profiles, own database and domain,
     never real data). Load tests never run on production.
-- **Status:** todo
-- **Notes:**
+- **Status:** blocked
+- **Notes:** `./mvnw verify -q` passed: 348 tests across 46 suites, 0 failures/errors/skips. k6 syntax inspection
+  passed and the production-host guard rejected `https://classquiz.up.railway.app`. The required local 50-student
+  dry run is blocked: `classquiz-db` is running but root CLI login failed, no DB credential variables are set,
+  and the API is not listening on 127.0.0.1:8080. `.env` files were not read. Seed SQL resets its synthetic
+  fixture before re-inserting; cleanup targets the load fixture and is safe to repeat.
