@@ -1456,3 +1456,30 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - The limit (120 per 10 minutes) is per caller and is checked after the access check, so a lecturer can't burn
     another's budget; 429 `rate_limited` after.
   - Not changed: `markManually` still trims but doesn't normalise the index (full-width digits fail there).
+
+## B47 – Admin one-time link code (manual Google link)
+- **Agent:** Claude session · **Decided by the owner (12 Dec 2026):** the admin can link a student manually with a
+  one-time code instead of the ref number; no student email is collected (Google sign-in stays `openid` only).
+- **Depends on:** B44. **Contract first**, in its own commit on `backend`:
+  - `POST /admin/students/{studentId}/link-code` with `AdminPasswordConfirm` → `201 LinkCode { code, expiresAt }`;
+    403 `password_incorrect` (counts toward the admin's sign-in throttle), 404 `student_not_found`, 429.
+  - `LinkRequest` takes **either** `refNumber` **or** `linkCode` (exactly one; both or neither → 400
+    `validation_failed`). New error `link_code_invalid` (wrong, used or expired code; counted as a failed attempt).
+  - `StudentDetail.account` gains `linkCodeExpiresAt` (null when no code is pending). The code itself is never
+    returned again.
+- **May change:** `api/openapi.yaml` (the contract commit), `src/main/resources/db/migration/V17__link_codes.sql`
+  (new), `src/main/java/com/quiz/identity/**`, `src/test/java/com/quiz/identity/**`, this task's Status/Notes
+- **Done when:**
+  - Codes: 8 characters from an unambiguous alphabet (no 0/O, 1/l/I), shown once, stored only as a SHA-256 hash,
+    single use, valid 24 h; issuing a new code replaces the student's pending one. One table
+    (`student_link_codes`: student id, code hash, created by, expires, used at); purged with the retention job
+    after use or expiry.
+  - Linking with index + code: the same flow as index + ref (consent required, Google account not already linked,
+    passkey step after), and it also works for an index with a ref conflict. Wrong, used or expired codes count
+    toward the existing per-account and per-index link limits (B26), so codes can't be guessed.
+  - Audited: `student.link_code_issued` (admin, "confirmed with admin password") and `student.link` noting it used a
+    code. Never logged: the code or the password.
+  - Tests for every rule above (issue, replace, expiry, single use, wrong code throttled, conflict index, consent,
+    admin-only, password); `./mvnw clean verify` passes.
+- **Status:** todo
+- **Notes:**
