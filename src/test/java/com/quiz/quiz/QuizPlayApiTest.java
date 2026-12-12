@@ -498,6 +498,24 @@ class QuizPlayApiTest extends MariaDbTestBase {
     }
 
     @Test
+    void resentAnswerIsAcknowledgedNotRefused() throws Exception {
+        JsonNode session = openWithQuiz(createQuiz(quizBody(false, null, 1, 0, "ready")).get("id").asString());
+        String runId = session.get("runId").asString();
+        String s = checkedIn(session, prefix + "52", "Kwame Asante");
+        String questionId = lapIds(s, runId, 1).getFirst();
+        servedSecondsAgo(runId, s, 1, 2);
+
+        JsonNode first = answer(s, runId, List.of(ans(questionId, "A", 1500)));
+        JsonNode resent = answer(s, runId, List.of(ans(questionId, "D", 1500)));
+
+        assertThat(first.get("acknowledged").toString()).contains(questionId);
+        assertThat(resent.get("acknowledged").toString()).contains(questionId);
+        assertThat(resent.get("results")).isEqualTo(first.get("results"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM run_answers WHERE run_id = ? AND question_id = ?",
+                Integer.class, Long.parseLong(runId), Long.parseLong(questionId))).isEqualTo(1);
+    }
+
+    @Test
     void rankingShowsClassmatesShortAndLecturersFull() throws Exception {
         JsonNode session = openWithQuiz(createQuiz(quizBody(false, null, 1, 0, "ready")).get("id").asString());
         String runId = session.get("runId").asString();

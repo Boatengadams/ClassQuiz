@@ -89,14 +89,19 @@ variables), then go on with section 4 (the web service and the custom domain) an
    | `PORT` | `8080` |
    | `TZ` | `UTC` |
 
+   Optional error tracking: `SENTRY_DSN` and `SENTRY_ENVIRONMENT` (defaults to `production`). Leave the DSN empty
+   or unset to keep Sentry disabled. Error reports are scrubbed of request and user data.
+
    Optional: `APP_AI_GEMINI_MODEL`, `APP_AI_MONTHLY_CAP` (30), `APP_AI_DAILY_ATTEMPTS` (20), `APP_RETENTION_DAYS`
    (400). **Leave an optional variable out rather than empty:** an empty value replaces the app's default, and an
    empty `APP_RETENTION_DAYS` stops the app from starting. Don't set `APP_CAMPUS_CIDRS`.
 4. **Settings → Networking:** no public domain. `web` reaches it at `backend.railway.internal:8080`.
 5. **Settings → Deploy → Resource limits:** 1 vCPU and **1 GB** memory are enough. The JVM sizes its heap to
    75 % of the limit, and Railway bills memory in use.
-6. No healthcheck path: the API has no public health endpoint (adding one would be a contract change). Use the
-   startup check in section 6 instead.
+6. **Settings → Deploy → Healthcheck path:** `/api/health`. The API's public health route checks the database and
+   returns only its up/down status.
+7. Before deploying, open **Admin → Lectures** and confirm there is no open lecture session. A restart closes
+   existing live streams and can interrupt students answering a lap; schedule deployments between lectures.
 
 ## 4. `web` (public, custom domain)
 

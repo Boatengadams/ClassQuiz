@@ -47,6 +47,7 @@ public class SecurityConfig {
                 .requestCache(r -> r.disable())
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/error").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/health").permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/signup", "/auth/login", "/auth/refresh", "/auth/logout")
                         .permitAll()
                         // B5 student sign-in: Google (when configured), linking by cq_link cookie, passkey login.

@@ -1228,8 +1228,10 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - Railway guide: health check path `/api/health`, the Sentry variables, and the deploy guard (deploy only when
     Admin → Lectures shows no open session).
   - `./mvnw verify` passes.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - `./mvnw -q verify`: 350 tests, 0 failures, 0 errors, 0 skipped; focused scrubber and shutdown tests rerun after final edits (2 tests, all passed).
+  - No B29 findings were left unchanged. Added `resentAnswerIsAcknowledgedNotRefused` to `QuizPlayApiTest` to verify the stored result is returned and persisted once.
   - The lead couldn't run `npx @redocly/cli lint` (not installed offline); a structural check passed (YAML parses,
     all refs resolve, unique operation ids). Run the lint once before committing.
 
