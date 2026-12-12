@@ -1267,9 +1267,14 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - A local dry run at 50 students evaluates every threshold.
   - `STAGING.md` explains the separate Railway `staging` environment (`prod,dev` profiles, own database and domain,
     never real data). Load tests never run on production.
-- **Status:** blocked
-- **Notes:** `./mvnw verify -q` passed: 348 tests across 46 suites, 0 failures/errors/skips. k6 syntax inspection
-  passed and the production-host guard rejected `https://classquiz.up.railway.app`. The required local 50-student
-  dry run is blocked: `classquiz-db` is running but root CLI login failed, no DB credential variables are set,
-  and the API is not listening on 127.0.0.1:8080. `.env` files were not read. Seed SQL resets its synthetic
-  fixture before re-inserting; cleanup targets the load fixture and is safe to repeat.
+- **Status:** done
+- **Notes:**
+  - Dry run on 12 Dec 2026 against the local dev backend (`dev` profile, `classquiz-db`), 50 students: every
+    threshold passed. p95 check-in 45.7 ms, lap 29.6 ms, answer 27.2 ms; 0 of 1,314 requests failed; 0 streams
+    dropped; 50 check-ins, 100 laps and 1,000 answers recorded. Cleanup before and after left 0 load rows.
+  - The lead ran the dry run: the agents may not read `.env`, so the owner approved a dev backend started from it
+    in a terminal, and the seed was loaded with `docker exec` inside `classquiz-db` (no password printed).
+    `STAFF_EMAIL` was set to the local admin account.
+  - `hall.js` accepts only localhost, `127.0.0.1` or `[::1]`, or a host with a `staging` label plus
+    `ALLOW_STAGING=1`; it always refuses `classquiz.up.railway.app`.
+  - `./mvnw verify` passed (348 tests). The full 500-student run on Railway staging is B32.
