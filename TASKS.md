@@ -1390,3 +1390,42 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     (`pkv`); a Google-only session gets 403 `passkey_required`. Otherwise a stolen Google account could clear the
     student's passkeys and register its own phone. A student who lost every passkey asks the admin (Remove one or
     Reset). Contract and test updated; `./mvnw clean verify` passes. F63 must show this message.
+
+## B44 – Admin student directory, detail page and password-confirmed account actions
+- **Agent:** Claude session · **Design:** `docs/superpowers/specs/2026-12-12-students-attendance-tas-design.md`
+  (frontend branch, top-level folder), approved by the owner on 12 Dec 2026
+- **Depends on:** B43. Contract already committed by the lead: `GET /admin/students` (no filter needed; `classId`,
+  `courseId`, `sort` name|index|attendance, `order`; `attendancePercent` on each row), `GET /admin/students/{studentId}`
+  (`StudentDetail`), and `AdminPasswordConfirm {password}` replacing the reason on unlink, reset and remove-one
+  (403 `password_incorrect`, 429).
+- **May change:** `src/main/java/com/quiz/identity/**`, `src/test/java/com/quiz/identity/**`, this task's Status/Notes
+- **Done when:**
+  - The list returns every student with no filter; each filter narrows; sort and order work, ties broken by index;
+    cursor paging stays stable under each sort; `attendancePercent` leaves out excused sessions and is null when no
+    lecture was held.
+  - The detail route returns everything in `StudentDetail` (caps: 20 check-ins, 50 history rows, 100 quiz runs),
+    never the ref ID, and 404 `student_not_found` for an unknown id.
+  - Unlink, reset and remove-one check the admin's own password (the same BCrypt check as sign-in) before anything
+    changes; a wrong one is 403 `password_incorrect` and counts toward the admin's sign-in throttle (the same
+    per-email limits), so guessing here is as slow as at `/login`. The password is never logged, audited or kept.
+    Audit rows say reason "confirmed with admin password".
+  - Only ADMIN reaches these routes. Tests for every rule above; `./mvnw clean verify` passes; redocly lint clean.
+- **Status:** todo
+- **Notes:**
+
+## B45 – Quick manual attendance: look up a register student by index
+- **Agent:** Claude session · **Design:** as B44
+- **Depends on:** none (contract already committed: `GET /lecture-sessions/{lectureSessionId}/register-lookup?indexNumber=`
+  → `RegisterLookup`)
+- **May change:** `src/main/java/com/quiz/attendance/**`, `src/test/java/com/quiz/attendance/**`, this task's
+  Status/Notes
+- **Done when:**
+  - Exact match on the session's course register after the same index normalisation linking uses (so every spelling
+    of one index finds it); never by ref number; 404 `not_enrolled` otherwise; `status` and `checkedInAt` from this
+    session's record, or null.
+  - Only that course's lecturers or an admin (403 otherwise); 404 `lecture_session_not_found`; rate-limited per
+    caller (e.g. 120 per 10 minutes), 429 after.
+  - Marking still goes through the existing manual-mark route (unchanged; the client pre-fills the reason).
+  - Tests for every rule above; `./mvnw clean verify` passes.
+- **Status:** todo
+- **Notes:**
