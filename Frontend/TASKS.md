@@ -1688,8 +1688,18 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     student page with the offline banner.
   - The pure "which area for this role and path" rule is unit-tested; the student entry route stays under 150 kB
     gzipped JS; `pnpm test` and `pnpm build` pass; `tsc --noEmit` stays at 0 errors.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - Only the installed app is redirected (display-mode standalone, or iOS home screen), and only at a bare `/`
+    with no query or #fragment. A browser tab at `/` stays on the student page, so staff can still open it there.
+  - The lecturer's QR code points at a bare `/`. Students normally open it in a browser tab (no redirect); a staff
+    member scanning it from inside the installed app would land in their own area.
+  - While checking, a skeleton labelled "Opening ClassQuiz" shows. Offline, no session, or a student account: the
+    student entry, which then restores its own session (two refreshes in a row, never at the same time).
+  - Checked in Chromium against `vite preview` with a mocked refresh and installed display mode: ADMIN → `/admin`,
+    LECTURER → `/lecturer`, STUDENT stays on `/`; 2 refresh calls; no extra history entry. A browser tab at `/` makes
+    only the student flow's own refresh.
+  - The main bundle grew by about 2 kB gzipped (the API client and the skeleton now load with it).
 
 ## F69 – "New version ready" bar, and one device per student in the wording
 - **Agent:** Claude session · **Decided by the owner (12 Dec 2026).**
