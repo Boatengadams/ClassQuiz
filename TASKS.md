@@ -1398,7 +1398,8 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   `courseId`, `sort` name|index|attendance, `order`; `attendancePercent` on each row), `GET /admin/students/{studentId}`
   (`StudentDetail`), and `AdminPasswordConfirm {password}` replacing the reason on unlink, reset and remove-one
   (403 `password_incorrect`, 429).
-- **May change:** `src/main/java/com/quiz/identity/**`, `src/test/java/com/quiz/identity/**`, this task's Status/Notes
+- **May change:** `src/main/java/com/quiz/identity/**`, `src/test/java/com/quiz/identity/**`, this task's Status/Notes,
+  `src/test/java/com/quiz/push/PushApiTest.java` (approved by the lead: the unlink body in one push test)
 - **Done when:**
   - The list returns every student with no filter; each filter narrows; sort and order work, ties broken by index;
     cursor paging stays stable under each sort; `attendancePercent` leaves out excused sessions and is null when no
@@ -1410,8 +1411,25 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     per-email limits), so guessing here is as slow as at `/login`. The password is never logged, audited or kept.
     Audit rows say reason "confirmed with admin password".
   - Only ADMIN reaches these routes. Tests for every rule above; `./mvnw clean verify` passes; redocly lint clean.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - `./mvnw clean verify`: 398 tests, 0 failures (12 new in `AdminStudentDirectoryApiTest`; `PasskeyAndAdminApiTest`
+    and `StudentLinkApiTest` moved to `{password}`). Redocly lint clean.
+  - New `StudentDirectoryRepository` (identity) holds the list and detail SQL; it reads attendance, quiz, class, push
+    and audit tables and writes nothing. `AuthService.confirmPassword` uses the same BCrypt check and `LoginThrottle`
+    as `/login` (wrong password = a failed sign-in for that email and address; 429 `login_rate_limited` when blocked);
+    it runs in the controller before the action's transaction, since the throttle may wait.
+  - Approved outside the list: one line in `push/PushApiTest.java` (the unlink body now sends the test admin password).
+  - Choices made: "held" = lecture sessions on the student's register courses that have opened (`opens_at <= now`);
+    attended = `present` (flagged check-ins included), as in the attendance export. With `sort=attendance` students
+    with no % come last in both orders. Name sort uses the register name (alphabetically first), else the Google
+    name. History = audit rows targeting `student:<id>`, plus `passkey.remove` / `attendance.manual` /
+    `attendance.override` whose details name the student; by staff or SYSTEM only (the student's own actions are
+    left out). Cursors now encode sort + order + key + index; old cursors give `invalid_cursor`.
+  - Found, not changed: the list covers every row of `students`, which also keeps students removed from every
+    register (the contract says "one row per index on any register"). Per-row attendance subqueries are fine at
+    today's size but may need a summary table for many thousands of students. A class member with no student row
+    (class not assigned to any course) doesn't show under `classId`.
 
 ## B45 – Quick manual attendance: look up a register student by index
 - **Agent:** Claude session · **Design:** as B44
