@@ -1203,3 +1203,67 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     key or `APP_AI_PROVIDER=claude` (`claude-haiku-5-5`) before real lecture material is sent.
   - Tests: the default constant, an override, and the properties default (no "latest"). 347 backend tests,
     `./mvnw verify` passes.
+
+## B29 – Operations: health route, graceful shutdown, JSON logs, scrubbed Sentry, private metrics
+- **Agent:** Codex #1 · **Wave:** P1 wave 1 · **Plan:** `docs/superpowers/plans/2026-12-12-p1-production-hardening.md`
+  (on the `frontend` branch, top-level folder), Task B29
+- **Depends on:** none (the contract change for `GET /health` is already committed by the lead)
+- **May change:** `src/main/java/com/quiz/common/HealthController.java` (new),
+  `src/main/java/com/quiz/common/SentryScrubber.java` (new), `src/main/java/com/quiz/common/SecurityConfig.java`,
+  `src/main/java/com/quiz/attendance/LectureLiveService.java`, `src/main/java/com/quiz/quiz/PlayEvents.java`,
+  `pom.xml`, `src/main/resources/application.properties`, `src/main/resources/application-prod.properties`,
+  `deploy/railway/README.md`, `src/test/java/com/quiz/common/HealthApiTest.java` (new),
+  `src/test/java/com/quiz/common/SentryScrubberTest.java` (new),
+  `src/test/java/com/quiz/attendance/StreamShutdownTest.java` (new), `src/test/java/com/quiz/quiz/QuizPlayApiTest.java`
+  (one new test), this task's Status/Notes (approved by the owner on 12 Dec 2026)
+- **Done when:**
+  - `GET /api/health` is public and returns 200 `{"status":"up","database":"up"}`, or 503 with both `down` when the
+    database fails (2 s query timeout), never a stack trace.
+  - Graceful shutdown (`server.shutdown=graceful`, 20 s per phase) completes every lecture and play stream.
+  - A resent answer is acknowledged with the stored mark and stored once (test only; the code already does this).
+  - Sentry (`sentry-spring-boot-4-starter`) is off when `SENTRY_DSN` is empty; `SentryScrubber` removes request
+    query, cookies, headers and body, the user, extras and breadcrumb data, and turns digit-only path segments
+    into `{id}`. `send-default-pii=false`, no tracing.
+  - Prometheus metrics on the private port 8081 only; JSON (ECS) console logs in `prod`.
+  - Railway guide: health check path `/api/health`, the Sentry variables, and the deploy guard (deploy only when
+    Admin → Lectures shows no open session).
+  - `./mvnw verify` passes.
+- **Status:** todo
+- **Notes:**
+  - The lead couldn't run `npx @redocly/cli lint` (not installed offline); a structural check passed (YAML parses,
+    all refs resolve, unique operation ids). Run the lint once before committing.
+
+## B30 – Nightly encrypted off-site backups and a restore guide
+- **Agent:** Codex #2 · **Wave:** P1 wave 1 · **Plan:** as B29, Task B30
+- **Depends on:** none
+- **May change:** `deploy/railway/backup/Dockerfile`, `deploy/railway/backup/backup.sh`,
+  `deploy/railway/backup/test_backup.sh`, `deploy/railway/backup/RESTORE.md` (all new), `deploy/railway/README.md`
+  ("Backups" section only, so it doesn't clash with B29's edits: add it at the end of the file), this task's
+  Status/Notes (approved by the owner on 12 Dec 2026)
+- **Done when:**
+  - A Railway cron service (schedule `30 1 * * *` UTC) dumps the database with `--single-transaction`, gzips it,
+    encrypts it with `age` to `BACKUP_AGE_RECIPIENT`, uploads it with `rclone` as
+    `classquiz-YYYYMMDD-HHMMSS.sql.gz.age`, and keeps the newest 14.
+  - A failed dump or upload exits non-zero and deletes nothing; an empty recipient fails before dumping. No
+    variable value is ever printed.
+  - `bash deploy/railway/backup/test_backup.sh` covers those 4 cases with stubbed tools and passes.
+  - `RESTORE.md` restores into the **staging** database and compares row counts.
+- **Status:** todo
+- **Notes:**
+
+## B31 – Load scenarios for a full hall and the staging guide
+- **Agent:** Claude #2 · **Wave:** P1 wave 1 · **Plan:** as B29, Task B31
+- **Depends on:** B25 (seed), and B29's `GET /health` for the run itself (B32), not for writing the scripts
+- **May change:** `load/hall.js` (new), `load/seed.sql`, `load/cleanup.sql`, `load/README.md` (new),
+  `deploy/railway/STAGING.md` (new), this task's Status/Notes (approved by the owner on 12 Dec 2026)
+- **Done when:**
+  - `load/hall.js` has scenarios `streams` (500 student play streams + 1 lecturer live stream held open),
+    `checkin` (500 in 120 s) and `answers` (2 laps × 10 questions, every student answering within a 10 s window
+    per question), with thresholds p95 < 500 ms on `checkin`, `answer` and `lap`, `http_req_failed` rate 0 and
+    `streams_dropped` count 0.
+  - The seed adds the 2-lap quiz; cleanup leaves no `load-%` rows.
+  - A local dry run at 50 students evaluates every threshold.
+  - `STAGING.md` explains the separate Railway `staging` environment (`prod,dev` profiles, own database and domain,
+    never real data). Load tests never run on production.
+- **Status:** todo
+- **Notes:**

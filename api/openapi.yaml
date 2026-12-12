@@ -110,6 +110,8 @@ tags:
     description: Attendance exports and quiz reports.
   - name: Streams
     description: Tickets for server-sent event streams.
+  - name: Ops
+    description: Health of the running service, for the platform's health check and the uptime monitor.
   - name: Dev
     description: Exists only under the `dev` Spring profile, for end-to-end tests.
 
@@ -2633,6 +2635,28 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
+  # ───────────────────────────── Ops ─────────────────────────────
+  /health:
+    get:
+      tags: [Ops]
+      operationId: getHealth
+      summary: Whether the service and its database are up
+      description: Public and not rate-limited. Runs one trivial database query with a 2-second timeout. Used by
+        Railway's health check and the uptime monitor. Never returns details of a failure.
+      security: []
+      x-roles: [PUBLIC]
+      responses:
+        "200":
+          description: The service and its database are up.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+        "503":
+          description: The database didn't answer (`status` and `database` are `down`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+
   # ───────────────────────────── Dev ─────────────────────────────
   /dev/test-login:
     post:
@@ -2864,6 +2888,12 @@ components:
         message: { type: string, description: "Human-readable and safe to show." }
         code: { type: string, pattern: "^[a-z][a-z0-9_]*$", description: "Stable lower_snake_case code." }
         details: { type: object, additionalProperties: true }
+    Health:
+      type: object
+      required: [status, database]
+      properties:
+        status: { type: string, enum: [up, down] }
+        database: { type: string, enum: [up, down] }
     OptionLetter:
       type: string
       enum: [A, B, C, D]
