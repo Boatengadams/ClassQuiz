@@ -659,7 +659,7 @@
 
 /* ── F33: admin portal in the glass design ── */
 .admin-shell {
-  background: transparent;   /* the ambient light from index.css shows through */
+  background: transparent; /* the ambient light from index.css shows through */
 }
 
 .admin-header {
@@ -679,7 +679,9 @@
 }
 
 .admin-nav a {
-  transition: color var(--duration-base) var(--ease-standard), border-color var(--duration-base) var(--ease-standard);
+  transition:
+    color var(--duration-base) var(--ease-standard),
+    border-color var(--duration-base) var(--ease-standard);
 }
 
 .admin-nav a.is-active {
@@ -747,7 +749,8 @@
   color: var(--color-text);
   font: var(--type-label);
   cursor: pointer;
-  transition: transform var(--duration-press) var(--ease-standard),
+  transition:
+    transform var(--duration-press) var(--ease-standard),
     border-color var(--duration-fast) var(--ease-standard);
 }
 
@@ -815,7 +818,9 @@
   background: var(--color-primary-strong);
   box-shadow: 0 2px 6px rgb(0 0 0 / 45%);
   color: #fff;
-  font: 700 11px/1 system-ui, sans-serif;
+  font:
+    700 11px/1 system-ui,
+    sans-serif;
   transition: transform var(--duration-fast) var(--ease-standard);
 }
 
@@ -845,7 +850,9 @@
   border-radius: 50%;
   background: rgb(255 255 255 / 85%);
   color: var(--color-primary-strong);
-  font: 700 14px/1 system-ui, sans-serif;
+  font:
+    700 14px/1 system-ui,
+    sans-serif;
 }
 
 /* the tested spot */
@@ -877,5 +884,181 @@
 @media (prefers-reduced-motion: reduce) {
   .venue-tools button:active:not(:disabled) {
     transform: none;
+  }
+}
+
+/* F64: the student directory (filters and table) and a student's detail page */
+.student-filters__search {
+  display: grid;
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.student-filters__selects {
+  display: grid;
+  gap: var(--space-3);
+}
+
+@media (min-width: 640px) {
+  .student-filters__search {
+    grid-template-columns: 1fr auto;
+  }
+
+  .student-filters__selects {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .student-filters__selects {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.student-table,
+.detail-table {
+  width: 100%;
+  border-collapse: collapse;
+  font: var(--type-body);
+}
+
+.student-table th,
+.student-table td,
+.detail-table th,
+.detail-table td {
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.student-table thead th,
+.detail-table thead th {
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.student-table tbody tr {
+  position: relative;
+  background: var(--color-surface);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.student-table tbody tr:hover {
+  background: var(--color-surface-raised);
+}
+
+.student-table__open {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  color: var(--color-primary);
+  font: var(--type-label);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+/* The name link covers the whole row, so a tap anywhere opens the student. */
+.student-table__open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.student-table__open:focus-visible {
+  outline: none;
+}
+
+.student-table tbody tr:has(.student-table__open:focus-visible) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+}
+
+.detail-table tbody th small {
+  display: block;
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+/* Below 640 px each student is a card of label/value pairs: no sideways scrolling. */
+@media (max-width: 639px) {
+  .student-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .student-table,
+  .student-table tbody,
+  .student-table tr,
+  .student-table th,
+  .student-table td {
+    display: block;
+  }
+
+  .student-table tbody {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .student-table tbody tr {
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+
+  .student-table th,
+  .student-table td {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-1) 0;
+    border: 0;
+  }
+
+  .student-table td::before {
+    content: attr(data-label);
+    color: var(--color-text-muted);
+    font: var(--type-caption);
+  }
+}
+
+.student-facts {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.student-facts > div {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.student-facts dt {
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.student-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 640px) {
+  .student-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.student-detail[aria-busy="true"] .admin-card {
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .student-table tbody tr {
+    transition: none;
   }
 }

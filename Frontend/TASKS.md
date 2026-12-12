@@ -1625,8 +1625,13 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     success the page refreshes and a toast confirms. The password is never stored or logged in the client.
   - Loading, empty, error and offline states like the other admin screens; 360 px; keyboard and screen readers;
     `pnpm test` and `pnpm build` pass; `tsc --noEmit` stays at 0 errors.
-- **Status:** todo
-- **Notes:**
+- **Status:** done
+- **Notes:** With the owner's approval (12 Dec 2026), two locked files got additions only: `src/api/endpoints.ts`
+  (`adminStudent`, `adminRemovePasskey`) and `src/api/types.ts` (`StudentDetail`, `AdminPasswordConfirm`).
+  Found, not changed: the list's "classes/courses" column shows courses only, because `StudentAccountStatus` has
+  no classes (the detail page shows both); adding them needs a contract change. The Unlink/Reset buttons and the
+  reason box moved from the list to the detail page. Not checked in a browser against the real backend (no local
+  backend running); covered by unit tests, `pnpm build` and `tsc`.
 
 ## F65 – Quick manual attendance in the live view and Admin → Lectures
 - **Agent:** Claude session · **Design:** as F64

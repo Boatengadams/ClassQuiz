@@ -5,6 +5,7 @@ export type AdminRoute =
   | { page: "courses" }
   | { page: "course"; id: string }
   | { page: "students" }
+  | { page: "student"; id: string }
   | { page: "lectures" }
   | { page: "lecturers" }
   | { page: "classes" }
@@ -29,6 +30,8 @@ export function parseAdminRoute(pathname: string): AdminRoute {
   if (path === "/admin/classes") return { page: "classes" };
   const schoolClass = path.match(/^\/admin\/classes\/([^/]+)$/);
   if (schoolClass) return { page: "class", id: decodeURIComponent(schoolClass[1]) };
+  const student = path.match(/^\/admin\/students\/([^/]+)$/);
+  if (student) return { page: "student", id: decodeURIComponent(student[1]) };
   const course = path.match(/^\/admin\/courses\/([^/]+)$/);
   if (course) return { page: "course", id: decodeURIComponent(course[1]) };
   return { page: "venues" };
@@ -36,17 +39,20 @@ export function parseAdminRoute(pathname: string): AdminRoute {
 
 export function adminPath(route: AdminRoute): string {
   if (route.page === "course") return `/admin/courses/${encodeURIComponent(route.id)}`;
+  if (route.page === "student") return `/admin/students/${encodeURIComponent(route.id)}`;
   if (route.page === "class") return `/admin/classes/${encodeURIComponent(route.id)}`;
   return `/admin/${route.page}`;
 }
 
-/** The menu entry a route belongs to (a course belongs to Courses; invites and lectures to Lecturers). */
+/** The menu entry a route belongs to (a course belongs to Courses, a student to Students; invites and lectures to Lecturers). */
 export function sectionOf(route: AdminRoute): AdminSection {
   switch (route.page) {
     case "course":
       return "courses";
     case "class":
       return "classes";
+    case "student":
+      return "students";
     case "invites":
     case "lectures":
       return "lecturers";
