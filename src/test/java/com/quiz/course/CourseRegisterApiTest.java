@@ -122,6 +122,48 @@ class CourseRegisterApiTest extends MariaDbTestBase {
     }
 
     @Test
+    void onlyTheCoursesLecturersAndAdminsAddEditImportAndRemoveStudents() throws Exception {
+        String id = createCourse(owner);
+        String row = json(addRow(owner, id, "Ama Mensah", "R-1", "301").andExpect(status().isCreated()))
+                .get("id").asString();
+        String student = TestAuth.studentBearer(jwt);
+        String rowBody = "{\"name\":\"Kofi\",\"indexNumber\":\"302\",\"refId\":\"R-2\"}";
+        String csv = "name,refId,indexNumber\nKofi,R-2,302\n";
+
+        // students: refused on every change
+        addRow(student, id, "Kofi", "R-2", "302").andExpect(status().isForbidden());
+        mvc.perform(put("/courses/" + id + "/students/" + row).header("Authorization", student)
+                .contentType(MediaType.APPLICATION_JSON).content(rowBody)).andExpect(status().isForbidden());
+        importCsv(student, id, csv, "r.csv").andExpect(status().isForbidden());
+        mvc.perform(delete("/courses/" + id + "/students/" + row).header("Authorization", student))
+                .andExpect(status().isForbidden());
+
+        // no sign-in: refused on every change
+        mvc.perform(post("/courses/" + id + "/students").contentType(MediaType.APPLICATION_JSON).content(rowBody))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(put("/courses/" + id + "/students/" + row).contentType(MediaType.APPLICATION_JSON)
+                .content(rowBody)).andExpect(status().isUnauthorized());
+        mvc.perform(delete("/courses/" + id + "/students/" + row)).andExpect(status().isUnauthorized());
+
+        // a lecturer who doesn't teach the course: as if it didn't exist
+        addRow(other, id, "Kofi", "R-2", "302").andExpect(status().isNotFound());
+        mvc.perform(put("/courses/" + id + "/students/" + row).header("Authorization", other)
+                .contentType(MediaType.APPLICATION_JSON).content(rowBody)).andExpect(status().isNotFound());
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM register_rows WHERE course_id = ?", Integer.class,
+                Long.parseLong(id))).isEqualTo(1);
+
+        // an admin adds and removes on any lecturer's course
+        String admin = TestAuth.adminBearer(jwt, jdbc);
+        String added = json(addRow(admin, id, "Kofi Boateng", "R-2", "302").andExpect(status().isCreated()))
+                .get("id").asString();
+        mvc.perform(delete("/courses/" + id + "/students/" + added).header("Authorization", admin))
+                .andExpect(status().isNoContent());
+        mvc.perform(delete("/courses/" + id + "/students/" + row).header("Authorization", admin))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
     void duplicatesAreCheckedPerCourseOnly() throws Exception {
         String first = createCourse(owner);
         String second = createCourse(owner);

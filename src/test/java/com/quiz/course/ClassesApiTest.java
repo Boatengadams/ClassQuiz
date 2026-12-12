@@ -197,6 +197,26 @@ class ClassesApiTest extends MariaDbTestBase {
     }
 
     @Test
+    void studentsAndAnonymousCannotAddOrRemoveClassMembers() throws Exception {
+        String cs = newClass(alice, "CS-S " + p);
+        addMember(alice, cs, p + "51", "R" + p + "51", "Esi").andExpect(status().isCreated());
+        String student = TestAuth.studentBearer(jwt);
+        addMember(student, cs, p + "52", "R" + p + "52", "Yaw").andExpect(status().isForbidden());
+        send(post("/classes/" + cs + "/members/existing"), student, Map.of("indexNumbers", java.util.List.of(p + "51")))
+                .andExpect(status().isForbidden());
+        send(delete("/classes/" + cs + "/members/" + p + "51"), student, null).andExpect(status().isForbidden());
+        mvc.perform(post("/classes/" + cs + "/members").contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of("name", "Yaw", "refId", "R" + p + "52",
+                                "indexNumber", p + "52"))))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(delete("/classes/" + cs + "/members/" + p + "51")).andExpect(status().isUnauthorized());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM class_members WHERE class_id = ?", Integer.class,
+                Long.parseLong(cs))).isEqualTo(1);
+        // the creator and an admin can remove
+        send(delete("/classes/" + cs + "/members/" + p + "51"), admin, null).andExpect(status().isNoContent());
+    }
+
+    @Test
     void linkedStudentsKeepTheRegistersProtections() throws Exception {
         String cs1 = newClass(alice, "CS1 " + p);
         send(put("/classes/" + cs1 + "/courses/" + aliceCourse), alice, null).andExpect(status().isOk());
