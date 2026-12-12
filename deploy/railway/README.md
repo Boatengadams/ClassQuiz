@@ -92,6 +92,22 @@ variables), then go on with section 4 (the web service and the custom domain) an
    Optional error tracking: `SENTRY_DSN` and `SENTRY_ENVIRONMENT` (defaults to `production`). Leave the DSN empty
    or unset to keep Sentry disabled. Error reports are scrubbed of request and user data.
 
+   Optional web push (B40): `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:` or `https:`
+   contact, e.g. `mailto:ops@<your domain>`). Set all three or none: without them push is off and the app hides
+   every notification option; set but not a matching pair, push is also off and the log says so (never the keys).
+   Generate the pair once on your own computer; the private key goes to a file only you can read and is never
+   printed or committed:
+
+   ```bash
+   umask 077 && openssl ecparam -name prime256v1 -genkey -noout -out vapid.pem
+   openssl ec -in vapid.pem -pubout -outform DER 2>/dev/null | tail -c 65 | base64 | tr '/+' '_-' | tr -d '=\n'
+   openssl ec -in vapid.pem -outform DER 2>/dev/null | tail -c +8 | head -c 32 | base64 | tr '/+' '_-' | tr -d '=\n' > vapid-private.txt
+   ```
+
+   The second line prints the public key (`VAPID_PUBLIC_KEY`); paste the contents of `vapid-private.txt` into
+   `VAPID_PRIVATE_KEY`, then delete both files or keep them in your password manager. Changing the keys later
+   means every device has to turn notifications on again.
+
    Optional: `APP_AI_GEMINI_MODEL`, `APP_AI_MONTHLY_CAP` (30), `APP_AI_DAILY_ATTEMPTS` (20), `APP_RETENTION_DAYS`
    (400). **Leave an optional variable out rather than empty:** an empty value replaces the app's default, and an
    empty `APP_RETENTION_DAYS` stops the app from starting. Don't set `APP_CAMPUS_CIDRS`.
