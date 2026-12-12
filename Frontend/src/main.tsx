@@ -1,4 +1,5 @@
 import React, { lazy, Suspense } from "react";
+import "./install/prompt";
 import { createRoot } from "react-dom/client";
 import CelebrationLayer from "./components/CelebrationLayer";
 import { ToastHost } from "./components/Toast";

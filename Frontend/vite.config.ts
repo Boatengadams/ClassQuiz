@@ -90,10 +90,29 @@ export default defineConfig({
     tailwindcss(),
     // F50: a service worker caches the app shell, so a dropped signal never blanks the screen. Nothing under /api/
     // is cached. "prompt" (not "autoUpdate", which forces skipWaiting + clientsClaim) makes a new version wait
-    // until every ClassQuiz tab is closed, so it never swaps in the middle of a quiz. No web manifest yet.
+    // until every ClassQuiz tab is closed, so it never swaps in the middle of a quiz.
     VitePWA({
       registerType: "prompt",
-      manifest: false,
+      manifest: {
+        id: "/",
+        start_url: "/",
+        scope: "/",
+        name: "ClassQuiz",
+        short_name: "ClassQuiz",
+        display: "standalone",
+        theme_color: "#11162a",
+        background_color: "#11162a",
+        icons: [
+          { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+          { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+          {
+            src: "/icons/maskable-512.png",
+            sizes: "512x512",
+            type: "image/png",
+            purpose: "maskable",
+          },
+        ],
+      },
       workbox: {
         navigateFallback: "/index.html",
         navigateFallbackDenylist: [/^\/api\//],

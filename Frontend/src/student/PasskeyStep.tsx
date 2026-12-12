@@ -8,6 +8,7 @@ import {
 } from "../api/student";
 import { canAddDevice } from "../api/studentSignIn";
 import { GoogleButton, SetupSteps, SignInLayout, SignInMessage } from "./SignInParts";
+import InstallInvite, { canShowInstallInvite } from "../install/InstallInvite";
 
 /**
  * A passkey makes this phone the student's: check-in needs a session that came from one.
@@ -32,17 +33,34 @@ export default function PasskeyStep({
   const [label, setLabel] = useState("My phone");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(message ?? "");
+  const [registeredUser, setRegisteredUser] = useState<StudentUser | null>(null);
 
   async function run(action: () => Promise<StudentUser>) {
     setBusy(true);
     setError("");
     try {
-      onDone(await action());
+      const signedIn = await action();
+      // F59: the install invite gets its own screen only when this device has something to offer
+      if (mode === "register" && canShowInstallInvite()) setRegisteredUser(signedIn);
+      else onDone(signedIn);
     } catch (e) {
       setError(passkeyErrorMessage(e));
     } finally {
       setBusy(false);
     }
+  }
+
+  if (registeredUser) {
+    return (
+      <SignInLayout
+        offline={offline}
+        action={<Button onClick={() => onDone(registeredUser)}>Continue to ClassQuiz</Button>}
+      >
+        <h1>Passkey ready</h1>
+        <p>You can now sign in on this phone without Google.</p>
+        <InstallInvite />
+      </SignInLayout>
+    );
   }
 
   if (adding) {

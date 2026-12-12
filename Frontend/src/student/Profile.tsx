@@ -19,6 +19,7 @@ import { canVibrate, tapBuzz } from "../components/haptics";
 import type { PlayReviewQuestion, StudentCourse, StudentQuiz, StudentResult } from "../api/types";
 import { AnswerReviewScreen, FinalResultsScreen } from "../StudentResults";
 import { SignInLayout, SignInMessage } from "./SignInParts";
+import InstallInvite from "../install/InstallInvite";
 
 type Load<T> =
   | { state: "loading" }
@@ -211,6 +212,10 @@ export default function Profile({
                 </span>
               </label>
               {hapticsProblem && <SignInMessage>{hapticsProblem}</SignInMessage>}
+            </section>
+            <section className="profile-section" aria-labelledby="install-classquiz">
+              <h2 id="install-classquiz">Install ClassQuiz</h2>
+              <InstallInvite always />
             </section>
           </>
         ) : (

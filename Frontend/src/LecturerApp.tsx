@@ -66,6 +66,7 @@ import CourseScreen from "./lecturer/CourseScreen";
 import ClassesArea from "./classes/ClassesArea";
 import "./lecturer.css";
 import { showToast } from "./components/toast";
+import InstallInvite from "./install/InstallInvite";
 
 type LecturerPage =
   | "login"
@@ -2005,6 +2006,7 @@ export default function LecturerPrototype() {
   const [flags, setFlags] = useState<LecturerFlags>({ ...initialFlags, loading: true });
   const [actionError, setActionError] = useState("");
   const [newQuizOpen, setNewQuizOpen] = useState(false);
+  const [showInstallInvite, setShowInstallInvite] = useState(false);
 
   useEffect(() => {
     const onPopState = () => setRoute(parseLecturerRoute());
@@ -2102,6 +2104,7 @@ export default function LecturerPrototype() {
       <LoginScreen
         onSuccess={(signedInUser) => {
           setUser(signedInUser);
+          setShowInstallInvite(true);
           go("quizzes");
         }}
       />
@@ -2164,6 +2167,7 @@ export default function LecturerPrototype() {
         go("login");
       }}
     >
+      {showInstallInvite && <InstallInvite />}
       {content}
     </LecturerAppShell>
   );

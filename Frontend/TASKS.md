@@ -1529,5 +1529,15 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     (a `localStorage` flag holding only `"dismissed"`), and Profile always offers it again.
   - Works at 360 px, keyboard and screen-reader friendly, respects reduced motion; same look as the current screens.
   - `pnpm test` and `pnpm build` pass; `dist/manifest.webmanifest` exists and lists the three icons.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - Codex #3 built the manifest, icons, Apple tags, `installMode()` (+ tests), the `beforeinstallprompt` capture and
+    the invite (student passkey step, Profile, lecturer sign-in). Its sandbox couldn't commit; the lead reviewed and
+    committed.
+  - Lead fixes in review: the invite uses the shared `Button` (it had plain unstyled buttons); the passkey step only
+    shows its extra "Passkey ready" screen when this device has something to install
+    (`canShowInstallInvite()`); the Apple icon is now opaque (made from the maskable icon), because iOS shows a
+    transparent corner as black.
+  - `pnpm test`: 26 files, 295 tests. `pnpm build` passes; `dist/manifest.webmanifest` lists the 3 icons; the LFS check
+    passes (icons are plain Git files).
+  - Not checked on real devices yet: install on iPhone Safari, Android Chrome, and desktop Chrome/Edge/Safari.
