@@ -174,7 +174,10 @@ paths:
             schema: { $ref: "#/components/schemas/LoginRequest" }
       responses:
         "200":
-          description: Signed in.
+          description: >-
+            Signed in. A lecturer or admin is signed in on at most 2 devices at once (each device is one refresh
+            family; refreshing never counts as a new sign-in). A sign-in that would make a third signs out the device
+            used least recently: its refresh token stops working.
           headers:
             Set-Cookie: { $ref: "#/components/headers/SetRefreshCookie" }
           content:
@@ -451,7 +454,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409":
-          description: "`passkey_limit_reached` (the student already has 2 passkeys; an admin can reset them)"
+          description: "`passkey_limit_reached`: the student already has a passkey; remove it first or ask an admin"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -488,7 +491,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409":
-          description: "`passkey_limit_reached`"
+          description: "`passkey_limit_reached`: the student already has a passkey; remove it first or ask an admin"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -620,12 +623,12 @@ paths:
       x-roles: [STUDENT]
       responses:
         "200":
-          description: At most 2 passkeys.
+          description: At most 1 passkey (one device per student).
           content:
             application/json:
               schema:
                 type: array
-                maxItems: 2
+                maxItems: 1
                 items: { $ref: "#/components/schemas/Passkey" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -924,12 +927,12 @@ paths:
       parameters: [{ $ref: "#/components/parameters/StudentId" }]
       responses:
         "200":
-          description: At most 2 passkeys.
+          description: At most 1 passkey (one device per student).
           content:
             application/json:
               schema:
                 type: array
-                maxItems: 2
+                maxItems: 1
                 items: { $ref: "#/components/schemas/Passkey" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -3226,7 +3229,7 @@ components:
         passkeyCount:
           type: integer
           minimum: 0
-          maximum: 2
+          maximum: 1
           description: Students only.
         haptics:
           type: boolean
@@ -3389,7 +3392,7 @@ components:
         alert:
           type: boolean
           description: 10 or more failed attempts on this index within 24 hours. Never locks anything.
-        passkeyCount: { type: integer, minimum: 0, maximum: 2 }
+        passkeyCount: { type: integer, minimum: 0, maximum: 1 }
         consentAt: { type: [string, "null"], format: date-time }
         attendancePercent:
           type: [number, "null"]
@@ -3417,7 +3420,7 @@ components:
               name: { type: string }
         devices:
           type: array
-          maxItems: 2
+          maxItems: 1
           items: { $ref: "#/components/schemas/Passkey" }
         notificationDevices: { type: integer, minimum: 0, description: Devices with push notifications on. }
         attendance:
