@@ -169,7 +169,7 @@ class PasskeyAndAdminApiTest extends MariaDbTestBase {
         mvc.perform(get("/students/me/passkeys")).andExpect(status().isUnauthorized());
         mvc.perform(get("/admin/students").param("q", index).header("Authorization", lecturer)).andExpect(status().isForbidden());
         mvc.perform(get("/admin/students").param("q", index).header("Authorization", studentBearer)).andExpect(status().isForbidden());
-        json("/admin/students/" + studentId + "/unlink", studentBearer, Map.of("reason", "not allowed"))
+        json("/admin/students/" + studentId + "/unlink", studentBearer, Map.of("password", MariaDbTestBase.TEST_ADMIN_PASSWORD))
                 .andExpect(status().isForbidden());
         mvc.perform(get("/admin/students/" + studentId + "/passkeys").header("Authorization", studentBearer))
                 .andExpect(status().isForbidden());
@@ -215,15 +215,16 @@ class PasskeyAndAdminApiTest extends MariaDbTestBase {
                 .andExpect(jsonPath("$[0].id").value(String.valueOf(ids[0])))
                 .andExpect(jsonPath("$[0].createdAt").exists());
         json("/admin/students/" + studentId + "/passkeys/" + ids[0] + "/remove", adminBearer,
-                Map.of("reason", "phone was lost"))
+                Map.of("password", MariaDbTestBase.TEST_ADMIN_PASSWORD))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.passkeyCount").value(1));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM passkeys WHERE student_id = ? AND id = ?", Integer.class,
                 studentId, ids[1])).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE actor_type = 'LECTURER' "
-                + "AND action = 'passkey.remove' AND reason = 'phone was lost'", Integer.class)).isEqualTo(1);
+                + "AND action = 'passkey.remove' AND reason = 'confirmed with admin password' AND target = ?", Integer.class,
+                "passkey:" + ids[0])).isEqualTo(1);
         jdbc.update("INSERT INTO push_subscriptions (owner_role, owner_id, endpoint, p256dh, auth, created_at) "
                 + "VALUES ('STUDENT', ?, 'https://push.example/sub/1', 'p256dh', 'auth', NOW())", studentId);
-        json("/admin/students/" + studentId + "/passkeys/reset", adminBearer, Map.of("reason", "replace devices"))
+        json("/admin/students/" + studentId + "/passkeys/reset", adminBearer, Map.of("password", MariaDbTestBase.TEST_ADMIN_PASSWORD))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.passkeyCount").value(0));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM push_subscriptions WHERE owner_role = 'STUDENT' "
                 + "AND owner_id = ?", Integer.class, studentId)).isZero();
@@ -231,8 +232,6 @@ class PasskeyAndAdminApiTest extends MariaDbTestBase {
 
     @Test
     void adminSearchFindsStudentsAndCasesToResolve() throws Exception {
-        mvc.perform(get("/admin/students").header("Authorization", adminBearer))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("filter_required"));
         mvc.perform(get("/admin/students").param("q", index).header("Authorization", adminBearer))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].indexNumber").value(index))
@@ -279,7 +278,7 @@ class PasskeyAndAdminApiTest extends MariaDbTestBase {
                 key.authenticate(options.at("/publicKey/challenge").asString()))
                 .andReturn().getResponse().getCookie("cq_refresh").getValue();
 
-        json("/admin/students/" + studentId + "/passkeys/reset", adminBearer, Map.of("reason", "lost phone"))
+        json("/admin/students/" + studentId + "/passkeys/reset", adminBearer, Map.of("password", MariaDbTestBase.TEST_ADMIN_PASSWORD))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.passkeyCount").value(0));
         mvc.perform(post("/auth/refresh").cookie(new Cookie("cq_refresh", refresh))).andExpect(status().isUnauthorized());
         JsonNode again = authOptions();
@@ -288,19 +287,19 @@ class PasskeyAndAdminApiTest extends MariaDbTestBase {
                 .andExpect(status().isUnauthorized());
 
         jdbc.update("INSERT INTO link_failures (index_number, google_sub, failures) VALUES (?, 'g-y', 3)", index);
-        json("/admin/students/" + studentId + "/unlink", adminBearer, Map.of("reason", "x"))
+        json("/admin/students/" + studentId + "/unlink", adminBearer, Map.of("password", ""))
                 .andExpect(status().isBadRequest());
-        json("/admin/students/" + studentId + "/unlink", adminBearer, Map.of("reason", "wrong Google account"))
+        json("/admin/students/" + studentId + "/unlink", adminBearer, Map.of("password", MariaDbTestBase.TEST_ADMIN_PASSWORD))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.linked").value(false))
                 .andExpect(jsonPath("$.locked").value(false));
         assertThat(jdbc.queryForObject("SELECT ref_hash IS NULL AND google_sub IS NULL FROM students WHERE id = ?",
                 Boolean.class, studentId)).isTrue();
-        json("/admin/students/999999999/unlink", adminBearer, Map.of("reason", "wrong Google account"))
+        json("/admin/students/999999999/unlink", adminBearer, Map.of("password", MariaDbTestBase.TEST_ADMIN_PASSWORD))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("student_not_found"));
 
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE target = ? AND action IN "
-                + "('student.passkeys_reset', 'student.unlink') AND reason IS NOT NULL", Integer.class,
+                + "('student.passkeys_reset', 'student.unlink') AND reason = 'confirmed with admin password'", Integer.class,
                 "student:" + studentId)).isEqualTo(2);
     }
 

@@ -185,7 +185,7 @@ class StudentLinkApiTest extends MariaDbTestBase {
         mvc.perform(post("/admin/students/" + studentId + "/unlink")
                         .header("Authorization", TestAuth.adminBearer(jwt, jdbc))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of("reason", "Student blocked by failed guesses"))))
+                        .content(mapper.writeValueAsString(Map.of("password", MariaDbTestBase.TEST_ADMIN_PASSWORD))))
                 .andExpect(status().isOk());
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM link_attempts WHERE index_number = ?", Integer.class,
                 index)).isZero();

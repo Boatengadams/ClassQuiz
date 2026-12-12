@@ -117,6 +117,24 @@ public class AuthService {
     }
 
     /**
+     * B44: checks a signed-in lecturer's or admin's own password before an account action (unlink, reset or remove
+     * passkeys). The same BCrypt check and the same {@link LoginThrottle} limits as {@link #login}: a wrong password
+     * here counts as a failed sign-in for the account's email, so guessing is no faster than at /login. The
+     * password is never logged, audited or kept. Call it outside a transaction: the throttle may wait.
+     */
+    public void confirmPassword(long lecturerId, String password, String clientAddress) {
+        Lecturer lecturer = lecturers.findById(lecturerId)
+                .orElseThrow(() -> ApiException.unauthorized("unauthenticated", "Please sign in."));
+        String email = normaliseEmail(lecturer.email());
+        loginThrottle.beforeAttempt(email, clientAddress);
+        if (!passwords.matches(password, lecturer.passwordHash())) {
+            loginThrottle.failed(email, clientAddress);
+            throw ApiException.forbidden("password_incorrect", "That password is wrong.");
+        }
+        loginThrottle.succeeded(email, clientAddress);
+    }
+
+    /**
      * Swaps a refresh token for a new access token and a new refresh token in the same family. Reusing a token
      * that was already swapped revokes the whole family (it may have been stolen). The revocation must survive the
      * error, so ApiExceptions don't roll back.

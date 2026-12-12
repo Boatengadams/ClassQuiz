@@ -293,7 +293,7 @@ class PushApiTest extends PushTestBase {
         subscribe(student(kofi), body(other, Browser.create())).andExpect(status().isNoContent());
 
         mvc.perform(post("/admin/students/" + ama + "/unlink").header("Authorization", TestAuth.adminBearer(jwt, jdbc))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Student asked to relink\"}"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"" + TEST_ADMIN_PASSWORD + "\"}"))
                 .andExpect(status().isOk());
         assertThat(count("STUDENT", ama)).isZero();
         assertThat(rows(other)).hasSize(1);
