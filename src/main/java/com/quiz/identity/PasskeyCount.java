@@ -3,11 +3,11 @@ package com.quiz.identity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-/** How many passkeys a student has (at most {@link #MAX}). */
+/** How many passkeys a student has (at most {@link #MAX}: one device per student, B48). */
 @Component
 public class PasskeyCount {
 
-    public static final int MAX = 2;
+    public static final int MAX = 1;
 
     private final JdbcTemplate jdbc;
 

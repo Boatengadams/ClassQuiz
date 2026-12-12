@@ -90,18 +90,25 @@ class PasskeyAndAdminApiTest extends MariaDbTestBase {
     }
 
     @Test
-    void aStudentRegistersAtMostTwoPasskeys() throws Exception {
-        registerPasskey("My phone");
-        registerPasskey("Laptop <b>");
+    void aStudentRegistersOnlyOnePasskey() throws Exception {
+        // B48: options fetched before the first passkey existed still can't add a second one
+        JsonNode early = body(mvc.perform(post("/passkeys/registration/options").header("Authorization", studentBearer))
+                .andExpect(status().isOk()));
+        registerPasskey("My phone <b>");
         mvc.perform(post("/passkeys/registration/options").header("Authorization", studentBearer))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("passkey_limit_reached"))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Remove it first")));
+        String second = new SoftAuthenticator(ORIGIN, "localhost").register(early.at("/publicKey/challenge").asString(),
+                early.at("/publicKey/user/id").asString());
+        json("/passkeys/registration", studentBearer, Map.of("ceremonyId", early.get("ceremonyId").asString(),
+                "label", "Laptop", "credential", mapper.readTree(second)))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("passkey_limit_reached"));
         mvc.perform(get("/students/me/passkeys").header("Authorization", studentBearer))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[0].label").value("My phone"))
-                .andExpect(jsonPath("$[1].label").value("Laptop b"));
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].label").value("My phone b"));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE action = 'student.passkey_register' "
-                + "AND target = ?", Integer.class, "student:" + studentId)).isEqualTo(2);
+                + "AND target = ?", Integer.class, "student:" + studentId)).isEqualTo(1);
     }
 
     @Test
@@ -207,21 +214,19 @@ class PasskeyAndAdminApiTest extends MariaDbTestBase {
     @Test
     void adminListsAndRemovesOnePasskeyAndResetRemovesPushSubscriptions() throws Exception {
         registerPasskey("Phone");
-        registerPasskey("Laptop");
-        long[] ids = jdbc.queryForList("SELECT id FROM passkeys WHERE student_id = ? ORDER BY id", Long.class, studentId)
-                .stream().mapToLong(Long::longValue).toArray();
+        long phone = jdbc.queryForObject("SELECT id FROM passkeys WHERE student_id = ?", Long.class, studentId);
         mvc.perform(get("/admin/students/" + studentId + "/passkeys").header("Authorization", adminBearer))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[0].id").value(String.valueOf(ids[0])))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(String.valueOf(phone)))
                 .andExpect(jsonPath("$[0].createdAt").exists());
-        json("/admin/students/" + studentId + "/passkeys/" + ids[0] + "/remove", adminBearer,
+        json("/admin/students/" + studentId + "/passkeys/" + phone + "/remove", adminBearer,
                 Map.of("password", MariaDbTestBase.TEST_ADMIN_PASSWORD))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.passkeyCount").value(1));
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM passkeys WHERE student_id = ? AND id = ?", Integer.class,
-                studentId, ids[1])).isEqualTo(1);
+                .andExpect(status().isOk()).andExpect(jsonPath("$.passkeyCount").value(0));
+        // removing the old device lets the student add the new one
+        registerPasskey("New phone");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE actor_type = 'LECTURER' "
                 + "AND action = 'passkey.remove' AND reason = 'confirmed with admin password' AND target = ?", Integer.class,
-                "passkey:" + ids[0])).isEqualTo(1);
+                "passkey:" + phone)).isEqualTo(1);
         jdbc.update("INSERT INTO push_subscriptions (owner_role, owner_id, endpoint, p256dh, auth, created_at) "
                 + "VALUES ('STUDENT', ?, 'https://push.example/sub/1', 'p256dh', 'auth', NOW())", studentId);
         json("/admin/students/" + studentId + "/passkeys/reset", adminBearer, Map.of("password", MariaDbTestBase.TEST_ADMIN_PASSWORD))

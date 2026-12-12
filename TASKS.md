@@ -1506,5 +1506,21 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - Tests: second passkey refused; migration keeps the oldest and revokes sessions (run against a seeded DB);
     third staff sign-in signs out the least recently used one and leaves 2; refresh doesn't count; old device's
     refresh → 401. `./mvnw clean verify` passes.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - The migration is **V17** (`V17__one_student_device.sql`). B47's entry still says it takes V17; it must now take
+    V18 (B47's entry is locked to this task, so not changed).
+  - With the owner's approval (12 Dec 2026), `"17"` was added to the expected migration list in
+    `FlywayMigrationTest` and `LegacyDatabaseBaselineTest` (both outside `identity`); nothing else in them changed.
+  - Staff: every new staff sign-in goes through one place (`AuthService.startSession`): login, signup, password
+    change (which first signs out every device, as before) and the dev-only test login. It locks the account row,
+    so two sign-ins at the same moment still end with 2. A "device" is a refresh family whose newest token is still
+    usable; least recently used = oldest newest token (then id). Audit details: `{reason: device_limit, limit: 2}`.
+  - The signed-out device's access token (15 minutes) keeps working until it expires, as with logout today; its
+    next refresh gets 401 `refresh_invalid`.
+  - Students: the limit is checked both when asking for options and when saving, so options fetched earlier can't
+    add a second passkey. After deploy, students who had 2 passkeys are signed out once and sign in again on the
+    device they kept.
+  - Frontend follow-up: F69's `passkey_limit_reached` wording can now be done (the message reads "Remove it first,
+    or ask an admin to reset it").
+  - `./mvnw clean verify`: 416 tests, 0 failures.

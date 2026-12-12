@@ -50,7 +50,7 @@ import java.util.stream.Collectors;
 
 /**
  * Passkeys for students (WebAuthn, discoverable credentials, user verification required). A student has at most
- * {@link PasskeyCount#MAX}; an admin resets them. Each ceremony's challenge is kept for 5 minutes and used once.
+ * {@link PasskeyCount#MAX} (one device); to move to a new phone they remove it, or an admin resets it. Each ceremony's challenge is kept for 5 minutes and used once.
  */
 @Service
 public class PasskeyService {
@@ -323,7 +323,7 @@ public class PasskeyService {
 
     private static ApiException limitReached() {
         return ApiException.conflict("passkey_limit_reached",
-                "You already have 2 passkeys. Ask an admin to reset them to add a new device.");
+                "You already have a passkey on another device. Remove it first, or ask an admin to reset it.");
     }
 
     private static ApiException ceremonyExpired() {
