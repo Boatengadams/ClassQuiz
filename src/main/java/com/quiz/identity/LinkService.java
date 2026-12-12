@@ -66,15 +66,18 @@ public class LinkService {
         }
     }
 
-    public record LinkInput(String indexNumber, String refNumber, Boolean consent, String consentVersion) {
+    /** Exactly one of {@code refNumber} and {@code linkCode} (B47). */
+    public record LinkInput(String indexNumber, String refNumber, String linkCode, Boolean consent,
+                            String consentVersion) {
 
         @Override
         public String toString() {
-            return "LinkInput[indexNumber=" + indexNumber + ", refNumber=***]";
+            return "LinkInput[indexNumber=" + indexNumber + ", refNumber=***, linkCode=***]";
         }
     }
 
     private final StudentRepository students;
+    private final LinkCodeRepository linkCodes;
     private final AuthService auth;
     private final RateLimiter rateLimiter;
     private final AuditService audit;
@@ -82,9 +85,11 @@ public class LinkService {
     private final TransactionTemplate tx;
     private final ReentrantLock[] stripes = new ReentrantLock[STRIPES];
 
-    public LinkService(StudentRepository students, AuthService auth, RateLimiter rateLimiter, AuditService audit,
-                       Clock clock, PlatformTransactionManager transactions) {
+    public LinkService(StudentRepository students, LinkCodeRepository linkCodes, AuthService auth,
+                       RateLimiter rateLimiter, AuditService audit, Clock clock,
+                       PlatformTransactionManager transactions) {
         this.students = students;
+        this.linkCodes = linkCodes;
         this.auth = auth;
         this.rateLimiter = rateLimiter;
         this.audit = audit;
@@ -121,8 +126,15 @@ public class LinkService {
      * (B26), so the limit checks always see every earlier failure. In memory: this holds for one app instance.
      */
     public Session link(String linkToken, LinkInput raw) {
-        LinkInput in = new LinkInput(canonicalIndex(raw.indexNumber()), raw.refNumber(), raw.consent(),
-                raw.consentVersion());
+        boolean hasRef = raw.refNumber() != null;
+        if (hasRef == (raw.linkCode() != null)
+                || (hasRef ? raw.refNumber() : raw.linkCode()).isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "validation_failed", "Some fields are invalid.",
+                    Map.of("fields", Map.of(hasRef ? "refNumber" : "linkCode",
+                            "send exactly one of refNumber and linkCode")));
+        }
+        LinkInput in = new LinkInput(canonicalIndex(raw.indexNumber()), raw.refNumber(), raw.linkCode(),
+                raw.consent(), raw.consentVersion());
         String key = in.indexNumber().toLowerCase(Locale.ROOT);
         ReentrantLock lock = stripes[Math.floorMod(key.hashCode(), STRIPES)];
         lock.lock();
@@ -184,12 +196,16 @@ public class LinkService {
         }
 
         List<RegisterEntry> rows = students.registerEntries(index);
+        if (in.linkCode() != null) {
+            return linkWithCode(sub, tokenHash, index, rows, in, now);
+        }
         String ref = in.refNumber().trim().toLowerCase(Locale.ROOT);
         boolean matches = !rows.isEmpty()
                 && rows.stream().allMatch(r -> r.refId().trim().toLowerCase(Locale.ROOT).equals(ref));
         if (!matches) {
             boolean conflict = rows.stream().map(r -> r.refId().trim().toLowerCase(Locale.ROOT)).distinct().count() > 1;
-            throw failed(sub, index, conflict ? "ref_conflict" : rows.isEmpty() ? "unknown_index" : "wrong_ref", now);
+            throw failed(sub, index, conflict ? "ref_conflict" : rows.isEmpty() ? "unknown_index" : "wrong_ref", now,
+                    false);
         }
 
         Student student = students.ensure(index);
@@ -203,11 +219,39 @@ public class LinkService {
         }
         students.deletePending(tokenHash);
         audit.record(new Actor("STUDENT", String.valueOf(student.id())), "student.link", "student:" + student.id(),
-                null, Map.of("indexNumber", student.indexNumber(), "consentVersion", in.consentVersion()));
+                null, Map.of("indexNumber", student.indexNumber(), "consentVersion", in.consentVersion(),
+                        "method", "ref"));
         return auth.startStudentSession(students.findById(student.id()).orElseThrow(), false);
     }
 
-    private ApiException failed(String sub, String index, String why, Instant now) {
+    /**
+     * B47: the admin's one-time code proves the index instead of the ref, so a ref conflict doesn't block it. A
+     * wrong, used or expired code is a failed attempt like a wrong ref. The code is used up only on success: it is
+     * checked before the "already linked" test and used after it, as this transaction commits on refusals.
+     */
+    private Session linkWithCode(String sub, String tokenHash, String index, List<RegisterEntry> rows, LinkInput in,
+                                 Instant now) {
+        String codeHash = LinkCodes.hash(in.linkCode());
+        Student student = students.findByIndex(index).orElse(null);
+        if (student == null || !linkCodes.isValid(student.id(), codeHash, now)) {
+            throw failed(sub, index, "wrong_link_code", now, true);
+        }
+        if (student.linked()) {
+            throw alreadyLinked();
+        }
+        String name = rows.isEmpty() ? student.displayName() : rows.getFirst().name();
+        if (!linkCodes.use(student.id(), codeHash, now)
+                || !students.link(student.id(), sub, name, null, now, in.consentVersion())) {
+            throw alreadyLinked();
+        }
+        students.deletePending(tokenHash);
+        audit.record(new Actor("STUDENT", String.valueOf(student.id())), "student.link", "student:" + student.id(),
+                null, Map.of("indexNumber", student.indexNumber(), "consentVersion", in.consentVersion(),
+                        "method", "link_code"));
+        return auth.startStudentSession(students.findById(student.id()).orElseThrow(), false);
+    }
+
+    private ApiException failed(String sub, String index, String why, Instant now, boolean code) {
         int failures = students.recordFailure(index, sub, LOCK_AFTER, now);
         Actor actor = new Actor("GOOGLE", sub);
         audit.record(actor, "student.link_failed", "index:" + index, null,
@@ -218,6 +262,10 @@ public class LinkService {
         }
         if (failures >= LOCK_AFTER) {
             return locked();
+        }
+        if (code) {
+            return ApiException.badRequest("link_code_invalid",
+                    "That link code doesn't work for this index number. Check it, or ask your admin for a new one.");
         }
         return ApiException.badRequest("link_failed",
                 "The index number and ref number don't match the register. Check both and try again.");
