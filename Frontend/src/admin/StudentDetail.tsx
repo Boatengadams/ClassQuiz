@@ -3,14 +3,19 @@ import {
   adminErrorMessage,
   getStudentDetail,
   historyText,
+  issueLinkCode,
+  linkCodeValidText,
+  pendingLinkCodeText,
   percentText,
   removeStudentPasskey,
   resetStudentPasskeys,
+  spacedCode,
   unlinkStudent,
 } from "../api/admin";
 import { FLAG_TEXT } from "../api/lecture";
-import type { Passkey, StudentDetail as Detail } from "../api/types";
+import type { LinkCode, Passkey, StudentDetail as Detail } from "../api/types";
 import { Button, EmptyState, Icon } from "../components/Foundation";
+import Modal from "../components/Modal";
 import { SkeletonList } from "../components/Skeleton";
 import { showToast } from "../components/toast";
 import PasswordConfirm from "./PasswordConfirm";
@@ -20,7 +25,11 @@ type Load =
   | { state: "error"; message: string }
   | { state: "ready"; detail: Detail; refreshing: boolean };
 
-type Action = { kind: "remove"; device: Passkey } | { kind: "reset" } | { kind: "unlink" };
+type Action =
+  | { kind: "remove"; device: Passkey }
+  | { kind: "reset" }
+  | { kind: "unlink" }
+  | { kind: "code" };
 
 const when = (iso: string | null | undefined): string =>
   iso
@@ -48,6 +57,14 @@ function actionText(action: Action, index: string, linked: boolean) {
           "Deletes every passkey and turns off their notifications, and signs the student out. They sign in with Google and add a new passkey.",
         button: "Reset all",
         done: `All devices reset for ${index}.`,
+      };
+    case "code":
+      return {
+        title: `Give ${index} a link code?`,
+        description:
+          "The code lets this student link their Google account with their index number instead of the ref number. It works once, for 24 hours, and replaces any code given before.",
+        button: "Make code",
+        done: "",
       };
     case "unlink":
       return linked
@@ -78,6 +95,9 @@ export default function StudentDetail({
 }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [action, setAction] = useState<Action | null>(null);
+  /** The new code: in memory only while its dialog is open, then gone. */
+  const [issued, setIssued] = useState<LinkCode | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const fetchDetail = useCallback(
     (refreshing: boolean) => {
@@ -141,11 +161,19 @@ export default function StudentDetail({
 
   async function confirm(password: string) {
     if (!action || !text) return;
-    if (action.kind === "remove") await removeStudentPasskey(studentId, action.device.id, password);
-    else if (action.kind === "reset") await resetStudentPasskeys(studentId, password);
-    else await unlinkStudent(studentId, password);
-    setAction(null);
-    showToast(text.done);
+    if (action.kind === "code") {
+      const code = await issueLinkCode(studentId, password);
+      setAction(null);
+      setCopied(false);
+      setIssued(code);
+    } else {
+      if (action.kind === "remove")
+        await removeStudentPasskey(studentId, action.device.id, password);
+      else if (action.kind === "reset") await resetStudentPasskeys(studentId, password);
+      else await unlinkStudent(studentId, password);
+      setAction(null);
+      showToast(text.done);
+    }
     setLoad((current) => (current.state === "ready" ? { ...current, refreshing: true } : current));
     await fetchDetail(true);
   }
@@ -161,12 +189,24 @@ export default function StudentDetail({
       <section className="admin-card" aria-labelledby="student-profile">
         <div className="admin-section-head">
           <h2 id="student-profile">Profile and link</h2>
-          {(account.linked || account.locked) && (
-            <Button variant="secondary" size="sm" onClick={() => setAction({ kind: "unlink" })}>
-              {account.linked ? "Unlink Google" : "Clear link locks"}
-            </Button>
-          )}
+          <div className="admin-section-head__actions">
+            {!account.linked && (
+              <Button variant="secondary" size="sm" onClick={() => setAction({ kind: "code" })}>
+                Give link code
+              </Button>
+            )}
+            {(account.linked || account.locked) && (
+              <Button variant="secondary" size="sm" onClick={() => setAction({ kind: "unlink" })}>
+                {account.linked ? "Unlink Google" : "Clear link locks"}
+              </Button>
+            )}
+          </div>
         </div>
+        {!account.linked && account.linkCodeExpiresAt && (
+          <p className="link-code-pending" role="status">
+            <Icon name="info" size={20} /> {pendingLinkCodeText(account.linkCodeExpiresAt)}
+          </p>
+        )}
         <dl className="student-facts">
           <div>
             <dt>Classes</dt>
@@ -364,6 +404,54 @@ export default function StudentDetail({
           </ul>
         )}
       </section>
+
+      <Modal
+        open={issued !== null}
+        onClose={() => {
+          setIssued(null);
+          setCopied(false);
+        }}
+        title={`Link code for ${account.indexNumber}`}
+        description="Shown only now. The student enters it with their index number on the link screen."
+        actions={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                if (!issued) return;
+                navigator.clipboard
+                  .writeText(issued.code)
+                  .then(() => setCopied(true))
+                  .catch(() => setCopied(false));
+              }}
+            >
+              {copied ? "Copied" : "Copy"}
+            </Button>
+            <Button
+              onClick={() => {
+                setIssued(null);
+                setCopied(false);
+              }}
+            >
+              Done
+            </Button>
+          </>
+        }
+      >
+        {issued && (
+          <div className="link-code">
+            <p className="link-code__value numeric" aria-label={issued.code.split("").join(" ")}>
+              {spacedCode(issued.code)}
+            </p>
+            <p>{linkCodeValidText(issued.expiresAt)}</p>
+            {copied && (
+              <p className="field-hint" role="status">
+                Copied to the clipboard.
+              </p>
+            )}
+          </div>
+        )}
+      </Modal>
 
       <PasswordConfirm
         open={action !== null}

@@ -1,6 +1,9 @@
+import { addClassMember, classErrorMessage } from "./classes";
 import { ApiError, request } from "./client";
+import { addRegisterRow, courseErrorMessage } from "./courses";
 import { endpoints } from "./endpoints";
 import type {
+  LinkCode,
   InviteCreated,
   InvitePage,
   InviteStatus,
@@ -108,6 +111,86 @@ export const removeStudentPasskey = (studentId: string, passkeyId: string, passw
     body: confirmBody(password),
   });
 
+/** B47: a one-time code the student links their Google account with. Shown once; never stored here. */
+export const issueLinkCode = (studentId: string, password: string) =>
+  request<LinkCode>(endpoints.adminLinkCode(studentId), {
+    method: "POST",
+    body: confirmBody(password),
+  });
+
+/** "13 Dec, 14:05" in the admin's time zone (a zone can be given for tests). */
+export function shortDateTime(iso: string, timeZone?: string): string {
+  return new Date(iso).toLocaleString("en-GB", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone,
+  });
+}
+
+/** Under the code in the dialog. */
+export const linkCodeValidText = (expiresAt: string, timeZone?: string): string =>
+  `Valid until ${shortDateTime(expiresAt, timeZone)}. Give it to the student in person.`;
+
+/** On the student's page while a code is pending. */
+export const pendingLinkCodeText = (expiresAt: string, timeZone?: string): string =>
+  `A link code is waiting (until ${shortDateTime(expiresAt, timeZone)}).`;
+
+/** "ABCD EFGH": easier to read out; the student may type it with or without the space. */
+export const spacedCode = (code: string): string =>
+  code.length === 8 ? `${code.slice(0, 4)} ${code.slice(4)}` : code;
+
+/** Add student: where the new student goes. */
+export type NewStudentTarget = { kind: "course" | "class"; id: string };
+
+export type NewStudent = {
+  name: string;
+  indexNumber: string;
+  refId: string;
+  target: NewStudentTarget | null;
+};
+
+export type NewStudentErrors = Partial<Record<"name" | "indexNumber" | "refId" | "target", string>>;
+
+const REGISTER_ID = /^[A-Za-z0-9/-]+$/;
+
+/** Fast feedback only, with the contract's limits (RegisterRowInput); the server decides. */
+export function validateNewStudent(form: NewStudent): NewStudentErrors {
+  const errors: NewStudentErrors = {};
+  const name = form.name.trim();
+  const index = form.indexNumber.trim();
+  const ref = form.refId.trim();
+  if (name.length < 2) errors.name = "Enter the student's name (at least 2 characters).";
+  else if (name.length > 120) errors.name = "A name has at most 120 characters.";
+  if (!index) errors.indexNumber = "Enter the index number.";
+  else if (index.length > 30 || !REGISTER_ID.test(index))
+    errors.indexNumber = "Use up to 30 letters, digits, / or -.";
+  if (!ref) errors.refId = "Enter the ref number.";
+  else if (ref.length > 30 || !REGISTER_ID.test(ref))
+    errors.refId = "Use up to 30 letters, digits, / or -.";
+  if (!form.target) errors.target = "Pick a course or a class.";
+  return errors;
+}
+
+/** Adds the student with the existing register or class-member route (the server makes the account). */
+export function addStudent(form: NewStudent): Promise<unknown> {
+  if (!form.target) return Promise.reject(new Error("no target"));
+  const body = {
+    name: form.name.trim(),
+    indexNumber: form.indexNumber.trim(),
+    refId: form.refId.trim(),
+  };
+  return form.target.kind === "course"
+    ? addRegisterRow(form.target.id, body)
+    : addClassMember(form.target.id, body);
+}
+
+/** The route's own error words: register errors for a course, class errors for a class. */
+export const addStudentError = (kind: NewStudentTarget["kind"], error: unknown): string =>
+  kind === "course" ? courseErrorMessage(error) : classErrorMessage(error);
+
 /** What went wrong in the password dialog. */
 export function passwordConfirmError(error: unknown): string {
   if (error instanceof ApiError) {
@@ -126,6 +209,8 @@ const HISTORY_TEXT: Record<string, string> = {
   "student.passkey_register": "Added a device",
   "passkey.remove": "Removed a device",
   "student.passkeys_reset": "Reset all devices",
+  "student.link_code_issued": "Gave a link code",
+  "student.passkeys_trimmed": "Kept only the oldest device (one device per student)",
   "attendance.manual": "Marked attendance by hand",
   "attendance.override": "Changed an attendance mark",
   "register.add": "Added to a register",

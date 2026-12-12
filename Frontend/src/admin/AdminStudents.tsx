@@ -13,6 +13,7 @@ import { listCourses } from "../api/courses";
 import type { Course, SchoolClass, StudentAccount } from "../api/types";
 import { Button, EmptyState, Icon } from "../components/Foundation";
 import { SkeletonList } from "../components/Skeleton";
+import AddStudent from "./AddStudent";
 import { adminPath } from "./adminRoutes";
 
 type Results =
@@ -75,6 +76,7 @@ export default function AdminStudents({ onOpen }: { onOpen: (studentId: string) 
   const [results, setResults] = useState<Results>({ state: "loading" });
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
+  const [adding, setAdding] = useState(false);
   const request = useRef(0);
 
   useEffect(() => {
@@ -154,13 +156,23 @@ export default function AdminStudents({ onOpen }: { onOpen: (studentId: string) 
 
   return (
     <div className="admin-page">
-      <header className="admin-page__head">
-        <h1>Students</h1>
-        <p>
-          Every student on a course register. Open one to see their devices, attendance and quiz
-          results, or to fix their account. Ref numbers are never shown.
-        </p>
+      <header className="admin-page__head admin-page__head--action">
+        <div>
+          <h1>Students</h1>
+          <p>
+            Every student on a course register. Open one to see their devices, attendance and quiz
+            results, or to fix their account. Ref numbers are never shown.
+          </p>
+        </div>
+        <Button onClick={() => setAdding(true)}>Add student</Button>
       </header>
+      <AddStudent
+        open={adding}
+        courses={courses}
+        classes={classes}
+        onClose={() => setAdding(false)}
+        onAdded={retry}
+      />
 
       <form className="admin-card student-filters" onSubmit={submit} noValidate>
         <div className="student-filters__search">

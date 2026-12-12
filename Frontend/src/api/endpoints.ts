@@ -56,6 +56,7 @@ export const endpoints = {
   adminUnlinkStudent: (id: string) => `/admin/students/${encodeURIComponent(id)}/unlink`,
   adminResetPasskeys: (id: string) => `/admin/students/${encodeURIComponent(id)}/passkeys/reset`,
   adminStudent: (id: string) => `/admin/students/${encodeURIComponent(id)}`,
+  adminLinkCode: (id: string) => `/admin/students/${encodeURIComponent(id)}/link-code`,
   adminRemovePasskey: (id: string, passkeyId: string) =>
     `/admin/students/${encodeURIComponent(id)}/passkeys/${encodeURIComponent(passkeyId)}/remove`,
   attendanceExport: "/reports/attendance", quizReport: (runId: string) => `/quiz-runs/${encodeURIComponent(runId)}/report`,

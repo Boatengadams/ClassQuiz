@@ -5,8 +5,11 @@ import {
   SESSION_LOST_MESSAGE,
   afterLinkError,
   afterRestore,
+  LINK_CODE_INVALID_MESSAGE,
   canAddDevice,
+  cleanLinkCode,
   initialStep,
+  linkMessage,
   stepForUser,
   validateLinkForm,
 } from "./studentSignIn";
@@ -69,5 +72,32 @@ describe("student sign-in steps", () => {
     expect(
       validateLinkForm({ indexNumber: "x".repeat(31), refNumber: "R", consent: true }).indexNumber,
     ).toBeDefined();
+  });
+});
+
+describe("linking with a code from the admin (F67)", () => {
+  const base = { indexNumber: "7012345", refNumber: "", consent: true };
+
+  it("asks for the code instead of the ref when the student has one", () => {
+    expect(validateLinkForm({ ...base, useCode: true, linkCode: "" })).toEqual({
+      linkCode: "Enter the code from the admin.",
+    });
+    expect(validateLinkForm({ ...base, useCode: true, linkCode: "ABCD2345" })).toEqual({});
+    expect(validateLinkForm(base).refNumber).toBe("Enter your ref number.");
+  });
+
+  it("keeps the code upper case without spaces", () => {
+    expect(cleanLinkCode(" abcd 2345 ")).toBe("ABCD2345");
+  });
+
+  it("explains a wrong or expired code, and a missing one", () => {
+    expect(linkMessage("link_code_invalid", "fallback", true)).toBe(LINK_CODE_INVALID_MESSAGE);
+    expect(LINK_CODE_INVALID_MESSAGE).toBe(
+      "That code is wrong or has expired. Ask the admin for a new one.",
+    );
+    expect(linkMessage("validation_failed", "fallback", true)).toBe(
+      "Enter your index number and the code from the admin.",
+    );
+    expect(linkMessage("link_failed", "fallback", false)).toBe("fallback");
   });
 });
