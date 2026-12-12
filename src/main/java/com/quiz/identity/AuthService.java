@@ -18,11 +18,14 @@ import com.quiz.identity.RefreshTokenRepository.RefreshToken;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -46,6 +49,9 @@ public class AuthService {
      */
     static final Duration REFRESH_GRACE = Duration.ofSeconds(10);
 
+    /** B48: a lecturer or admin is signed in on at most this many devices (refresh families) at once. */
+    static final int STAFF_DEVICES = 2;
+
     /** A signed-in session: the response body and the raw refresh token for the cookie (null: keep the cookie). */
     public record Session(AuthResponse body, String refreshToken) {
     }
@@ -61,13 +67,15 @@ public class AuthService {
     private final LoginThrottle loginThrottle;
     private final AuditService audit;
     private final Clock clock;
+    private final TransactionTemplate tx;
     /** Compared against when the email is unknown, so a miss takes as long as a wrong password. */
     private final String dummyHash;
 
     public AuthService(LecturerRepository lecturers, StudentRepository students, PasskeyCount passkeyCount,
                        RefreshTokenRepository refreshTokens, InviteService invites,
                        PasswordEncoder passwords, JwtService jwt, RateLimiter rateLimiter,
-                       LoginThrottle loginThrottle, AuditService audit, Clock clock) {
+                       LoginThrottle loginThrottle, AuditService audit, Clock clock,
+                       PlatformTransactionManager transactions) {
         this.lecturers = lecturers;
         this.students = students;
         this.passkeyCount = passkeyCount;
@@ -79,6 +87,7 @@ public class AuthService {
         this.loginThrottle = loginThrottle;
         this.audit = audit;
         this.clock = clock;
+        this.tx = new TransactionTemplate(transactions);
         this.dummyHash = passwords.encode(Tokens.random());
     }
 
@@ -264,10 +273,25 @@ public class AuthService {
         return startSession(lecturer);
     }
 
+    /**
+     * A new sign-in (a new refresh family). B48: if that makes more than {@link #STAFF_DEVICES}, the devices used
+     * least recently are signed out in the same transaction (joining the caller's, if any). Refresh rotation stays in
+     * its family, so it never counts as a new device.
+     */
     private Session startSession(Lecturer lecturer) {
         String raw = Tokens.random();
-        refreshTokens.insert(OWNER_LECTURER, lecturer.id(), UUID.randomUUID().toString(), Tokens.sha256(raw), false,
-                clock.instant().plus(RefreshCookies.TTL));
+        tx.executeWithoutResult(status -> {
+            Instant now = clock.instant();
+            lecturers.lock(lecturer.id());
+            refreshTokens.insert(OWNER_LECTURER, lecturer.id(), UUID.randomUUID().toString(), Tokens.sha256(raw),
+                    false, now.plus(RefreshCookies.TTL));
+            List<String> live = refreshTokens.liveFamilies(OWNER_LECTURER, lecturer.id(), now);
+            for (String family : live.subList(Math.min(STAFF_DEVICES, live.size()), live.size())) {
+                refreshTokens.revokeFamily(family, now);
+                audit.record(Actor.SYSTEM, "auth.session_signed_out", "lecturer:" + lecturer.id(), null,
+                        Map.of("reason", "device_limit", "limit", STAFF_DEVICES));
+            }
+        });
         return new Session(response(lecturer), raw);
     }
 

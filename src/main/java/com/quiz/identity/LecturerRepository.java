@@ -38,6 +38,11 @@ public class LecturerRepository {
         return jdbc.query(COLUMNS + "WHERE email = ?", ROW, email).stream().findFirst();
     }
 
+    /** Locks the account's row until the transaction ends, so two sign-ins at once count each other's devices. */
+    public void lock(long id) {
+        jdbc.queryForList("SELECT id FROM lecturers WHERE id = ? FOR UPDATE", Long.class, id);
+    }
+
     public Optional<Lecturer> findById(long id) {
         return jdbc.query(COLUMNS + "WHERE id = ?", ROW, id).stream().findFirst();
     }

@@ -10,6 +10,7 @@ import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 /** SQL for rotating refresh tokens. Only SHA-256 hashes are stored, never the tokens. */
@@ -67,6 +68,17 @@ public class RefreshTokenRepository {
     public int revokeFamily(String familyId, Instant now) {
         return jdbc.update("UPDATE refresh_tokens SET revoked_at = ? WHERE family_id = ? AND revoked_at IS NULL",
                 Timestamp.from(now), familyId);
+    }
+
+    /**
+     * B48: one owner's signed-in devices: refresh families whose newest token is still usable (not used, revoked or
+     * expired), the most recently used first (by that token's time, then id).
+     */
+    public List<String> liveFamilies(String ownerType, long ownerId, Instant now) {
+        return jdbc.queryForList("SELECT family_id FROM refresh_tokens WHERE owner_type = ? AND owner_id = ? "
+                + "AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ? "
+                + "GROUP BY family_id ORDER BY MAX(created_at) DESC, MAX(id) DESC",
+                String.class, ownerType, ownerId, Timestamp.from(now));
     }
 
     /** Ends every session of one owner (unlink, passkey reset). */
