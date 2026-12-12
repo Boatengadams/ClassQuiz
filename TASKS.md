@@ -1386,3 +1386,7 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     student's refresh tokens. Reset passkeys also deletes the student's push subscriptions (count in the audit row).
   - `./mvnw clean verify` passes (2 new tests in `PasskeyAndAdminApiTest`: student removal incl. another student's
     passkey → 404; admin list + remove one + reset removes push subscriptions).
+  - Follow-up (security review, 12 Dec 2026): a student can remove a passkey only from a passkey-verified session
+    (`pkv`); a Google-only session gets 403 `passkey_required`. Otherwise a stolen Google account could clear the
+    student's passkeys and register its own phone. A student who lost every passkey asks the admin (Remove one or
+    Reset). Contract and test updated; `./mvnw clean verify` passes. F63 must show this message.

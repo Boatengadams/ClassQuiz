@@ -88,7 +88,12 @@ public class PasskeyController {
     @PreAuthorize("hasRole('STUDENT')")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void remove(@PathVariable String passkeyId, @AuthenticationPrincipal Jwt jwt) {
-        passkeys.remove(studentId(jwt), id(passkeyId));
+        long studentId = studentId(jwt);
+        // only a passkey-verified session: a Google-only one (e.g. a stolen Google account) mustn't clear passkeys
+        if (!Boolean.TRUE.equals(jwt.getClaimAsBoolean("pkv"))) {
+            throw ApiException.forbidden("passkey_required", "Sign in with one of your passkeys to remove a device.");
+        }
+        passkeys.remove(studentId, id(passkeyId));
     }
 
     private static long id(String value) {

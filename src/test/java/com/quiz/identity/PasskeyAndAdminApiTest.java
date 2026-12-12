@@ -183,12 +183,17 @@ class PasskeyAndAdminApiTest extends MariaDbTestBase {
         jdbc.update("INSERT INTO refresh_tokens (owner_type, owner_id, family_id, token_hash, passkey_verified, expires_at) "
                 + "VALUES ('STUDENT', ?, ?, ?, TRUE, DATE_ADD(NOW(), INTERVAL 1 DAY))", studentId,
                 UUID.randomUUID().toString(), UUID.randomUUID().toString());
-        String another = "Bearer " + jwt.issue(String.valueOf(studentId + 100_000), "STUDENT", "STUDENT", false).value();
+        String another = "Bearer " + jwt.issue(String.valueOf(studentId + 100_000), "STUDENT", "STUDENT", true).value();
+        String passkeySession = "Bearer " + jwt.issue(String.valueOf(studentId), "STUDENT", "STUDENT", true).value();
+        // a Google-only session (no passkey) can't remove passkeys: a stolen Google account mustn't be able to clear
+        // the student's passkeys and register its own phone (security review)
+        mvc.perform(delete("/students/me/passkeys/" + passkeyId).header("Authorization", studentBearer))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("passkey_required"));
         mvc.perform(delete("/students/me/passkeys/" + passkeyId).header("Authorization", another))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("passkey_not_found"));
-        mvc.perform(delete("/students/me/passkeys/999999").header("Authorization", studentBearer))
+        mvc.perform(delete("/students/me/passkeys/999999").header("Authorization", passkeySession))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("passkey_not_found"));
-        mvc.perform(delete("/students/me/passkeys/" + passkeyId).header("Authorization", studentBearer))
+        mvc.perform(delete("/students/me/passkeys/" + passkeyId).header("Authorization", passkeySession))
                 .andExpect(status().isNoContent());
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM passkeys WHERE student_id = ?", Integer.class, studentId))
                 .isZero();

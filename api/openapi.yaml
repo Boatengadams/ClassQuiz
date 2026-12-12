@@ -636,7 +636,9 @@ paths:
       operationId: removeMyPasskey
       summary: Remove one of the signed-in student's own devices (passkeys)
       description: >-
-        For an old or lost phone. Removes that passkey and revokes all of the student's refresh tokens, so every
+        For an old or lost phone. Needs a passkey-verified session (a Google-only session gets 403 `passkey_required`;
+        a student who lost every passkey asks the admin). Removes that passkey and revokes all of the student's
+        refresh tokens, so every
         device (including a lost one) is signed out; the student signs in again with a remaining passkey, or with
         Google and registers a new one. Push subscriptions are not tied to a passkey and stay until that device turns
         notifications off or the push service drops them. Audited.
@@ -646,7 +648,11 @@ paths:
       responses:
         "204": { description: Removed; the student is signed out everywhere. }
         "401": { $ref: "#/components/responses/Unauthenticated" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403":
+          description: "`forbidden` (not a student), `passkey_required` (signed in without a passkey)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "404":
           description: "`passkey_not_found` (not one of the caller's passkeys)"
           content:
