@@ -1560,3 +1560,34 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - `pnpm test` and `pnpm build` pass.
 - **Status:** todo
 - **Notes:**
+
+## F60 – Web push in the app: permission card, switches, service-worker handlers
+- **Agent:** Codex #3 · **Design:** `docs/superpowers/specs/2026-12-12-install-and-push-design.md` (approved)
+- **Depends on:** B40 (merged on `backend`: `GET /push/public-key`, `POST`/`DELETE /push/subscriptions`), F59.
+  Run `pnpm gen:api` first (the contract also already has B43's routes; leave those for F63).
+- **May change:** `src/api/schema.d.ts` (generated), `src/api/push.ts` + `src/api/push.test.ts` (new),
+  `src/push/**` (new: the permission card and a small push-state module, with tests), `public/push-sw.js` (new),
+  `vite.config.ts` (only `workbox.importScripts: ["/push-sw.js"]`), `src/StudentEntryFlow.tsx` (show the card),
+  `src/student/Profile.tsx` (a Notifications switch; turn push off on sign-out), `src/LecturerApp.tsx` (the card,
+  a Notifications switch in the profile dialog, push off on sign-out; nothing else), `src/student/LinkAccount.tsx`
+  and `src/api/student.ts` (the consent sentence and `CONSENT_VERSION` "2026-12-push"), this task's Status/Notes
+- **Done when:**
+  - `public/push-sw.js`: on `push`, shows `title`/`body` with the app icon, `tag` when present, and `data.url`;
+    on `notificationclick`, focuses an open ClassQuiz window and navigates it to `url`, or opens a new one. Ignores
+    payloads that aren't JSON with `kind`, `title`, `body`, `url` (a `url` must start with `/`).
+  - `src/api/push.ts`: `pushPublicKey()`, `subscribePush()` (Notification permission → `PushManager.subscribe` with
+    `userVisibleOnly: true` and the server key → `POST /push/subscriptions`), `unsubscribePush()` (`DELETE` then
+    `subscription.unsubscribe()`), `pushState()` → `"unsupported" | "not-configured" | "denied" | "off" | "on"`.
+    Pure parts (key decoding, state from inputs, error codes `too_many_subscriptions`, `push_not_configured`,
+    `invalid_push_endpoint` in plain words) are tested in Node.
+  - The permission card ("Get notified when check-in opens and when results are ready" · Allow / Not now) shows once,
+    the first time the **installed** app opens for a signed-in student or lecturer, only when push is configured and
+    the permission is still "default", never during check-in or a quiz. "Not now" is remembered on that device.
+  - Switches: student Profile and the lecturer profile dialog show Notifications on/off with the current state; on iPhone in
+    the browser (not installed) they say "Install ClassQuiz to your home screen to get notifications".
+  - Signing out turns push off on that device first (best effort; sign-out never waits more than 2 s for it).
+  - The consent notice at linking adds: "If you turn on notifications, ClassQuiz keeps a delivery address for this
+    device so it can tell you when check-in opens and results are ready. You can turn them off in Profile."
+  - `pnpm test` and `pnpm build` pass; `dist/sw.js` imports `/push-sw.js`.
+- **Status:** todo
+- **Notes:**
