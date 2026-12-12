@@ -1483,3 +1483,28 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     admin-only, password); `./mvnw clean verify` passes.
 - **Status:** todo
 - **Notes:**
+
+## B48 – Device limits: 1 passkey per student, 2 signed-in devices per lecturer or admin
+- **Agent:** Claude session · **Decided by the owner (12 Dec 2026):** students go from 2 devices to 1 and keep only
+  their oldest; lecturers and admins stay on email + password but are signed in on at most 2 devices at once.
+- **Depends on:** none. **Contract first**, in its own commit on `backend`: the student passkey lists go to
+  `maxItems: 1`; `passkey_limit_reached` reads "the student already has a passkey; remove it first or ask an admin";
+  `POST /auth/login` says that a third sign-in signs out the least recently used device.
+- **May change:** `api/openapi.yaml` (the contract commit), the next free migration
+  (`src/main/resources/db/migration/V{next}__one_student_device.sql`; B47 takes V17 if it ships first),
+  `src/main/java/com/quiz/identity/**`, `src/test/java/com/quiz/identity/**`, this task's Status/Notes
+- **Done when:**
+  - **Students:** registering a passkey when one exists → 409 `passkey_limit_reached` (the passkey step after
+    linking or Google sign-in included). The migration deletes every student passkey but the oldest (by
+    `created_at`, then id) and revokes those students' refresh tokens, so the removed phone can't keep a
+    passkey-verified session; one `student.passkeys_trimmed` audit row per student, actor SYSTEM.
+  - **Lecturers and admins:** at most 2 live sessions (refresh-token families). A successful sign-in that would make
+    a third revokes the family used least recently (by its newest token's time) in the same transaction;
+    audited `auth.session_signed_out` (actor SYSTEM, the account as target). Password change still signs out every
+    other device. Refresh rotation never counts as a new session.
+  - Students' Google/passkey sessions are not limited by the staff rule.
+  - Tests: second passkey refused; migration keeps the oldest and revokes sessions (run against a seeded DB);
+    third staff sign-in signs out the least recently used one and leaves 2; refresh doesn't count; old device's
+    refresh → 401. `./mvnw clean verify` passes.
+- **Status:** todo
+- **Notes:**
