@@ -1481,8 +1481,20 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     code. Never logged: the code or the password.
   - Tests for every rule above (issue, replace, expiry, single use, wrong code throttled, conflict index, consent,
     admin-only, password); `./mvnw clean verify` passes.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - With the owner's approval (12 Dec 2026): the migration is **V18** (`V18__link_codes.sql`; B48 took V17), and
+    `"18"` was added to the migration list in `FlywayMigrationTest` and `LegacyDatabaseBaselineTest`.
+  - Purge: instead of changing the locked `reporting/RetentionPurge.java`, `identity/LinkCodePurge` deletes used and
+    expired codes daily at 02:40 UTC (owner's choice). Not audited (nothing about a student is in a code row).
+  - `linkCodeExpiresAt` is on `StudentAccountStatus`, so it shows in the directory and the action responses as well
+    as the detail page's `account`.
+  - Code input ignores case, spaces and `-`; the hash is of the normalised code. A code-linked student has no
+    `ref_hash`, so the register's ref check (`refMatches`) doesn't apply to them, as for a student not linked yet.
+  - A code can be issued for a student who is already linked; linking with it then gets `already_linked` and leaves
+    the code unused. Not refused at issue time, since the contract has no error for it.
+  - An unknown index with a code is `link_code_invalid` and counted, like a wrong code.
+  - `./mvnw clean verify`: 425 tests, 0 failures.
 
 ## B48 – Device limits: 1 passkey per student, 2 signed-in devices per lecturer or admin
 - **Agent:** Claude session · **Decided by the owner (12 Dec 2026):** students go from 2 devices to 1 and keep only

@@ -12,6 +12,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Student accounts (api/openapi.yaml, tag "Admin"). Admins only. */
@@ -72,6 +74,15 @@ public class AdminStudentController {
                                        @AuthenticationPrincipal Jwt jwt, HttpServletRequest req) {
         long adminId = confirmed(jwt, body, req);
         return admin.unlink(adminId, id(studentId));
+    }
+
+    @PostMapping("/{studentId}/link-code")
+    @ResponseStatus(HttpStatus.CREATED)
+    public StudentAdminService.LinkCode issueLinkCode(@PathVariable String studentId,
+                                                      @Valid @RequestBody AdminPasswordConfirm body,
+                                                      @AuthenticationPrincipal Jwt jwt, HttpServletRequest req) {
+        long adminId = confirmed(jwt, body, req);
+        return admin.issueLinkCode(adminId, id(studentId));
     }
 
     @PostMapping("/{studentId}/passkeys/reset")

@@ -15,19 +15,20 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-/** First Google sign-in: link the Google account to the student by index number + ref number. */
+/** First Google sign-in: link the Google account to the student by index number + ref number or link code (B47). */
 @RestController
 public class StudentLinkController {
 
     public record LinkRequest(
             @NotBlank @Size(max = 30) String indexNumber,
-            @NotBlank @Size(max = 30) String refNumber,
+            @Size(min = 1, max = 30) String refNumber,
+            @Size(min = 1, max = 20) String linkCode,
             @NotNull Boolean consent,
             @NotBlank @Size(max = 20) String consentVersion) {
 
         @Override
         public String toString() {
-            return "LinkRequest[indexNumber=" + indexNumber + ", refNumber=***]";
+            return "LinkRequest[indexNumber=" + indexNumber + ", refNumber=***, linkCode=***]";
         }
     }
 
@@ -45,7 +46,8 @@ public class StudentLinkController {
     public AuthResponse link(@CookieValue(name = LinkCookies.NAME, required = false) String linkToken,
                              @Valid @RequestBody LinkRequest body, HttpServletRequest req, HttpServletResponse res) {
         Session session = links.link(linkToken,
-                new LinkInput(body.indexNumber(), body.refNumber(), body.consent(), body.consentVersion()));
+                new LinkInput(body.indexNumber(), body.refNumber(), body.linkCode(), body.consent(),
+                        body.consentVersion()));
         linkCookies.clear(req, res);
         refreshCookies.set(req, res, session.refreshToken());
         return session.body();

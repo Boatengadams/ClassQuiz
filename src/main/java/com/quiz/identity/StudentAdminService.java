@@ -34,7 +34,16 @@ public class StudentAdminService {
     public record StudentAccountStatus(String studentId, String indexNumber, List<String> names, List<String> courses,
                                        boolean refConflict, boolean linked, String linkedAt, boolean locked,
                                        int lockedAccounts, int failedAttempts24h, boolean alert, int passkeyCount,
-                                       String consentAt, BigDecimal attendancePercent) {
+                                       String consentAt, BigDecimal attendancePercent, String linkCodeExpiresAt) {
+    }
+
+    /** B47: a new link code, returned once. */
+    public record LinkCode(String code, String expiresAt) {
+
+        @Override
+        public String toString() {
+            return "LinkCode[code=***, expiresAt=" + expiresAt + "]";
+        }
     }
 
     /** The list's query parameters (api/openapi.yaml searchStudentAccounts). */
@@ -54,10 +63,13 @@ public class StudentAdminService {
     private final Clock clock;
     private final PushService push;
     private final StudentDirectoryRepository directory;
+    private final LinkCodeRepository linkCodes;
 
     public StudentAdminService(JdbcTemplate jdbc, StudentRepository students, PasskeyRepository passkeys,
                                PasskeyCount passkeyCount, RefreshTokenRepository refreshTokens, AuditService audit,
-                               Clock clock, PushService push, StudentDirectoryRepository directory) {
+                               Clock clock, PushService push, StudentDirectoryRepository directory,
+                               LinkCodeRepository linkCodes) {
+        this.linkCodes = linkCodes;
         this.push = push;
         this.directory = directory;
         this.jdbc = jdbc;
@@ -169,6 +181,22 @@ public class StudentAdminService {
         return status(find(studentId));
     }
 
+    /**
+     * B47: a one-time code the student links their Google account with, instead of the ref. Replaces any pending
+     * code. Only its hash is stored; the code is neither logged nor audited.
+     */
+    @Transactional
+    public LinkCode issueLinkCode(long adminId, long studentId) {
+        StudentRepository.Student student = find(studentId);
+        String code = LinkCodes.generate();
+        Instant expiresAt = clock.instant().plus(LinkCodes.TTL).truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+        linkCodes.replace(studentId, LinkCodes.hash(code), adminId, expiresAt);
+        audit.record(new Actor("LECTURER", String.valueOf(adminId)), "student.link_code_issued",
+                "student:" + studentId, CONFIRMED_REASON,
+                Map.of("indexNumber", student.indexNumber(), "expiresAt", expiresAt.toString()));
+        return new LinkCode(code, expiresAt.toString());
+    }
+
     public List<Passkey> passkeys(long studentId) {
         find(studentId);
         return passkeys.forStudent(studentId).stream().map(p -> new Passkey(String.valueOf(p.id()), p.label(),
@@ -208,7 +236,8 @@ public class StudentAdminService {
                 s.linked(), s.linkedAt() == null ? null : s.linkedAt().toString(), lockedAccounts > 0,
                 lockedAccounts, failed, failed >= LinkService.ALERT_AFTER, passkeyCount.of(s.id()),
                 s.consentAt() == null ? null : s.consentAt().toString(),
-                directory.attendancePercent(s.id(), clock.instant()));
+                directory.attendancePercent(s.id(), clock.instant()),
+                linkCodes.pendingExpiry(s.id(), clock.instant()).map(Instant::toString).orElse(null));
     }
 
     private static String escapeLike(String s) {
