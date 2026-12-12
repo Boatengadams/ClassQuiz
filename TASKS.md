@@ -1234,6 +1234,10 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - No B29 findings were left unchanged. Added `resentAnswerIsAcknowledgedNotRefused` to `QuizPlayApiTest` to verify the stored result is returned and persisted once.
   - Redocly lint run by the owner on 12 Dec 2026: valid. Its one warning (no 4xx on `GET /health`, which only
     answers 200 or 503) is accepted in `.redocly.lint-ignore.yaml` (commit `9fb3e29`).
+  - Follow-up (12 Dec 2026, fix for the failed Railway build the owner reported): after B29's new dependencies, the
+    Dockerfile's offline `package` step failed ("commons-io 2.20.0 has not been downloaded"), because
+    `dependency:go-offline` misses artifacts that dependency mediation picks later. `Dockerfile` now packages
+    without `-o`; a clean local `docker build --no-cache` passes. The live site kept the previous backend.
 
 ## B30 – Nightly encrypted off-site backups and a restore guide
 - **Agent:** Codex #2 · **Wave:** P1 wave 1 · **Plan:** as B29, Task B30

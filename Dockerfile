@@ -9,7 +9,9 @@ COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
 RUN ./mvnw -q -B -ntp dependency:go-offline
 COPY src/ src/
-RUN ./mvnw -q -B -ntp -o package -DskipTests \
+# Not offline (-o): go-offline can miss artifacts that dependency mediation picks at package time (B29 added
+# Sentry and Actuator, and commons-io then went missing). Anything missed is fetched here instead.
+RUN ./mvnw -q -B -ntp package -DskipTests \
     && cp target/quiz-server-*.jar /app.jar
 
 FROM eclipse-temurin:21-jre
