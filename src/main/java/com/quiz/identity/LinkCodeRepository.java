@@ -24,6 +24,11 @@ public class LinkCodeRepository {
                 studentId, codeHash, createdBy, Timestamp.from(expiresAt));
     }
 
+    /** Deletes the student's pending code (unlink, or linked another way). */
+    public int deletePending(long studentId) {
+        return jdbc.update("DELETE FROM student_link_codes WHERE student_id = ? AND used_at IS NULL", studentId);
+    }
+
     /** Uses the student's code if it matches, is unused and unexpired. False otherwise (nothing changes). */
     public boolean use(long studentId, String codeHash, Instant now) {
         return jdbc.update("UPDATE student_link_codes SET used_at = ? WHERE student_id = ? AND code_hash = ? "

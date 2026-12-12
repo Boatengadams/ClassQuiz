@@ -161,10 +161,12 @@ public class StudentAdminService {
         int removedPasskeys = passkeys.deleteAll(studentId);
         refreshTokens.revokeOwner(AuthService.OWNER_STUDENT, studentId, now);
         students.clearFailures(student.indexNumber());
+        int removedCodes = linkCodes.deletePending(studentId);   // B47: an unlink also cancels a pending code
         int removedPush = push.deleteAllForStudent(studentId);   // B40 (Act 843): their devices get nothing more
         audit.record(new Actor("LECTURER", String.valueOf(adminId)), "student.unlink", "student:" + studentId,
                 CONFIRMED_REASON, Map.of("indexNumber", student.indexNumber(), "wasLinked", wasLinked,
-                        "passkeysRemoved", removedPasskeys, "pushSubscriptionsRemoved", removedPush));
+                        "passkeysRemoved", removedPasskeys, "pushSubscriptionsRemoved", removedPush,
+                        "linkCodesCancelled", removedCodes));
         return status(find(studentId));
     }
 

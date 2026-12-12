@@ -37,6 +37,7 @@ class LinkCodeApiTest extends MariaDbTestBase {
     @Autowired ObjectMapper mapper;
     @Autowired LinkService links;
     @Autowired LinkCodePurge purge;
+    @Autowired com.quiz.course.StudentLinks studentLinks;
 
     String adminBearer;
     String index;
@@ -152,7 +153,7 @@ class LinkCodeApiTest extends MariaDbTestBase {
                 .andExpect(jsonPath("$.user.passkeyVerified").value(false));
         Map<String, Object> row = jdbc.queryForMap("SELECT google_sub, ref_hash FROM students WHERE id = ?", studentId);
         assertThat(row.get("google_sub")).isEqualTo(sub);
-        assertThat(row.get("ref_hash")).isNull();
+        assertThat(row.get("ref_hash")).isNull();   // the rows disagree: no single ref to keep
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE action = 'student.link' AND target = ? "
                 + "AND JSON_VALUE(details, '$.method') = 'link_code'", Integer.class, "student:" + studentId)).isEqualTo(1);
         assertThat(detail().at("/account/linkCodeExpiresAt").isNull()).isTrue();
@@ -160,6 +161,29 @@ class LinkCodeApiTest extends MariaDbTestBase {
         // used up: another Google account can't reuse it
         link(sub(), null, code, true).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("link_code_invalid"));
+    }
+
+    @Test
+    void aCodeLinkKeepsTheRegisterRefSoTheRefCheckStillApplies() throws Exception {
+        link(sub(), null, issueCode(), true).andExpect(status().isOk());
+        assertThat(studentLinks.refMatches(index, "ref-1")).isTrue();
+        assertThat(studentLinks.refMatches(index, "REF-9")).isFalse();
+    }
+
+    @Test
+    void unlinkAndARefLinkCancelThePendingCode() throws Exception {
+        String code = issueCode();
+        mvc.perform(post("/admin/students/" + studentId + "/unlink").header("Authorization", adminBearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of("password", TEST_ADMIN_PASSWORD))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.linkCodeExpiresAt").isEmpty());
+        link(sub(), null, code, true).andExpect(jsonPath("$.code").value("link_code_invalid"));
+
+        String second = issueCode();
+        link(sub(), "REF-1", null, true).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM student_link_codes WHERE student_id = ? AND used_at IS NULL",
+                Integer.class, studentId)).isZero();
+        assertThat(second).isNotBlank();
     }
 
     @Test
