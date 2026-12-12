@@ -5,6 +5,7 @@ import { initials } from "./api/history";
 import { currentPlay } from "./api/checkin";
 import CheckIn, { CheckedInScreen, type CheckedIn } from "./student/CheckIn";
 import { showToast } from "./components/toast";
+import { holdUpdate } from "./components/update";
 import { SignInLayout, SignInMessage } from "./student/SignInParts";
 import QuizPlayFlow from "./QuizPlay";
 import Landing from "./student/Landing";
@@ -67,6 +68,10 @@ export default function StudentEntryFlow() {
   const [offline, setOffline] = useState(!navigator.onLine);
   const [attempt, setAttempt] = useState(0);
   const [user, setUser] = useState<StudentUser | null>(null);
+
+  // F69: no "new version" bar while a quiz is open; it shows again once the student leaves the quiz.
+  const inQuiz = screen.name === "quiz";
+  useEffect(() => (inQuiz ? holdUpdate() : undefined), [inQuiz]);
 
   useEffect(() => {
     const online = () => setOffline(false);

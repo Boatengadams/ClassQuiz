@@ -943,3 +943,29 @@ footer { padding: var(--space-5) var(--space-4); text-align: center; color: var(
 .profile-dialog .profile-change-password {
   color: var(--color-primary);
 }
+
+/* F69: "A new version of ClassQuiz is ready." A floating layer, so glass; above the toasts' corner, below dialogs. */
+.update-bar {
+  position: fixed;
+  z-index: 55;
+  top: calc(var(--space-3) + env(safe-area-inset-top));
+  right: var(--space-4);
+  left: var(--space-4);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: 480px;
+  margin: 0 auto;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  background: var(--glass-fill-strong);
+  box-shadow: var(--glass-highlight), var(--shadow-lg);
+  color: var(--color-text);
+  -webkit-backdrop-filter: blur(var(--blur-md)) saturate(160%);
+  backdrop-filter: blur(var(--blur-md)) saturate(160%);
+  animation: cq-toast-in var(--duration-spring) var(--ease-spring);
+}
+.update-bar > span { flex: 1; font: var(--type-label); }
+.update-bar > svg { flex: 0 0 auto; color: var(--color-primary); }
+@media (prefers-reduced-motion: reduce) { .update-bar { animation: none; } }

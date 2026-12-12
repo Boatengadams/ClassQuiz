@@ -1707,5 +1707,17 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     remove it."
   - Works offline (no bar, nothing breaks); 360 px; keyboard and screen readers (`role="status"`); `pnpm test` and
     `pnpm build` pass; `tsc --noEmit` stays at 0 errors; the student entry route stays under 150 kB gzipped JS.
-- **Status:** todo
+- **Status:** in progress: the bar is done; the `passkey_limit_reached` wording waits for B48
 - **Notes:**
+  - With the owner's approval (12 Dec 2026), `src/StudentEntryFlow.tsx` got one effect: the quiz screen holds the
+    bar back (`holdUpdate`), covering every lap, so `QuizPlay.tsx` didn't need changing. The check-in home screen
+    is not held: it is the student's start page, nothing is lost by reloading there, and the bar only reloads on a tap.
+  - The app registers the worker itself with the browser API (`components/UpdateBar.tsx`, `injectRegister: false`):
+    the plugin's `virtual:pwa-register` needs `workbox-window` as a direct dependency, which would have meant
+    changing `package.json` and the lockfile. Reload posts `SKIP_WAITING` (the generated `sw.js` already handles it)
+    and reloads once on `controllerchange`. An open app checks for a new version every hour when online. Nothing
+    registers in `pnpm dev`, as before.
+  - Checked in Chromium against `vite preview` with a changed `sw.js`: the bar appears, the page doesn't reload by
+    itself, Reload switches to the new version and reloads once, Close hides it while the new version keeps waiting;
+    fits at 360 px. Not checked: the quiz hold in a live quiz (no local backend); it is unit-tested.
+  - Found, not changed: after Close, focus falls back to the page body.

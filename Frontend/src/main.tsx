@@ -3,10 +3,12 @@ import "./install/prompt";
 import { createRoot } from "react-dom/client";
 import CelebrationLayer from "./components/CelebrationLayer";
 import { ToastHost } from "./components/Toast";
+import UpdateBar, { startUpdateChecks } from "./components/UpdateBar";
 import { initSentry } from "./observability/sentry";
 import "./index.css";
 
 initSentry();
+startUpdateChecks();
 
 const prototypeBuild = import.meta.env.VITE_PROTOTYPE === "true";
 const DesignSystem = prototypeBuild ? lazy(() => import("./App")) : null;
@@ -37,5 +39,6 @@ createRoot(document.getElementById("root")!).render(
     </Suspense>
     <CelebrationLayer />
     <ToastHost />
+    <UpdateBar />
   </React.StrictMode>,
 );

@@ -93,6 +93,8 @@ export default defineConfig({
     // until every ClassQuiz tab is closed, so it never swaps in the middle of a quiz.
     VitePWA({
       registerType: "prompt",
+      // F69: the app registers the worker itself (components/UpdateBar.tsx) to show "A new version is ready".
+      injectRegister: false,
       manifest: {
         id: "/",
         start_url: "/",
