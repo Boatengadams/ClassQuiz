@@ -5,6 +5,8 @@ import com.quiz.attendance.AttendanceDtos.LectureSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -123,5 +125,25 @@ public class LectureLiveService {
     int watching(long id) {
         List<SseEmitter> list = watchers.get(id);
         return list == null ? 0 : list.size();
+    }
+
+    public void closeAll() {
+        watchers.values().forEach(list -> {
+            for (SseEmitter emitter : list) {
+                comment(emitter);
+                emitter.complete();
+            }
+            list.clear();
+        });
+        watchers.clear();
+    }
+
+    int watcherCount() {
+        return watchers.values().stream().mapToInt(List::size).sum();
+    }
+
+    @EventListener(ContextClosedEvent.class)
+    void onContextClosed(ContextClosedEvent event) {
+        closeAll();
     }
 }
