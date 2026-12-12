@@ -47,8 +47,9 @@ describe("student sign-in steps", () => {
   });
 
   it("offers this device as a second passkey only below the limit", () => {
-    expect(canAddDevice(student({ passkeyCount: 1 }))).toBe(true);
-    expect(canAddDevice(student({ passkeyCount: 2 }))).toBe(false);
+    // B48: one device per student
+    expect(canAddDevice(student({ passkeyCount: 0 }))).toBe(true);
+    expect(canAddDevice(student({ passkeyCount: 1 }))).toBe(false);
     expect(canAddDevice(null)).toBe(false);
   });
 

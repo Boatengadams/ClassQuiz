@@ -231,7 +231,7 @@ export function passkeyErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     switch (error.code) {
       case "passkey_limit_reached":
-        return "You already have 2 passkeys. Use one of them, or ask your admin to reset them for a new phone.";
+        return "You already have a passkey on another phone. Remove it there, or ask your admin to remove it.";
       case "passkey_ceremony_expired":
         return "That took too long. Try again.";
       case "passkey_invalid":

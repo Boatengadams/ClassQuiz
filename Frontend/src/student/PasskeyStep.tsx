@@ -136,7 +136,8 @@ export default function PasskeyStep({
         )}
         {user && !canAddDevice(user) && (
           <p className="field-helper">
-            You already have 2 devices. Lost one? Ask your admin to reset your passkeys.
+            You already have a passkey on another phone. Remove it there, or ask your admin to
+            remove it.
           </p>
         )}
         <GoogleButton variant="ghost" onClick={onRestart} disabled={busy}>

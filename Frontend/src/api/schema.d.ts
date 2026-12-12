@@ -3088,7 +3088,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Signed in. */
+            /** @description Signed in. A lecturer or admin is signed in on at most 2 devices at once (each device is one refresh family; refreshing never counts as a new sign-in). A sign-in that would make a third signs out the device used least recently: its refresh token stops working. */
             200: {
                 headers: {
                     "Set-Cookie": components["headers"]["SetRefreshCookie"];
@@ -3396,7 +3396,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
-            /** @description `passkey_limit_reached` (the student already has 2 passkeys; an admin can reset them) */
+            /** @description `passkey_limit_reached`: the student already has a passkey; remove it first or ask an admin */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3442,7 +3442,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
-            /** @description `passkey_limit_reached` */
+            /** @description `passkey_limit_reached`: the student already has a passkey; remove it first or ask an admin */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3623,7 +3623,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description At most 2 passkeys. */
+            /** @description At most 1 passkey (one device per student). */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3995,7 +3995,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description At most 2 passkeys. */
+            /** @description At most 1 passkey (one device per student). */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -1717,7 +1717,7 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     remove it."
   - Works offline (no bar, nothing breaks); 360 px; keyboard and screen readers (`role="status"`); `pnpm test` and
     `pnpm build` pass; `tsc --noEmit` stays at 0 errors; the student entry route stays under 150 kB gzipped JS.
-- **Status:** in progress: the bar is done; the `passkey_limit_reached` wording waits for B48
+- **Status:** done
 - **Notes:**
   - With the owner's approval (12 Dec 2026), `src/StudentEntryFlow.tsx` got one effect: the quiz screen holds the
     bar back (`holdUpdate`), covering every lap, so `QuizPlay.tsx` didn't need changing. The check-in home screen
@@ -1731,3 +1731,10 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     itself, Reload switches to the new version and reloads once, Close hides it while the new version keeps waiting;
     fits at 360 px. Not checked: the quiz hold in a live quiz (no local backend); it is unit-tested.
   - Found, not changed: after Close, focus falls back to the page body.
+  - Wording (after B48): `passkey_limit_reached` now reads "You already have a passkey on another phone. Remove it
+    there, or ask your admin to remove it." `schema.d.ts` regenerated: only comments changed. In a task worktree
+    `pnpm gen:api` can't find `../backend_DB`, so it was run with the full path to the contract.
+  - With the owner's approval (12 Dec 2026), 3 more files: `src/api/studentSignIn.ts` (`PASSKEY_LIMIT` 2 → 1, so a
+    student who has a passkey no longer sees "Set up this device instead", which B48 would refuse),
+    `src/api/studentSignIn.test.ts` and `src/student/PasskeyStep.tsx` (its "You already have 2 devices" text now
+    matches the message above).

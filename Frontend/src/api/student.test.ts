@@ -187,7 +187,7 @@ describe("student API", () => {
 
   it("explains passkey errors from the server and the browser", () => {
     expect(passkeyErrorMessage(new ApiError("", 409, "passkey_limit_reached"))).toContain(
-      "2 passkeys",
+      "a passkey on another phone",
     );
     const cancelled = new Error("x");
     cancelled.name = "NotAllowedError";
