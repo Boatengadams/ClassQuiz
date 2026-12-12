@@ -274,11 +274,12 @@ export const PLAY_EVENT_TYPES = [
   "answers_released",
 ] as const;
 
-/**
- * Waits between reconnects; the last one repeats. Railway closes every stream after 15 minutes, so a drop is
- * routine: reconnect within 3 s at most (the snapshot on connect brings back anything missed).
- */
-export const RECONNECT_DELAYS_MS = [500, 1_000, 2_000, 3_000];
+/** Jittered reconnect wait: routine stream drops retry quickly; repeated failures back off to 30 seconds. */
+export function reconnectDelay(failures: number, random: () => number = Math.random): number {
+  const jitter = random();
+  if (failures === 0) return Math.round(250 + jitter * 2_750);
+  return Math.round(Math.min(30_000, 1_000 * 2 ** failures) * (0.5 + jitter / 2));
+}
 
 type EventSourceLike = Pick<EventSource, "addEventListener" | "close"> & {
   onopen: ((this: EventSource, ev: Event) => unknown) | null;
@@ -290,6 +291,7 @@ export type PlayStreamDeps = {
   open: (url: string) => EventSourceLike;
   setTimer: (fn: () => void, ms: number) => unknown;
   clearTimer: (id: unknown) => void;
+  random?: () => number;
 };
 
 const browserDeps: PlayStreamDeps = {
@@ -335,7 +337,7 @@ export function openPlayEvents(
   const retry = () => {
     if (stopped) return;
     handlers.onConnection?.(false);
-    const delay = RECONNECT_DELAYS_MS[Math.min(failures, RECONNECT_DELAYS_MS.length - 1)];
+    const delay = reconnectDelay(failures, deps.random);
     failures++;
     timer = deps.setTimer(() => {
       timer = null;

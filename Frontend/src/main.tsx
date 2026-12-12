@@ -2,7 +2,10 @@ import React, { lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import CelebrationLayer from "./components/CelebrationLayer";
 import { ToastHost } from "./components/Toast";
+import { initSentry } from "./observability/sentry";
 import "./index.css";
+
+initSentry();
 
 const prototypeBuild = import.meta.env.VITE_PROTOTYPE === "true";
 const DesignSystem = prototypeBuild ? lazy(() => import("./App")) : null;
@@ -13,17 +16,18 @@ const StudentSignIn = lazy(() => import("./student/SignIn"));
 const AdminApp = lazy(() => import("./admin/AdminApp"));
 
 const pathname = window.location.pathname;
-const Root = prototypeBuild && pathname === "/design-system" && DesignSystem
-  ? DesignSystem
-  : pathname === "/signup"
-    ? SignUpScreen
-    : pathname === "/login" || pathname.startsWith("/lecturer")
-      ? LecturerApp
-      : pathname === "/student" || pathname.startsWith("/student/")
-        ? StudentSignIn
-        : pathname === "/admin" || pathname.startsWith("/admin/")
-          ? AdminApp
-          : StudentEntryFlow;
+const Root =
+  prototypeBuild && pathname === "/design-system" && DesignSystem
+    ? DesignSystem
+    : pathname === "/signup"
+      ? SignUpScreen
+      : pathname === "/login" || pathname.startsWith("/lecturer")
+        ? LecturerApp
+        : pathname === "/student" || pathname.startsWith("/student/")
+          ? StudentSignIn
+          : pathname === "/admin" || pathname.startsWith("/admin/")
+            ? AdminApp
+            : StudentEntryFlow;
 
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
