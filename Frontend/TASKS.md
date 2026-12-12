@@ -1485,5 +1485,18 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     `globPatterns: ["**/*.{js,css,html,svg,png,woff2}"]`, `skipWaiting: false`, `clientsClaim: false`. Nothing under
     `/api/` is ever cached; a new version takes over on the next load, never mid-quiz.
   - `pnpm test` and `pnpm build` pass, and the build output contains `sw.js`.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - Codex #4 wrote `watchReconnect` / `useResendOnReconnect` and its Node test; npm kept resetting inside its
+    sandbox, so the lead added `vite-plugin-pwa` 1.3.0 (supports Vite 8; 2.0.0 exists, not taken: no upgrades in
+    this task) and the config. The lockfile only adds the plugin's own dependencies (Workbox, Babel tooling).
+  - `QuizPlay.tsx` passes a `useCallback`-wrapped resend, so the listeners aren't re-added on every render.
+  - Changed from the "Done when" list: `registerType: "prompt"` instead of `"autoUpdate"`. The plugin's
+    autoUpdate mode always adds `self.skipWaiting()` and `clientsClaim()`, ignoring the workbox options, which would
+    let a new version take over mid-quiz. With "prompt" and no prompt UI, a new version waits until every
+    ClassQuiz tab (or the installed app) is closed. The built `sw.js` calls `skipWaiting` only on a
+    `SKIP_WAITING` message, which nothing sends.
+  - Checked in `dist/`: `sw.js` and `registerSW.js` are generated, 44 files precached (812 KiB), navigation falls
+    back to `/index.html` except `/^\/api\//`, and no `/api` URL is precached. CSP needs no change
+    (`script-src 'self'`, `worker-src 'self'`).
+  - `pnpm test`: 25 files, 286 tests pass. `pnpm build` passes.

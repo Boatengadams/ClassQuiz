@@ -3,6 +3,7 @@ import { join, relative, resolve } from "node:path";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import preact from "@preact/preset-vite";
 import tailwindcss from "@tailwindcss/vite";
+import { VitePWA } from "vite-plugin-pwa";
 import { resolveApiBase } from "./src/api/base";
 
 /**
@@ -84,7 +85,26 @@ function checkNoLfsPointers(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [preact(), tailwindcss(), checkApiUrls(), checkNoLfsPointers()],
+  plugins: [
+    preact(),
+    tailwindcss(),
+    // F50: a service worker caches the app shell, so a dropped signal never blanks the screen. Nothing under /api/
+    // is cached. "prompt" (not "autoUpdate", which forces skipWaiting + clientsClaim) makes a new version wait
+    // until every ClassQuiz tab is closed, so it never swaps in the middle of a quiz. No web manifest yet.
+    VitePWA({
+      registerType: "prompt",
+      manifest: false,
+      workbox: {
+        navigateFallback: "/index.html",
+        navigateFallbackDenylist: [/^\/api\//],
+        globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
+        skipWaiting: false,
+        clientsClaim: false,
+      },
+    }),
+    checkApiUrls(),
+    checkNoLfsPointers(),
+  ],
   server: {
     host: "0.0.0.0",
     port: Number(process.env.PORT ?? 5173),

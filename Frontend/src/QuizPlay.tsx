@@ -35,6 +35,7 @@ import {
   type Popup,
 } from "./api/play";
 import { ApiError } from "./api/client";
+import { useResendOnReconnect } from "./offline/reconnect";
 import type {
   PlayReviewQuestion,
   PlayState,
@@ -373,6 +374,12 @@ export default function QuizPlayFlow({
     flushing.current = run;
     return run;
   }, [runId, showProblem]);
+
+  // F50: answers still queued go out as soon as the phone is back online or the student returns to the tab
+  const resend = useCallback(() => {
+    void flush().catch(showProblem);
+  }, [flush, showProblem]);
+  useResendOnReconnect(resend);
 
   const loadLap = useCallback(
     async (lap: number) => {
