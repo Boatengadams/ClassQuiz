@@ -182,7 +182,7 @@ class PasskeyAndAdminApiTest extends MariaDbTestBase {
         long passkeyId = jdbc.queryForObject("SELECT id FROM passkeys WHERE student_id = ?", Long.class, studentId);
         jdbc.update("INSERT INTO refresh_tokens (owner_type, owner_id, family_id, token_hash, passkey_verified, expires_at) "
                 + "VALUES ('STUDENT', ?, ?, ?, TRUE, DATE_ADD(NOW(), INTERVAL 1 DAY))", studentId,
-                UUID.randomUUID().toString(), UUID.randomUUID().toString());
+                UUID.randomUUID().toString(), fakeTokenHash());
         String another = "Bearer " + jwt.issue(String.valueOf(studentId + 100_000), "STUDENT", "STUDENT", true).value();
         String passkeySession = "Bearer " + jwt.issue(String.valueOf(studentId), "STUDENT", "STUDENT", true).value();
         // a Google-only session (no passkey) can't remove passkeys: a stolen Google account mustn't be able to clear
@@ -307,5 +307,10 @@ class PasskeyAndAdminApiTest extends MariaDbTestBase {
     void devTestLoginDoesNotExistOutsideTheDevProfile() throws Exception {
         json("/dev/test-login", null, Map.of("role", "STUDENT", "indexNumber", index))
                 .andExpect(status().isNotFound());
+    }
+
+    /** A stored token hash in the real format (64 hex characters, like SHA-256), so other tests' checks hold. */
+    private static String fakeTokenHash() {
+        return (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", "");
     }
 }
