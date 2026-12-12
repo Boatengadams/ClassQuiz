@@ -33,6 +33,7 @@ public class CourseController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN', 'TA')")
     public List<Course> list(@AuthenticationPrincipal Jwt jwt) {
         return courses.list(Caller.of(jwt));
     }
@@ -44,6 +45,7 @@ public class CourseController {
     }
 
     @GetMapping("/{courseId}")
+    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN', 'TA')")
     public Course get(@PathVariable String courseId, @AuthenticationPrincipal Jwt jwt) {
         return courses.get(Caller.of(jwt), courseId);
     }

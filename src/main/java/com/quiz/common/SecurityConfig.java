@@ -50,7 +50,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/health").permitAll()
                         // B40: browsers need the VAPID public key before anyone subscribes
                         .requestMatchers(HttpMethod.GET, "/push/public-key").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/auth/signup", "/auth/login", "/auth/refresh", "/auth/logout")
+                        .requestMatchers(HttpMethod.POST, "/auth/signup", "/auth/invite-preview", "/auth/login",
+                                "/auth/refresh", "/auth/logout")
                         .permitAll()
                         // B5 student sign-in: Google (when configured), linking by cq_link cookie, passkey login.
                         .requestMatchers(HttpMethod.GET, "/oauth2/authorization/google", "/login/oauth2/code/google")

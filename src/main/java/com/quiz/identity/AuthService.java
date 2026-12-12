@@ -37,6 +37,8 @@ import java.util.UUID;
 public class AuthService {
 
     static final Limit SIGNUP = new Limit("signup", 5, Duration.ofHours(1));
+    /** B46: invite look-ups by the sign-up screen, per client address. */
+    static final Limit INVITE_PREVIEW = new Limit("invite_preview", 30, Duration.ofHours(1));
     /** Attempts to change a password, per account (wrong current passwords included). */
     static final Limit PASSWORD_CHANGE = new Limit("password_change", 5, Duration.ofMinutes(15));
 
@@ -61,6 +63,7 @@ public class AuthService {
     private final PasskeyCount passkeyCount;
     private final RefreshTokenRepository refreshTokens;
     private final InviteService invites;
+    private final AssistantRepository assistants;
     private final PasswordEncoder passwords;
     private final JwtService jwt;
     private final RateLimiter rateLimiter;
@@ -72,7 +75,7 @@ public class AuthService {
     private final String dummyHash;
 
     public AuthService(LecturerRepository lecturers, StudentRepository students, PasskeyCount passkeyCount,
-                       RefreshTokenRepository refreshTokens, InviteService invites,
+                       RefreshTokenRepository refreshTokens, InviteService invites, AssistantRepository assistants,
                        PasswordEncoder passwords, JwtService jwt, RateLimiter rateLimiter,
                        LoginThrottle loginThrottle, AuditService audit, Clock clock,
                        PlatformTransactionManager transactions) {
@@ -81,6 +84,7 @@ public class AuthService {
         this.passkeyCount = passkeyCount;
         this.refreshTokens = refreshTokens;
         this.invites = invites;
+        this.assistants = assistants;
         this.passwords = passwords;
         this.jwt = jwt;
         this.rateLimiter = rateLimiter;
@@ -95,20 +99,34 @@ public class AuthService {
     public Session signup(SignupRequest req) {
         String email = normaliseEmail(req.email());
         rateLimiter.check(SIGNUP, email);
-        long inviteId = invites.consume(req.inviteToken(), email);
+        InviteRepository.InviteRow invite = invites.consume(req.inviteToken(), email);
         if (lecturers.emailExists(email)) {
             throw ApiException.conflict("email_taken", "An account with this email already exists.");
         }
+        boolean assistant = "TA".equals(invite.kind());
         long id;
         try {
-            id = lecturers.insert(email, passwords.encode(req.password()), req.name().trim(), "LECTURER");
+            id = assistant
+                    ? lecturers.insertAssistant(email, passwords.encode(req.password()), req.name().trim(),
+                            invite.createdBy())
+                    : lecturers.insert(email, passwords.encode(req.password()), req.name().trim(), "LECTURER");
         } catch (DuplicateKeyException race) {
             throw ApiException.conflict("email_taken", "An account with this email already exists.");
         }
+        if (assistant) {
+            // B46: the invite's courses that the lecturer still teaches
+            assistants.tickInviteCourses(id, invite);
+        }
         Lecturer lecturer = lecturers.findById(id).orElseThrow();
-        audit.record(new Actor("LECTURER", String.valueOf(id)), "lecturer.signup", "lecturer:" + id, null,
-                Map.of("email", email, "inviteId", inviteId));
+        audit.record(new Actor("LECTURER", String.valueOf(id)), assistant ? "assistant.signup" : "lecturer.signup",
+                "lecturer:" + id, null, Map.of("email", email, "inviteId", invite.id()));
         return startSession(lecturer);
+    }
+
+    /** B46: what an invite is for, so the sign-up screen can say "assistant to …". */
+    public InviteService.InvitePreview previewInvite(String inviteToken, String clientAddress) {
+        rateLimiter.check(INVITE_PREVIEW, clientAddress);
+        return invites.preview(inviteToken);
     }
 
     /** {@code clientAddress} only keys the failed-login limit (see {@link LoginThrottle}); it is not stored. */
@@ -117,7 +135,8 @@ public class AuthService {
         loginThrottle.beforeAttempt(email, clientAddress);
         Lecturer lecturer = lecturers.findByEmail(email).orElse(null);
         boolean matches = passwords.matches(req.password(), lecturer == null ? dummyHash : lecturer.passwordHash());
-        if (lecturer == null || !matches) {
+        // B46: a removed TA gets the same answer as a wrong password, so it doesn't reveal the account
+        if (lecturer == null || !matches || lecturer.disabled()) {
             loginThrottle.failed(email, clientAddress);
             throw ApiException.unauthorized("invalid_credentials", "The email or password is wrong.");
         }
@@ -187,13 +206,14 @@ public class AuthService {
     }
 
     public User me(long lecturerId) {
-        return lecturers.findById(lecturerId).map(User::lecturer)
+        return lecturers.findById(lecturerId).filter(l -> !l.disabled()).map(User::lecturer)
                 .orElseThrow(() -> ApiException.unauthorized("unauthenticated", "Please sign in."));
     }
 
     @Transactional
     public User updateProfile(long lecturerId, String name) {
-        lecturers.findById(lecturerId).orElseThrow(() -> ApiException.unauthorized("unauthenticated", "Please sign in."));
+        lecturers.findById(lecturerId).filter(l -> !l.disabled())
+                .orElseThrow(() -> ApiException.unauthorized("unauthenticated", "Please sign in."));
         lecturers.updateDisplayName(lecturerId, name.trim());
         return me(lecturerId);
     }
@@ -205,7 +225,7 @@ public class AuthService {
     @Transactional
     public Session changePassword(long lecturerId, String currentPassword, String newPassword) {
         rateLimiter.check(PASSWORD_CHANGE, String.valueOf(lecturerId));
-        Lecturer lecturer = lecturers.findById(lecturerId)
+        Lecturer lecturer = lecturers.findById(lecturerId).filter(l -> !l.disabled())
                 .orElseThrow(() -> ApiException.unauthorized("unauthenticated", "Please sign in."));
         if (!passwords.matches(currentPassword, lecturer.passwordHash())) {
             throw ApiException.badRequest("current_password_wrong", "The current password is wrong.");
@@ -228,7 +248,8 @@ public class AuthService {
             return studentResponse(student, token.passkeyVerified());
         }
         if (OWNER_LECTURER.equals(token.ownerType())) {
-            return response(lecturers.findById(token.ownerId()).orElseThrow(AuthService::refreshInvalid));
+            return response(lecturers.findById(token.ownerId()).filter(l -> !l.disabled())
+                    .orElseThrow(AuthService::refreshInvalid));
         }
         throw refreshInvalid();
     }
@@ -251,7 +272,7 @@ public class AuthService {
     User studentUser(Student student, boolean passkeyVerified) {
         String name = student.displayName() == null ? student.indexNumber() : student.displayName();
         return new User(String.valueOf(student.id()), name, "STUDENT", null, student.indexNumber(), passkeyVerified,
-                passkeyCount.of(student.id()), student.haptics());
+                passkeyCount.of(student.id()), student.haptics(), null);
     }
 
     /** B22: the signed-in student's own vibration setting. Only ever the caller's row. */

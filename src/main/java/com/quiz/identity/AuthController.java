@@ -11,6 +11,8 @@ import com.quiz.identity.AuthDtos.User;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -43,6 +45,16 @@ public class AuthController {
     public AuthResponse signup(@Valid @RequestBody SignupRequest body, HttpServletRequest req,
                                HttpServletResponse res) {
         return signedIn(auth.signup(body), req, res);
+    }
+
+    /** B46: is this invite for a lecturer or an assistant (and whose)? */
+    public record InvitePreviewRequest(@NotBlank @Size(min = 20, max = 200) String inviteToken) {
+    }
+
+    @PostMapping("/invite-preview")
+    public InviteService.InvitePreview previewInvite(@Valid @RequestBody InvitePreviewRequest body,
+                                                     HttpServletRequest req) {
+        return auth.previewInvite(body.inviteToken(), req.getRemoteAddr());
     }
 
     @PostMapping("/login")
@@ -83,13 +95,13 @@ public class AuthController {
     }
 
     @PutMapping("/profile")
-    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN', 'TA')")
     public User updateProfile(@Valid @RequestBody ProfileUpdate body, @AuthenticationPrincipal Jwt jwt) {
         return auth.updateProfile(lecturerId(jwt), body.name());
     }
 
     @PutMapping("/password")
-    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN', 'TA')")
     public AuthResponse changePassword(@Valid @RequestBody PasswordChange body, @AuthenticationPrincipal Jwt jwt,
                                        HttpServletRequest req, HttpServletResponse res) {
         return signedIn(auth.changePassword(lecturerId(jwt), body.currentPassword(), body.newPassword()), req, res);

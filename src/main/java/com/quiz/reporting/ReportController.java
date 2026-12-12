@@ -20,7 +20,7 @@ import java.time.LocalDate;
 
 /** Reports (api/openapi.yaml, tag "Reports"): the attendance export and the quiz report. */
 @RestController
-@PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
+@PreAuthorize("hasAnyRole('LECTURER', 'ADMIN', 'TA')")
 public class ReportController {
 
     private final ReportService reports;

@@ -102,20 +102,20 @@ public class PlayController {
     }
 
     @PostMapping("/quiz-runs/{runId}/unlock")
-    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN', 'TA')")
     public RunState unlock(@PathVariable String runId, @Valid @RequestBody UnlockRequest body,
                            @AuthenticationPrincipal Jwt jwt) {
         return control.unlock(Me.of(jwt), runId, body.lap());
     }
 
     @PostMapping("/quiz-runs/{runId}/end")
-    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN', 'TA')")
     public RunState end(@PathVariable String runId, @AuthenticationPrincipal Jwt jwt) {
         return control.end(Me.of(jwt), runId);
     }
 
     @PostMapping("/quiz-runs/{runId}/release-answers")
-    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN', 'TA')")
     public RunState releaseAnswers(@PathVariable String runId, @AuthenticationPrincipal Jwt jwt) {
         return control.releaseAnswers(Me.of(jwt), runId);
     }

@@ -49,7 +49,7 @@ public class AttendanceController {
     }
 
     @GetMapping("/lecture-sessions")
-    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN', 'TA')")
     public Page<LectureSession> list(@RequestParam(required = false) String courseId,
                                      @RequestParam(required = false) String status,
                                      @RequestParam(required = false) String from,
@@ -65,25 +65,25 @@ public class AttendanceController {
 
     @PostMapping("/lecture-sessions")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN', 'TA')")
     public LectureSession open(@Valid @RequestBody OpenLectureSessionRequest body, @AuthenticationPrincipal Jwt jwt) {
         return sessions.open(Who.of(jwt), body);
     }
 
     @GetMapping("/lecture-sessions/{lectureSessionId}")
-    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN', 'TA')")
     public LectureSession get(@PathVariable String lectureSessionId, @AuthenticationPrincipal Jwt jwt) {
         return sessions.get(Who.of(jwt), lectureSessionId);
     }
 
     @PostMapping("/lecture-sessions/{lectureSessionId}/close")
-    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN', 'TA')")
     public LectureSession close(@PathVariable String lectureSessionId, @AuthenticationPrincipal Jwt jwt) {
         return sessions.close(Who.of(jwt), lectureSessionId);
     }
 
     @GetMapping("/lecture-sessions/{lectureSessionId}/check-ins")
-    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN', 'TA')")
     public Page<CheckIn> checkIns(@PathVariable String lectureSessionId,
                                   @RequestParam(defaultValue = "false") boolean flagged,
                                   @RequestParam(required = false) Integer limit,
@@ -93,7 +93,7 @@ public class AttendanceController {
     }
 
     @GetMapping("/lecture-sessions/{lectureSessionId}/register-lookup")
-    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN', 'TA')")
     public RegisterLookup registerLookup(@PathVariable String lectureSessionId, @RequestParam String indexNumber,
                                          @AuthenticationPrincipal Jwt jwt) {
         return checkIns.lookUpRegisterStudent(Who.of(jwt), lectureSessionId, indexNumber);
@@ -101,14 +101,14 @@ public class AttendanceController {
 
     @PostMapping("/lecture-sessions/{lectureSessionId}/check-ins/manual")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN', 'TA')")
     public CheckIn markManually(@PathVariable String lectureSessionId,
                                 @Valid @RequestBody ManualAttendanceRequest body, @AuthenticationPrincipal Jwt jwt) {
         return checkIns.markManually(Who.of(jwt), lectureSessionId, body);
     }
 
     @PutMapping("/lecture-sessions/{lectureSessionId}/check-ins/{studentId}")
-    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN', 'TA')")
     public CheckIn override(@PathVariable String lectureSessionId, @PathVariable String studentId,
                             @Valid @RequestBody AttendanceOverride body, @AuthenticationPrincipal Jwt jwt) {
         return checkIns.override(Who.of(jwt), lectureSessionId, studentId, body);
@@ -142,7 +142,7 @@ public class AttendanceController {
 
     @PostMapping("/stream-tickets")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('STUDENT', 'LECTURER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('STUDENT', 'LECTURER', 'ADMIN', 'TA')")
     public StreamTicket streamTicket(@Valid @RequestBody StreamTicketRequest body, @AuthenticationPrincipal Jwt jwt) {
         return tickets.issue(Who.of(jwt), body);
     }

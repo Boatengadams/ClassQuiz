@@ -23,7 +23,7 @@ import java.util.List;
 
 /** Quizzes (api/openapi.yaml, tag "Quizzes"). */
 @RestController
-@PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
+@PreAuthorize("hasAnyRole('LECTURER', 'ADMIN', 'TA')")
 public class QuizController {
 
     private final QuizService quizzes;

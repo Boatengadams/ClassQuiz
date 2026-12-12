@@ -35,7 +35,7 @@ public class VenueController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN', 'TA')")
     public List<Venue> list() {
         return venues.list();
     }
@@ -48,7 +48,7 @@ public class VenueController {
     }
 
     @GetMapping("/{venueId}")
-    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN', 'TA')")
     public Venue get(@PathVariable String venueId) {
         return venues.get(id(venueId));
     }
