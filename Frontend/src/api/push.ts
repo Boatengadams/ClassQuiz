@@ -60,11 +60,11 @@ export async function unsubscribePush(requester: PushRequester = request): Promi
   const registration = await navigator.serviceWorker.ready.catch(() => null);
   const subscription = await registration?.pushManager.getSubscription();
   if (!subscription) return;
-  await requester("/push/subscriptions", {
-    method: "DELETE",
-    body: JSON.stringify({ endpoint: subscription.endpoint }),
-  });
-  await subscription.unsubscribe();
+  const endpoint = subscription.endpoint;
+  // The browser side first: it works offline, and once the endpoint is dropped the push service answers 410, so the
+  // server deletes its row on the next send even if the DELETE below never arrives (security review, F60).
+  await subscription.unsubscribe().catch(() => undefined);
+  await requester("/push/subscriptions", { method: "DELETE", body: JSON.stringify({ endpoint }) });
 }
 
 export async function turnOffPushBeforeSignOut(requester: PushRequester = request): Promise<void> {

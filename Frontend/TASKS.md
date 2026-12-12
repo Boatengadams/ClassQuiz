@@ -1603,3 +1603,8 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     push configured, permission "default"; "Not now" is remembered per device.
   - `vitest`: 28 files, 300 tests. `vite build` passes; `dist/sw.js` imports `/push-sw.js`.
   - Not checked on real devices yet (needs the VAPID keys on Railway and an installed app).
+  - Follow-up (security review): turning push off now drops the browser's subscription first and tells the server
+    second, so a sign-out with no signal still stops notifications on that device (the push service answers 410
+    and the server deletes the row on its next send). The student sign-in screen's "use another account" sign-out
+    also turns push off first. Not covered: an expired session that's never signed out keeps its subscription until
+    the user turns it off or is unlinked/reset (Reset passkeys deletes them, B43).

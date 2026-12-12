@@ -6,8 +6,10 @@ import {
   readGoogleResult,
   restoreStudent,
   signOutStudent,
+  studentRequest,
   type StudentUser,
 } from "../api/student";
+import { turnOffPushBeforeSignOut } from "../api/push";
 import { afterRestore, initialStep, stepForUser, type SignInStep } from "../api/studentSignIn";
 import LinkAccount from "./LinkAccount";
 import PasskeyStep from "./PasskeyStep";
@@ -109,7 +111,10 @@ export default function SignIn() {
           user={step.user}
           offline={offline}
           onSignOut={() => {
-            void signOutStudent().finally(restart);
+            // F60: push off on this device first (never waits more than 2 s)
+            void turnOffPushBeforeSignOut(studentRequest)
+              .finally(() => signOutStudent())
+              .finally(restart);
           }}
         />
       );
