@@ -19,11 +19,14 @@ export default function CourseScreen({
   courseId,
   onBack,
   admin = false,
+  assistant = false,
 }: {
   courseId: string;
   onBack: () => void;
   /** The admin portal also shows the Lecturers panel. */
   admin?: boolean;
+  /** F66: a teaching assistant can't edit or delete the course. */
+  assistant?: boolean;
 }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [editing, setEditing] = useState(false);
@@ -109,21 +112,23 @@ export default function CourseScreen({
             {course.venueName ? `Usual room: ${course.venueName}` : "No usual room set"}
           </p>
         </div>
-        <div className="course-heading-actions">
-          <Button variant="secondary" onClick={() => setEditing(true)}>
-            Edit course
-          </Button>
-          <Button
-            variant="ghost"
-            className="course-delete"
-            onClick={() => {
-              setDeleteError(null);
-              setConfirmDelete(true);
-            }}
-          >
-            Delete
-          </Button>
-        </div>
+        {!assistant && (
+          <div className="course-heading-actions">
+            <Button variant="secondary" onClick={() => setEditing(true)}>
+              Edit course
+            </Button>
+            <Button
+              variant="ghost"
+              className="course-delete"
+              onClick={() => {
+                setDeleteError(null);
+                setConfirmDelete(true);
+              }}
+            >
+              Delete
+            </Button>
+          </div>
+        )}
       </header>
       {course.description && <p className="course-description">{course.description}</p>}
 

@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { AIBadge, Button, Card, Icon, LoadingSkeleton, TextInput } from "./components/Foundation";
+import {
+  AIBadge,
+  Button,
+  Card,
+  Icon,
+  LoadingSkeleton,
+  TextInput,
+  type IconName,
+} from "./components/Foundation";
 import Modal from "./components/Modal";
 import type { AiUsage, Course, QuizDetail, QuizStatus, QuizSummary } from "./api/types";
 import { ReportsScreen, SessionsScreen } from "./LecturerOperations";
@@ -7,7 +15,7 @@ import ClassQuizLogo from "./components/ClassQuizLogo";
 import UserProfileDialog from "./components/UserProfileDialog";
 import ChangePasswordDialog from "./components/ChangePasswordDialog";
 import { ToastItem, ToastRegion } from "./components/Toast";
-import { clearStoredUser, getUserInitials, type AppUser } from "./auth";
+import { clearStoredUser, getUserInitials } from "./auth";
 import { login } from "./api/auth";
 import {
   LETTERS,
@@ -59,7 +67,9 @@ import {
   type AiFormErrors,
 } from "./api/ai";
 import { courseErrorMessage, listCourses } from "./api/courses";
-import { authErrorMessage, restoreSession, updateProfile } from "./api/auth";
+import { authErrorMessage, restoreSession, updateProfile, type StaffUser } from "./api/auth";
+import { assistantLine, isAssistant } from "./api/assistants";
+import Assistants from "./lecturer/Assistants";
 import { ApiError, onSignedOut } from "./api/client";
 import CourseListScreen from "./lecturer/CourseListScreen";
 import CourseScreen from "./lecturer/CourseScreen";
@@ -80,7 +90,8 @@ type LecturerPage =
   | "courses"
   | "course"
   | "classes"
-  | "class";
+  | "class"
+  | "assistants";
 type LibraryFilter = "All" | "Draft" | "Ready";
 
 type LecturerFlags = { loading: boolean; libraryError: boolean };
@@ -93,6 +104,7 @@ function parseLecturerRoute(): { page: LecturerPage; id?: string } {
   if (path === "/lecturer/reports") return { page: "reports" };
   if (path === "/lecturer/courses") return { page: "courses" };
   if (path === "/lecturer/classes") return { page: "classes" };
+  if (path === "/lecturer/assistants") return { page: "assistants" };
   const schoolClass = path.match(/^\/lecturer\/classes\/([^/]+)$/);
   if (schoolClass) return { page: "class", id: decodeURIComponent(schoolClass[1]) };
   const course = path.match(/^\/lecturer\/courses\/([^/]+)$/);
@@ -110,17 +122,26 @@ function navigate(path: string) {
 function LecturerNavigation({
   page,
   onNavigate,
+  assistant = false,
 }: {
   page: LecturerPage;
   onNavigate: (page: LecturerPage) => void;
+  /** F66: a teaching assistant has no Classes; only a lecturer has Assistants. */
+  assistant?: boolean;
 }) {
-  const items = [
-    { page: "quizzes" as const, label: "Quizzes", icon: "quiz" as const },
-    { page: "sessions" as const, label: "Sessions", icon: "play" as const },
-    { page: "reports" as const, label: "Reports", icon: "chart" as const },
-    { page: "courses" as const, label: "Courses", icon: "user" as const },
-    { page: "classes" as const, label: "Classes", icon: "menu" as const },
+  const shared: { page: LecturerPage; label: string; icon: IconName }[] = [
+    { page: "quizzes", label: "Quizzes", icon: "quiz" },
+    { page: "sessions", label: "Sessions", icon: "play" },
+    { page: "reports", label: "Reports", icon: "chart" },
+    { page: "courses", label: "Courses", icon: "user" },
   ];
+  const items = assistant
+    ? shared
+    : [...shared, { page: "classes" as const, label: "Classes", icon: "menu" as const }];
+  // the wider layouts also list Assistants; on a phone it is in the profile menu (the bar is full)
+  const wideItems = assistant
+    ? items
+    : [...items, { page: "assistants" as const, label: "Assistants", icon: "check" as const }];
   const isActive = (item: LecturerPage) =>
     item === page ||
     (page === "editor" && item === "quizzes") ||
@@ -128,7 +149,11 @@ function LecturerNavigation({
     (page === "class" && item === "classes");
   return (
     <>
-      <nav className="lecturer-mobile-nav" aria-label="Lecturer navigation">
+      <nav
+        className="lecturer-mobile-nav"
+        aria-label="Lecturer navigation"
+        style={assistant ? { gridTemplateColumns: "repeat(5, minmax(0, 1fr))" } : undefined}
+      >
         <a className="mobile-home-tab" href="/" aria-label="Go to Home">
           <Icon name="home" size={24} />
         </a>
@@ -156,7 +181,7 @@ function LecturerNavigation({
         <span className="lecturer-brand-mark">
           <ClassQuizLogo />
         </span>
-        {items.map((item) => (
+        {wideItems.map((item) => (
           <button
             className={isActive(item.page) ? "is-active" : ""}
             onClick={() => onNavigate(item.page)}
@@ -174,11 +199,11 @@ function LecturerNavigation({
           </span>
           <span>
             <strong>Class Quiz</strong>
-            <small>Lecturer</small>
+            <small>{assistant ? "Assistant" : "Lecturer"}</small>
           </span>
         </div>
         <div className="lecturer-nav-items">
-          {items.map((item) => (
+          {wideItems.map((item) => (
             <button
               className={isActive(item.page) ? "is-active" : ""}
               onClick={() => onNavigate(item.page)}
@@ -204,22 +229,26 @@ export function LecturerAppShell({
 }: {
   page: LecturerPage;
   children: ReactNode;
-  user: AppUser;
-  onUserUpdate: (user: AppUser) => void;
+  user: StaffUser;
+  onUserUpdate: (user: StaffUser) => void;
   onNavigate: (page: LecturerPage) => void;
   onSignOut: () => void;
 }) {
   const [profileOpen, setProfileOpen] = useState(false);
+  const assistant = isAssistant(user);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [passwordChanged, setPasswordChanged] = useState(false);
   return (
     <div className="lecturer-shell">
-      <LecturerNavigation page={page} onNavigate={onNavigate} />
+      <LecturerNavigation page={page} onNavigate={onNavigate} assistant={assistant} />
       <div className="lecturer-main">
         <header className="lecturer-topbar">
           <a href="/" className="creator-home-button" aria-label="Go to Home">
             <Icon name="home" size={20} />
           </a>
+          {assistant && (
+            <p className="lecturer-assistant-line">{assistantLine(user.lecturerName)}</p>
+          )}
           <div className="lecturer-profile">
             <button
               className="lecturer-profile-button"
@@ -251,7 +280,19 @@ export function LecturerAppShell({
             setPasswordOpen(true);
           }}
         >
-          <PushSettings requester={request} />
+          {!assistant && (
+            <button
+              className="profile-signout profile-change-password"
+              onClick={() => {
+                setProfileOpen(false);
+                onNavigate("assistants");
+              }}
+            >
+              Teaching assistants
+            </button>
+          )}
+          {/* B46: assistants get no notifications */}
+          {!assistant && <PushSettings requester={request} />}
         </UserProfileDialog>
       )}
       <ChangePasswordDialog
@@ -275,7 +316,7 @@ export function LecturerAppShell({
   );
 }
 
-export function LoginScreen({ onSuccess }: { onSuccess: (user: AppUser) => void }) {
+export function LoginScreen({ onSuccess }: { onSuccess: (user: StaffUser) => void }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -2009,7 +2050,7 @@ function QuizEditorRoute({ id, onBack }: { id: string; onBack: () => void }) {
 export default function LecturerPrototype() {
   const initialRoute = parseLecturerRoute();
   const [route, setRoute] = useState(initialRoute);
-  const [user, setUser] = useState<AppUser | null>(null);
+  const [user, setUser] = useState<StaffUser | null>(null);
   const [quizzes, setQuizzes] = useState<QuizSummary[]>([]);
   const [flags, setFlags] = useState<LecturerFlags>({ ...initialFlags, loading: true });
   const [actionError, setActionError] = useState("");
@@ -2122,8 +2163,9 @@ export default function LecturerPrototype() {
   if (route.page === "sessions") content = <SessionsScreen quizzes={[]} />;
   else if (route.page === "reports") content = <ReportsScreen />;
   else if (route.page === "courses")
-    content = <CourseListScreen onOpen={(id) => go("course", id)} />;
-  else if (route.page === "classes" || (route.page === "class" && route.id))
+    content = <CourseListScreen assistant={isAssistant(user)} onOpen={(id) => go("course", id)} />;
+  else if (route.page === "assistants" && !isAssistant(user)) content = <Assistants />;
+  else if (!isAssistant(user) && (route.page === "classes" || (route.page === "class" && route.id)))
     content = (
       <ClassesArea
         classId={route.page === "class" ? (route.id ?? null) : null}
@@ -2132,7 +2174,14 @@ export default function LecturerPrototype() {
       />
     );
   else if (route.page === "course" && route.id)
-    content = <CourseScreen key={route.id} courseId={route.id} onBack={() => go("courses")} />;
+    content = (
+      <CourseScreen
+        key={route.id}
+        courseId={route.id}
+        assistant={isAssistant(user)}
+        onBack={() => go("courses")}
+      />
+    );
   else if (route.page === "editor" && route.id)
     content = <QuizEditorRoute key={route.id} id={route.id} onBack={() => go("quizzes")} />;
   else
@@ -2176,7 +2225,7 @@ export default function LecturerPrototype() {
       }}
     >
       {showInstallInvite && <InstallInvite />}
-      <PushPermissionCard requester={request} />
+      {!isAssistant(user) && <PushPermissionCard requester={request} />}
       {content}
     </LecturerAppShell>
   );

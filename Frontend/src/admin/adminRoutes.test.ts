@@ -6,6 +6,7 @@ describe("admin routes", () => {
     expect(parseAdminRoute("/admin/lectures")).toEqual({ page: "lectures" });
     expect(parseAdminRoute("/admin/lectures/")).toEqual({ page: "lectures" });
     expect(parseAdminRoute("/admin/lecturers")).toEqual({ page: "lecturers" });
+    expect(parseAdminRoute("/admin/assistants")).toEqual({ page: "assistants" });
     expect(parseAdminRoute("/admin/classes")).toEqual({ page: "classes" });
     expect(parseAdminRoute("/admin/classes/9")).toEqual({ page: "class", id: "9" });
     expect(parseAdminRoute("/admin/courses/12")).toEqual({ page: "course", id: "12" });
@@ -18,13 +19,20 @@ describe("admin routes", () => {
   it("writes paths and menu sections back", () => {
     expect(adminPath({ page: "lectures" })).toBe("/admin/lectures");
     expect(adminPath({ page: "lecturers" })).toBe("/admin/lecturers");
+    expect(adminPath({ page: "assistants" })).toBe("/admin/assistants");
     expect(adminPath({ page: "course", id: "a b" })).toBe("/admin/courses/a%20b");
     expect(sectionOf({ page: "lectures" })).toBe("lecturers");
     expect(sectionOf({ page: "invites" })).toBe("lecturers");
     expect(sectionOf({ page: "lecturers" })).toBe("lecturers");
+    expect(sectionOf({ page: "assistants" })).toBe("lecturers");
     expect(sectionOf({ page: "class", id: "9" })).toBe("classes");
     expect(adminPath({ page: "class", id: "9" })).toBe("/admin/classes/9");
-    expect(LECTURER_TABS.map((t) => t.page)).toEqual(["lecturers", "invites", "lectures"]);
+    expect(LECTURER_TABS.map((t) => t.page)).toEqual([
+      "lecturers",
+      "assistants",
+      "invites",
+      "lectures",
+    ]);
     expect(sectionOf({ page: "course", id: "1" })).toBe("courses");
     expect(adminPath({ page: "student", id: "a/b" })).toBe("/admin/students/a%2Fb");
     expect(sectionOf({ page: "student", id: "42" })).toBe("students");

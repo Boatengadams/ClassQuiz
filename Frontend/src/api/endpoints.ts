@@ -59,5 +59,13 @@ export const endpoints = {
   adminLinkCode: (id: string) => `/admin/students/${encodeURIComponent(id)}/link-code`,
   adminRemovePasskey: (id: string, passkeyId: string) =>
     `/admin/students/${encodeURIComponent(id)}/passkeys/${encodeURIComponent(passkeyId)}/remove`,
+  // B46 teaching assistants
+  invitePreview: "/auth/invite-preview",
+  assistants: "/assistants", assistantInvites: "/assistants/invites",
+  assistantInvite: (id: string) => `/assistants/invites/${encodeURIComponent(id)}`,
+  assistant: (id: string) => `/assistants/${encodeURIComponent(id)}`,
+  assistantCourses: (id: string) => `/assistants/${encodeURIComponent(id)}/courses`,
+  adminAssistants: "/admin/assistants",
+  adminAssistant: (id: string) => `/admin/assistants/${encodeURIComponent(id)}`,
   attendanceExport: "/reports/attendance", quizReport: (runId: string) => `/quiz-runs/${encodeURIComponent(runId)}/report`,
 } as const;

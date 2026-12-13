@@ -15,10 +15,32 @@ export interface paths {
         put?: never;
         /**
          * Create a lecturer account from an invite
-         * @description Needs a valid invite token and the email the invite was made for. Creates a `LECTURER` account, marks
-         *     the invite used, signs the lecturer in and sets the refresh cookie. Audited.
+         * @description Needs a valid invite token and the email the invite was made for. Creates a `LECTURER` account (an admin's
+         *     invite) or a `TA` account under the inviting lecturer, on the invite's courses (a lecturer's assistant
+         *     invite, B46). Marks the invite used, signs the new account in and sets the refresh cookie. Audited.
          */
         post: operations["signup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/invite-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What an invite is for, so the sign-up screen can say so (B46)
+         * @description For the token in the sign-up link. Says whether it makes a lecturer or an assistant, and for an assistant
+         *     the inviting lecturer's name. Nothing is changed. Rate-limited like sign-up.
+         */
+        post: operations["previewInvite"];
         delete?: never;
         options?: never;
         head?: never;
@@ -442,7 +464,8 @@ export interface paths {
         put?: never;
         /**
          * Invite one lecturer by email
-         * @description Creates a single-use invite bound to `email`, valid 7 days. The token is returned **only here**, once;
+         * @description Creates a single-use invite bound to `email`, valid 7 days. (Assistant invites are made by lecturers with
+         *     `POST /assistants/invites` and are not listed here.) The token is returned **only here**, once;
          *     only its hash is stored. The admin passes the sign-up link on. Creating a new invite for an email with
          *     a pending one revokes the old one. Audited.
          */
@@ -470,6 +493,152 @@ export interface paths {
          * @description Idempotent for an already revoked or expired invite. Audited.
          */
         delete: operations["revokeInvite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's teaching assistants and pending invites */
+        get: operations["listMyAssistants"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistants/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invite a teaching assistant by email, for some of the caller's courses
+         * @description A single-use invite bound to `email`, valid 7 days, like the admin's lecturer invites; the token is
+         *     returned only here, once, and only its hash is stored. A new invite for an email with a pending one from
+         *     the same lecturer replaces it. Every course must be one the caller teaches. One assistant works under one
+         *     lecturer: an email that already has an account is refused. Audited.
+         */
+        post: operations["inviteAssistant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistants/invites/{inviteId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inviteId: components["parameters"]["InviteId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke one of the caller's pending assistant invites
+         * @description Idempotent for an already revoked or expired invite. Audited.
+         */
+        delete: operations["revokeAssistantInvite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistants/{assistantId}/courses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assistantId: components["parameters"]["AssistantId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change which of the caller's courses an assistant helps on
+         * @description Replaces the ticks. An empty list is allowed (the assistant then sees no courses). Audited.
+         */
+        put: operations["setAssistantCourses"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistants/{assistantId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assistantId: components["parameters"]["AssistantId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove one of the caller's assistants
+         * @description Disables the account, removes every course link and ends every session (refresh tokens revoked; an access
+         *     token already issued expires within 15 minutes). Audited.
+         */
+        delete: operations["removeAssistant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/assistants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every teaching assistant, with their lecturer and courses */
+        get: operations["listAllAssistants"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/assistants/{assistantId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assistantId: components["parameters"]["AssistantId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove any teaching assistant
+         * @description As `DELETE /assistants/{assistantId}`, for any assistant. Audited.
+         */
+        delete: operations["adminRemoveAssistant"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1869,8 +2038,11 @@ export interface components {
         OptionLetter: "A" | "B" | "C" | "D";
         /** @description Exactly 4 options. Index 0 is "A", 1 "B", 2 "C", 3 "D". */
         Options: string[];
-        /** @enum {string} */
-        Role: "STUDENT" | "LECTURER" | "ADMIN";
+        /**
+         * @description `TA`: a teaching assistant (B46). Signs in like a lecturer and works on the courses their lecturer ticked.
+         * @enum {string}
+         */
+        Role: "STUDENT" | "LECTURER" | "ADMIN" | "TA";
         SignupRequest: {
             /** @description From the invite link. */
             inviteToken: string;
@@ -1909,6 +2081,8 @@ export interface components {
             passkeyCount?: number;
             /** @description Students only. Whether the app may vibrate the phone (default true). */
             haptics?: boolean;
+            /** @description Teaching assistants only (B46). The lecturer they work under. */
+            lecturerName?: string;
         };
         StudentSettings: {
             haptics: boolean;
@@ -1995,6 +2169,61 @@ export interface components {
         };
         /** @enum {string} */
         InviteStatus: "pending" | "used" | "revoked" | "expired";
+        InvitePreviewRequest: {
+            inviteToken: string;
+        };
+        InvitePreview: {
+            /** @enum {string} */
+            kind: "LECTURER" | "TA";
+            /** @description TA invites only: who is inviting. */
+            lecturerName?: string;
+        };
+        CourseRef: {
+            id: string;
+            code: string;
+            title: string;
+        };
+        AssistantInviteRequest: {
+            /** Format: email */
+            email: string;
+            courseIds: string[];
+        };
+        AssistantInvite: {
+            id: string;
+            /** Format: email */
+            email: string;
+            courses: components["schemas"]["CourseRef"][];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        AssistantInviteCreated: components["schemas"]["AssistantInvite"] & {
+            /** @description Shown once. Only its hash is stored. */
+            token: string;
+        };
+        Assistant: {
+            id: string;
+            name: string;
+            /** Format: email */
+            email: string;
+            lecturer: {
+                id: string;
+                name: string;
+            };
+            /** @description The ticked courses their lecturer still teaches. */
+            courses: components["schemas"]["CourseRef"][];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AssistantList: {
+            assistants: components["schemas"]["Assistant"][];
+            /** @description Pending invites only. */
+            invites: components["schemas"]["AssistantInvite"][];
+        };
+        AssistantCourses: {
+            courseIds: string[];
+        };
         InviteRequest: {
             /**
              * Format: email
@@ -3052,6 +3281,7 @@ export interface components {
         StudentId: string;
         /** @description A register row of this course. */
         RowId: string;
+        AssistantId: string;
         InviteId: string;
         Limit: number;
         /** @description The `nextCursor` of the previous page. Leave out for the first page. */
@@ -3113,6 +3343,41 @@ export interface operations {
             };
             /** @description `email_taken` */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    previewInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description A usable invite. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitePreview"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            /** @description `invite_invalid` (unknown, used, revoked or expired) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3844,6 +4109,236 @@ export interface operations {
             };
             /** @description `invite_used` (a used invite can't be revoked) */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listMyAssistants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Their assistants (not removed) and pending invites, each with its courses. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    inviteAssistant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantInviteRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantInviteCreated"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `course_not_found` (a course the caller doesn't teach) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `email_taken` (an account already uses that email) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    revokeAssistantInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inviteId: components["parameters"]["InviteId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `invite_not_found` (not one of the caller's assistant invites) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invite_used` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setAssistantCourses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assistantId: components["parameters"]["AssistantId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantCourses"];
+            };
+        };
+        responses: {
+            /** @description The assistant with the new courses. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Assistant"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `assistant_not_found` (not one of the caller's assistants), `course_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    removeAssistant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assistantId: components["parameters"]["AssistantId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `assistant_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listAllAssistants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Assistants not removed, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Assistant"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    adminRemoveAssistant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assistantId: components["parameters"]["AssistantId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `assistant_not_found` */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

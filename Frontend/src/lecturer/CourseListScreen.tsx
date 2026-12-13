@@ -12,7 +12,14 @@ type Load =
   | { state: "ready"; courses: Course[] };
 
 /** The lecturer's courses (an admin sees all), newest term first. */
-export default function CourseListScreen({ onOpen }: { onOpen: (courseId: string) => void }) {
+export default function CourseListScreen({
+  onOpen,
+  assistant = false,
+}: {
+  onOpen: (courseId: string) => void;
+  /** F66: a teaching assistant sees the courses they help on and can't create one. */
+  assistant?: boolean;
+}) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [creating, setCreating] = useState(false);
   const online = useOnline();
@@ -32,10 +39,10 @@ export default function CourseListScreen({ onOpen }: { onOpen: (courseId: string
       <header className="lecturer-page-heading">
         <div>
           <span className="screen-kicker">Courses and registers</span>
-          <h1>Your courses</h1>
+          <h1>{assistant ? "Courses you help on" : "Your courses"}</h1>
           <p>Each course keeps its own student register for attendance and quizzes.</p>
         </div>
-        <Button onClick={() => setCreating(true)}>New course</Button>
+        {!assistant && <Button onClick={() => setCreating(true)}>New course</Button>}
       </header>
 
       {load.state === "loading" && <SkeletonList rows={3} label="Loading courses" />}
@@ -55,9 +62,15 @@ export default function CourseListScreen({ onOpen }: { onOpen: (courseId: string
       {load.state === "ready" && load.courses.length === 0 && (
         <EmptyState
           icon="inbox"
-          title="Add your first course"
-          description="Create a course, then import its student register from a CSV file."
-          action={<Button onClick={() => setCreating(true)}>New course</Button>}
+          title={assistant ? "No courses yet" : "Add your first course"}
+          description={
+            assistant
+              ? "Your lecturer hasn't ticked any courses for you yet."
+              : "Create a course, then import its student register from a CSV file."
+          }
+          action={
+            assistant ? undefined : <Button onClick={() => setCreating(true)}>New course</Button>
+          }
         />
       )}
       {load.state === "ready" && load.courses.length > 0 && (
