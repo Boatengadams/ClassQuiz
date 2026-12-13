@@ -1,5 +1,7 @@
 package com.quiz.analytics;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -11,6 +13,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLongArray;
 
@@ -23,6 +26,9 @@ public class ApiTimings {
 
     /** Upper bounds (ms) of the buckets; the last bucket is everything slower. */
     static final int[] BOUNDS = {50, 100, 250, 500, 1000, 2500};
+    /** Methods kept as they are; any other (a client can send anything) is counted as OTHER. */
+    static final Set<String> METHODS = Set.of("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS");
+    private static final Logger log = LoggerFactory.getLogger(ApiTimings.class);
 
     record Key(String route, String method, Instant minute, int statusClass) {
     }
@@ -38,7 +44,8 @@ public class ApiTimings {
     }
 
     public void record(String route, String method, int status, long ms) {
-        Key key = new Key(route.length() > 120 ? route.substring(0, 120) : route, method,
+        Key key = new Key(route.length() > 120 ? route.substring(0, 120) : route,
+                METHODS.contains(method) ? method : "OTHER",
                 clock.instant().truncatedTo(ChronoUnit.MINUTES), Math.max(1, Math.min(5, status / 100)));
         AtomicLongArray c = pending.computeIfAbsent(key, k -> new AtomicLongArray(3 + BOUNDS.length + 1));
         c.incrementAndGet(0);
@@ -75,6 +82,15 @@ public class ApiTimings {
         if (rows.isEmpty()) {
             return;
         }
+        try {
+            write(rows);
+        } catch (RuntimeException e) {
+            // timing is best effort: one bad minute must never stop the next ones
+            log.warn("Could not write {} API timing rows: {}", rows.size(), e.getMessage());
+        }
+    }
+
+    private void write(List<Object[]> rows) {
         jdbc.batchUpdate("""
                 INSERT INTO api_timings (route, method, minute, status_class, requests, total_ms, max_ms,
                                          le_50, le_100, le_250, le_500, le_1000, le_2500, over_2500)

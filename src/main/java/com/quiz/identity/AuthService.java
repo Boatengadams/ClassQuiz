@@ -275,7 +275,7 @@ public class AuthService {
     User studentUser(Student student, boolean passkeyVerified) {
         String name = student.displayName() == null ? student.indexNumber() : student.displayName();
         return new User(String.valueOf(student.id()), name, "STUDENT", null, student.indexNumber(), passkeyVerified,
-                passkeyCount.of(student.id()), student.haptics(), null, null)
+                passkeyCount.of(student.id()), student.haptics(), null, null, student.consentVersion())
                 .withShareUsage(analytics.shareUsage(OWNER_STUDENT, student.id()));
     }
 
@@ -285,6 +285,22 @@ public class AuthService {
         studentMe(studentId, passkeyVerified);
         students.setHaptics(studentId, haptics);
         return studentMe(studentId, passkeyVerified);
+    }
+
+    /**
+     * B41: a student who linked under an older notice accepts the current one (the version they saw). Audited.
+     */
+    @Transactional
+    public void acceptStudentConsent(long studentId, String consentVersion) {
+        String version = consentVersion.trim();
+        if (version.isEmpty()) {
+            throw ApiException.badRequest("validation_failed", "Some fields are invalid.");
+        }
+        if (!students.acceptConsent(studentId, version, clock.instant())) {
+            throw ApiException.unauthorized("unauthenticated", "Please sign in.");
+        }
+        audit.record(new Actor(OWNER_STUDENT, String.valueOf(studentId)), "student.consent_accepted",
+                "student:" + studentId, null, Map.of("consentVersion", version));
     }
 
     /** The signed-in student, if still linked. */

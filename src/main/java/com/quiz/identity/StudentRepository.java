@@ -16,7 +16,7 @@ public class StudentRepository {
 
     /** A student. {@code refHash} never leaves the server. */
     public record Student(long id, String indexNumber, String googleSub, String displayName, String refHash,
-                          Instant linkedAt, Instant consentAt, boolean haptics) {
+                          Instant linkedAt, Instant consentAt, boolean haptics, String consentVersion) {
 
         boolean linked() {
             return googleSub != null;
@@ -31,12 +31,18 @@ public class StudentRepository {
     private static final RowMapper<Student> MAPPER = (rs, n) -> new Student(
             rs.getLong("id"), rs.getString("index_number"), rs.getString("google_sub"),
             rs.getString("display_name"), rs.getString("ref_hash"), instant(rs.getTimestamp("linked_at")),
-            instant(rs.getTimestamp("consent_at")), rs.getBoolean("haptics"));
+            instant(rs.getTimestamp("consent_at")), rs.getBoolean("haptics"), rs.getString("consent_version"));
 
     private final JdbcTemplate jdbc;
 
     public StudentRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    /** B41: a linked student accepted a newer consent notice. False if they aren't linked. */
+    public boolean acceptConsent(long studentId, String consentVersion, Instant now) {
+        return jdbc.update("UPDATE students SET consent_version = ?, consent_at = ? WHERE id = ? "
+                + "AND google_sub IS NOT NULL", consentVersion, Timestamp.from(now), studentId) == 1;
     }
 
     private static Instant instant(Timestamp t) {

@@ -242,4 +242,74 @@ class AnalyticsApiTest extends MariaDbTestBase {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM api_timings WHERE route LIKE '%12345678%'",
                 Integer.class)).isZero();
     }
+
+    @Test
+    void aStudentWhoLinkedEarlierAcceptsTheNewNoticeOnce() throws Exception {
+        jdbc.update("UPDATE students SET consent_version = '2026-12-push' WHERE id = ?", studentId);
+        mvc.perform(get("/auth/me").header("Authorization", student))
+                .andExpect(jsonPath("$.consentVersion").value("2026-12-push"));
+        mvc.perform(put("/analytics/settings").header("Authorization", student).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"shareUsage\":true,\"consentVersion\":\"2026-12-usage\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.consentVersion").value("2026-12-usage"))
+                .andExpect(jsonPath("$.shareUsage").value(true));
+        assertThat(jdbc.queryForObject("SELECT consent_version FROM students WHERE id = ?", String.class, studentId))
+                .isEqualTo("2026-12-usage");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE action = 'student.consent_accepted' "
+                + "AND target = ?", Integer.class, "student:" + studentId)).isOne();
+        // a lecturer's consentVersion is ignored (lecturers have no student notice)
+        mvc.perform(put("/analytics/settings").header("Authorization", lecturer).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"shareUsage\":true,\"consentVersion\":\"2026-12-usage\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.consentVersion").doesNotExist());
+        mvc.perform(put("/analytics/settings").header("Authorization", student).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"shareUsage\":true,\"consentVersion\":\"" + "v".repeat(21) + "\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void removingATaDeletesTheirEvents() throws Exception {
+        String taEmail = TestAuth.uniqueEmail("b41ta");
+        jdbc.update("INSERT INTO lecturers (email, password_hash, display_name, role, lecturer_id) "
+                + "VALUES (?, 'x', 'TA', 'TA', ?)", taEmail, lecturerId);
+        long taId = jdbc.queryForObject("SELECT id FROM lecturers WHERE email = ?", Long.class, taEmail);
+        send(TestAuth.bearer(jwt, taId, "TA"), batch(List.of(event("lecturer.lecture_opened"))))
+                .andExpect(status().isNoContent());
+        assertThat(events("LECTURER", taId)).isOne();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/assistants/" + taId)
+                .header("Authorization", lecturer)).andExpect(status().isNoContent());
+        assertThat(events("LECTURER", taId)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM analytics_ids WHERE owner_type = 'LECTURER' "
+                + "AND owner_id = ?", Integer.class, taId)).isZero();
+    }
+
+    @Test
+    void aTokenFromBeforeAnUnlinkCantCreateEventsAgain() throws Exception {
+        send(student, batch(List.of(event("app.open")))).andExpect(status().isNoContent());
+        mvc.perform(post("/admin/students/" + studentId + "/unlink").header("Authorization", TestAuth.adminBearer(jwt, jdbc))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of("password", TEST_ADMIN_PASSWORD))))
+                .andExpect(status().isOk());
+        // the student's access token is still unexpired
+        send(student, batch(List.of(event("app.open"))))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("unauthenticated"));
+        mvc.perform(put("/analytics/settings").header("Authorization", student).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"shareUsage\":false}")).andExpect(status().isUnauthorized());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM analytics_ids WHERE owner_type = 'STUDENT' AND owner_id = ?",
+                Integer.class, studentId)).isZero();
+    }
+
+    @Test
+    void anOddHttpMethodIsCountedAsOtherAndDoesntBreakTheMinute() throws Exception {
+        timings.flush();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request(
+                org.springframework.http.HttpMethod.valueOf("VERYLONGMETHOD"), "/courses")
+                .header("Authorization", lecturer));
+        mvc.perform(get("/courses/55555555").header("Authorization", lecturer)).andExpect(status().isNotFound());
+        timings.flush();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM api_timings WHERE method = 'OTHER'", Integer.class))
+                .isPositive();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM api_timings WHERE method = 'VERYLONGMETHOD'",
+                Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM api_timings WHERE route = '/courses/{courseId}' "
+                + "AND method = 'GET'", Integer.class)).isPositive();
+    }
 }

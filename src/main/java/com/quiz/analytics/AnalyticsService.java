@@ -2,6 +2,7 @@ package com.quiz.analytics;
 
 import com.quiz.analytics.AnalyticsDtos.Batch;
 import com.quiz.analytics.AnalyticsDtos.Event;
+import com.quiz.common.ApiException;
 import com.quiz.common.AuditService;
 import com.quiz.common.AuditService.Actor;
 import com.quiz.common.RateLimiter;
@@ -50,6 +51,7 @@ public class AnalyticsService {
     /** Returns the events stored (0 when sharing is off or none were on the list). */
     public int accept(Owner owner, Batch batch) {
         rateLimiter.check(BATCHES, owner.type() + ":" + owner.id());
+        requireActive(owner);
         if (!accounts.shareUsage(owner.type(), owner.id())) {
             return 0;
         }
@@ -79,11 +81,25 @@ public class AnalyticsService {
 
     /** The caller's own switch. Audited. */
     public void setShareUsage(Owner owner, boolean share) {
+        requireActive(owner);
         accounts.setShareUsage(owner.type(), owner.id(), share);
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("shareUsage", share);
         audit.record(new Actor(owner.type(), String.valueOf(owner.id())), "analytics.settings",
                 owner.type().toLowerCase(java.util.Locale.ROOT) + ":" + owner.id(), null, details);
+    }
+
+    /**
+     * An access token outlives an unlink or a TA's removal by up to 15 minutes: without this check it could make a
+     * new analytics ID and events after they were deleted. Only a linked student or an active staff account writes.
+     */
+    void requireActive(Owner owner) {
+        String sql = "STUDENT".equals(owner.type())
+                ? "SELECT EXISTS (SELECT 1 FROM students WHERE id = ? AND google_sub IS NOT NULL)"
+                : "SELECT EXISTS (SELECT 1 FROM lecturers WHERE id = ? AND disabled_at IS NULL)";
+        if (!Boolean.TRUE.equals(jdbc.queryForObject(sql, Boolean.class, owner.id()))) {
+            throw ApiException.unauthorized("unauthenticated", "Please sign in.");
+        }
     }
 
     private static Instant parse(String at) {

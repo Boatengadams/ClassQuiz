@@ -69,6 +69,10 @@ public class AnalyticsController {
     @PutMapping("/settings")
     public User settings(@Valid @RequestBody Settings body, @AuthenticationPrincipal Jwt jwt) {
         Owner owner = owner(jwt);
+        analytics.requireActive(owner);   // before anything is written
+        if (body.consentVersion() != null && "STUDENT".equals(owner.type())) {
+            auth.acceptStudentConsent(owner.id(), body.consentVersion());
+        }
         analytics.setShareUsage(owner, body.shareUsage());
         return "STUDENT".equals(owner.type())
                 ? auth.studentMe(owner.id(), Boolean.TRUE.equals(jwt.getClaimAsBoolean("pkv")))
