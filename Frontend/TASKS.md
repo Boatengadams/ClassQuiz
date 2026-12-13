@@ -1881,5 +1881,21 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     red at the top.
   - Plain accessible charts (a table alternative for each); "fewer than 5" groups shown as such.
   - Loading, error, empty and offline states; 360 px; `pnpm test`, `pnpm build`, `tsc` pass.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - `/admin/health` ("System health" in the admin menu; B42's alert push opens it). Views: Overview (tiles, today
+    against the usual, "Out of line" badges), Funnels, Difficulties (top codes with a daily sparkline), Speed
+    (Web Vitals per device, API p95 per route, slowest screens) and Devices (OS, browser, installed, notifications
+    on, weekday × hour heat map). Active alerts are in red at the top, with an icon and label; cleared ones from
+    the last 7 days are folded below.
+  - Filters (not on Overview, which is always today): dates (at most 90 days back), device, installed/browser,
+    course id and lecture id. They are checked before asking. The admin app has no course list, so course and
+    lecture are id boxes.
+  - Charts are plain HTML (no chart library; none existed in the app). One colour per chart, a heat map in one hue
+    with 4 steps, and hidden groups drawn hatched and labelled "fewer than 5". Every chart has "Show as a table".
+  - Data is tagged with its view, so switching views never draws the wrong data while loading. Loading, error
+    and offline states are handled; Reload and Apply are off while offline.
+  - Found at 360 px and fixed here (in this task's files): F61's "Share usage data" switch pushed the admin
+    header past the screen; it now wraps, and its hint is hidden on phones.
+  - `pnpm test` 351 passed, `tsc --noEmit` clean, `pnpm build` passes. 360 px browser check: every view fits (345
+    px), hidden groups and tables show, and a failed view shows its error.

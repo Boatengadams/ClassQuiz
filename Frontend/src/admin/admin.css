@@ -1105,3 +1105,373 @@
   display: grid;
   gap: var(--space-3);
 }
+
+/* ---- F62: System health ---------------------------------------------------------------------------------- */
+
+.health-page section + section {
+  margin-top: var(--space-6);
+}
+
+.health-h2 {
+  margin: 0 0 var(--space-2);
+  font: var(--type-label);
+  font-size: 1rem;
+  color: var(--color-text);
+}
+
+.health-alerts {
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-error);
+  border-radius: 12px;
+  background: var(--color-error-soft);
+  color: var(--color-text);
+}
+
+.health-alerts h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  color: var(--color-error);
+  font: var(--type-label);
+  font-size: 1rem;
+}
+
+.health-alerts ul,
+.health-recent ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.health-alerts small,
+.health-recent small {
+  display: block;
+  color: var(--color-text-muted);
+}
+
+.health-alerts__problem {
+  color: var(--color-error);
+}
+
+.health-ok {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+}
+
+.health-recent {
+  margin-bottom: var(--space-4);
+}
+
+.health-recent summary,
+.health-table summary {
+  cursor: pointer;
+  color: var(--color-primary);
+  font: var(--type-label);
+  min-height: var(--touch-target);
+  display: flex;
+  align-items: center;
+}
+
+.health-views {
+  min-width: 0;
+  max-width: 100%;
+  margin: 0 0 var(--space-4);
+  overflow-x: auto;
+}
+
+.health-page {
+  min-width: 0;
+}
+
+.health-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-3);
+  align-items: end;
+  margin-bottom: var(--space-4);
+}
+
+.health-filters label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.health-filters label span {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+}
+
+.health-filters input,
+.health-filters select {
+  width: 100%;
+  min-height: var(--touch-target);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.health-filters__error {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--color-error);
+}
+
+@media (min-width: 900px) {
+  .health-filters {
+    grid-template-columns: repeat(6, minmax(0, 1fr)) auto;
+  }
+}
+
+.health-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.health-tile {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+
+.health-tile.is-out {
+  border-color: var(--color-error);
+}
+
+.health-tile__label,
+.health-tile__usual {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+}
+
+.health-tile__value {
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.health-badge {
+  justify-self: start;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--color-error);
+  color: var(--color-on-error);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.health-chart {
+  margin: 0;
+}
+
+.health-bars {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.health-bar__label {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: 0.875rem;
+}
+
+.health-bar__label span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.health-bar__label strong {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.health-bar__track {
+  height: 8px;
+  margin-top: 4px;
+}
+
+.health-bar__fill {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: var(--color-primary);
+}
+
+.health-bar__fill.is-hidden,
+.health-spark__bar.is-hidden,
+.health-heat__cell.is-hidden {
+  background: repeating-linear-gradient(
+    45deg,
+    var(--color-text-muted) 0 2px,
+    transparent 2px 5px
+  );
+}
+
+.health-bar__note {
+  display: block;
+  margin-top: 2px;
+  color: var(--color-text-muted);
+}
+
+.health-codes {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.health-code {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+
+.health-code code {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.health-code small {
+  display: block;
+  color: var(--color-text-muted);
+}
+
+.health-code__numbers {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.health-spark {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 28px;
+}
+
+.health-spark__bar {
+  flex: 1;
+  min-width: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--color-primary);
+}
+
+.health-heat {
+  display: grid;
+  grid-template-columns: 2.25rem repeat(24, minmax(0, 1fr));
+  gap: 2px;
+  margin-bottom: var(--space-2);
+  font-size: 0.6875rem;
+  color: var(--color-text-muted);
+}
+
+.health-heat__day {
+  align-self: center;
+}
+
+.health-heat__cell {
+  aspect-ratio: 1;
+  border-radius: 2px;
+  background: var(--color-surface-raised);
+}
+
+.health-heat__cell.level-1 {
+  background: color-mix(in srgb, var(--color-primary) 25%, var(--color-surface));
+}
+
+.health-heat__cell.level-2 {
+  background: color-mix(in srgb, var(--color-primary) 50%, var(--color-surface));
+}
+
+.health-heat__cell.level-3 {
+  background: color-mix(in srgb, var(--color-primary) 75%, var(--color-surface));
+}
+
+.health-heat__cell.level-4 {
+  background: var(--color-primary);
+}
+
+.health-table__scroll {
+  overflow-x: auto;
+}
+
+.health-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.health-table caption {
+  text-align: left;
+  color: var(--color-text-muted);
+  padding-bottom: var(--space-1);
+}
+
+.health-table th,
+.health-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (forced-colors: active) {
+  .health-bar__fill,
+  .health-spark__bar {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
+
+/* F62 (found at 360 px): F61's "Share usage data" switch in the admin header. */
+.admin-account {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.admin-account .toggle-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 0.8125rem;
+}
+
+.admin-account .toggle-row > span:first-child {
+  display: grid;
+}
+
+@media (max-width: 639px) {
+  .admin-header {
+    flex-wrap: wrap;
+  }
+
+  .admin-account .profile-setting__hint {
+    display: none;
+  }
+}
