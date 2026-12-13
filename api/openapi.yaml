@@ -82,6 +82,10 @@ tags:
     description: Google sign-in and first-time linking to the register.
   - name: Analytics
     description: Pseudonymous usage events for System health (B41); never names, index numbers or locations.
+  - name: Health
+    description: >-
+      System health for admins (B42): counts and timings only. A group of fewer than 5 accounts is shown as
+      `fewerThan5` with no number; analytics IDs are never returned.
   - name: Passkeys
     description: WebAuthn passkeys for students (at most 2 per student).
   - name: Students
@@ -709,6 +713,146 @@ paths:
               schema: { $ref: "#/components/schemas/User" }
         "400": { $ref: "#/components/responses/ValidationFailed" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
+
+  /admin/health/overview:
+    get:
+      tags: [Health]
+      operationId: healthOverview
+      summary: Today against the usual for this weekday
+      description: >-
+        Active accounts, check-ins, refusals, errors, p95 API time and uptime today, each against the median of the same weekday in the last 4 weeks (daily totals). `outOfLine` marks a value at 3× the usual or more (or, for uptime, under 99 %).
+      x-roles: [ADMIN]
+      responses:
+        "200":
+          description: Counts and timings only.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthOverview" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /admin/health/funnels:
+    get:
+      tags: [Health]
+      operationId: healthFunnels
+      summary: Student and lecturer funnels
+      description: >-
+        Accounts reaching each step in the range, and the drop-off from the step before. Raw events only, so `from` is at most 90 days back.
+      x-roles: [ADMIN]
+      parameters:
+        - { $ref: "#/components/parameters/HealthFrom" }
+        - { $ref: "#/components/parameters/HealthTo" }
+        - { $ref: "#/components/parameters/HealthCourseId" }
+        - { $ref: "#/components/parameters/HealthLectureSessionId" }
+        - { $ref: "#/components/parameters/HealthDevice" }
+        - { $ref: "#/components/parameters/HealthInstalled" }
+      responses:
+        "200":
+          description: Counts and timings only.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthFunnels" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /admin/health/difficulties:
+    get:
+      tags: [Health]
+      operationId: healthDifficulties
+      summary: Top refusal and error codes
+      description: >-
+        The 20 most frequent `student.checkin_refused`, `api.error` and `screen.error` codes in the range, with the screen they happen on and a daily trend. Filter by `lectureSessionId` to drill into one lecture.
+      x-roles: [ADMIN]
+      parameters:
+        - { $ref: "#/components/parameters/HealthFrom" }
+        - { $ref: "#/components/parameters/HealthTo" }
+        - { $ref: "#/components/parameters/HealthCourseId" }
+        - { $ref: "#/components/parameters/HealthLectureSessionId" }
+        - { $ref: "#/components/parameters/HealthDevice" }
+        - { $ref: "#/components/parameters/HealthInstalled" }
+      responses:
+        "200":
+          description: Counts and timings only.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthDifficulties" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /admin/health/speed:
+    get:
+      tags: [Health]
+      operationId: healthSpeed
+      summary: Web Vitals, API time per route, slowest screens
+      description: >-
+        Web Vitals p50/p95 per device class (`vitals.cls` is × 1000), server-measured API time per route (from the latency buckets, so p50/p95 are bucket upper bounds; requests carry no account) and the 10 screens with the slowest LCP p95.
+      x-roles: [ADMIN]
+      parameters:
+        - { $ref: "#/components/parameters/HealthFrom" }
+        - { $ref: "#/components/parameters/HealthTo" }
+        - { $ref: "#/components/parameters/HealthCourseId" }
+        - { $ref: "#/components/parameters/HealthLectureSessionId" }
+        - { $ref: "#/components/parameters/HealthDevice" }
+        - { $ref: "#/components/parameters/HealthInstalled" }
+      responses:
+        "200":
+          description: Counts and timings only.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthSpeed" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /admin/health/devices:
+    get:
+      tags: [Health]
+      operationId: healthDevices
+      summary: Devices and usage
+      description: >-
+        OS and browser family shares, installed app vs browser, push opt-in, and events per weekday and hour (UTC).
+      x-roles: [ADMIN]
+      parameters:
+        - { $ref: "#/components/parameters/HealthFrom" }
+        - { $ref: "#/components/parameters/HealthTo" }
+        - { $ref: "#/components/parameters/HealthCourseId" }
+        - { $ref: "#/components/parameters/HealthLectureSessionId" }
+        - { $ref: "#/components/parameters/HealthDevice" }
+        - { $ref: "#/components/parameters/HealthInstalled" }
+      responses:
+        "200":
+          description: Counts and timings only.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthDevices" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /admin/health/alerts:
+    get:
+      tags: [Health]
+      operationId: healthAlerts
+      summary: Alerts from the last 7 days
+      description: >-
+        Alert rules run every 5 minutes: `spike` (refusals or errors for one code, or refusals for one lecture, at
+        3× the usual with at least 10), `slow_api` (p95 API time over 500 ms in each of the last 5 minutes),
+        `health_check` (2 failed database checks in a row, or a gap of over 10 minutes between checks),
+        `push_failures` (over 20 % of at least 20 push sends in the last hour failed). Each rule is pushed to
+        admins at most once an hour. Active ones first, then newest.
+      x-roles: [ADMIN]
+      responses:
+        "200":
+          description: Alerts.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/HealthAlert" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
 
   /students/me/passkeys:
     get:
@@ -3294,6 +3438,39 @@ components:
       in: path
       required: true
       schema: { type: string }
+    HealthFrom:
+      name: from
+      in: query
+      required: false
+      description: First day (UTC), at most 90 days back. Default 6 days before `to`.
+      schema: { type: string, format: date }
+    HealthTo:
+      name: to
+      in: query
+      required: false
+      description: Last day (UTC), not before `from` and not in the future. Default today.
+      schema: { type: string, format: date }
+    HealthCourseId:
+      name: courseId
+      in: query
+      required: false
+      schema: { type: string, pattern: "^[0-9]{1,18}$" }
+    HealthLectureSessionId:
+      name: lectureSessionId
+      in: query
+      required: false
+      schema: { type: string, pattern: "^[0-9]{1,18}$" }
+    HealthDevice:
+      name: device
+      in: query
+      required: false
+      schema: { type: string, enum: [phone, tablet, desktop] }
+    HealthInstalled:
+      name: installed
+      in: query
+      required: false
+      description: true = the installed app only, false = the browser only.
+      schema: { type: boolean }
     Limit:
       name: limit
       in: query
@@ -3592,6 +3769,173 @@ components:
           type: string
           maxLength: 20
           description: Students only. The consent notice version they have now seen.
+    HealthCount:
+      type: object
+      description: A count, hidden when the group behind it has fewer than 5 accounts.
+      required: [value, fewerThan5]
+      properties:
+        value: { type: [integer, "null"], minimum: 0, description: "null when `fewerThan5`" }
+        fewerThan5: { type: boolean }
+    HealthMetric:
+      type: object
+      required: [key, today, usual, outOfLine, fewerThan5]
+      properties:
+        key: { type: string, enum: [activeAccounts, checkIns, refusals, errors, apiP95Ms, uptimePercent] }
+        today: { type: [number, "null"], description: "null when `fewerThan5`, or nothing measured yet" }
+        usual: { type: [number, "null"], description: "Median of the same weekday in the last 4 weeks; null without history." }
+        outOfLine: { type: boolean }
+        fewerThan5: { type: boolean }
+    HealthOverview:
+      type: object
+      required: [date, metrics, activeAlerts]
+      properties:
+        date: { type: string, format: date }
+        metrics:
+          type: array
+          items: { $ref: "#/components/schemas/HealthMetric" }
+        activeAlerts: { type: integer, minimum: 0 }
+    HealthFunnelStep:
+      type: object
+      required: [event, accounts, dropOffPercent]
+      properties:
+        event: { $ref: "#/components/schemas/AnalyticsEventName" }
+        accounts: { $ref: "#/components/schemas/HealthCount" }
+        dropOffPercent:
+          type: [number, "null"]
+          description: Share lost since the step before; null for the first step or when either count is hidden.
+    HealthFunnel:
+      type: object
+      required: [name, steps]
+      properties:
+        name: { type: string, enum: [student, lecturer] }
+        steps:
+          type: array
+          items: { $ref: "#/components/schemas/HealthFunnelStep" }
+    HealthFunnels:
+      type: object
+      required: [from, to, funnels]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        funnels:
+          type: array
+          items: { $ref: "#/components/schemas/HealthFunnel" }
+    HealthDay:
+      type: object
+      required: [day, events]
+      properties:
+        day: { type: string, format: date }
+        events: { $ref: "#/components/schemas/HealthCount" }
+    HealthDifficulty:
+      type: object
+      required: [event, code, screen, events, accounts, trend]
+      properties:
+        event: { type: string, enum: [student.checkin_refused, api.error, screen.error] }
+        code: { type: string }
+        screen: { type: [string, "null"], description: "The screen it happens on most" }
+        events: { $ref: "#/components/schemas/HealthCount" }
+        accounts: { $ref: "#/components/schemas/HealthCount" }
+        trend:
+          type: array
+          items: { $ref: "#/components/schemas/HealthDay" }
+    HealthDifficulties:
+      type: object
+      required: [from, to, items]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        items:
+          type: array
+          maxItems: 20
+          items: { $ref: "#/components/schemas/HealthDifficulty" }
+    HealthVital:
+      type: object
+      required: [name, deviceClass, samples, p50, p95]
+      properties:
+        name: { type: string, enum: [vitals.lcp, vitals.inp, vitals.cls] }
+        deviceClass: { type: string, enum: [phone, tablet, desktop] }
+        samples: { $ref: "#/components/schemas/HealthCount" }
+        p50: { type: [integer, "null"] }
+        p95: { type: [integer, "null"] }
+    HealthRoute:
+      type: object
+      required: [method, route, requests, p50Ms, p95Ms, maxMs]
+      properties:
+        method: { type: string }
+        route: { type: string, description: "The route template, e.g. /courses/{courseId}" }
+        requests: { type: integer, minimum: 0 }
+        p50Ms: { type: integer, description: "Bucket upper bound (50, 100, 250, 500, 1000, 2500), or maxMs above that" }
+        p95Ms: { type: integer }
+        maxMs: { type: integer }
+    HealthScreen:
+      type: object
+      required: [screen, samples, lcpP95]
+      properties:
+        screen: { type: string }
+        samples: { $ref: "#/components/schemas/HealthCount" }
+        lcpP95: { type: [integer, "null"] }
+    HealthSpeed:
+      type: object
+      required: [from, to, vitals, routes, slowestScreens]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        vitals:
+          type: array
+          items: { $ref: "#/components/schemas/HealthVital" }
+        routes:
+          type: array
+          items: { $ref: "#/components/schemas/HealthRoute" }
+        slowestScreens:
+          type: array
+          maxItems: 10
+          items: { $ref: "#/components/schemas/HealthScreen" }
+    HealthShare:
+      type: object
+      required: [name, accounts]
+      properties:
+        name: { type: string, description: "A family (e.g. android, chrome), or installed/browser" }
+        accounts: { $ref: "#/components/schemas/HealthCount" }
+    HealthHour:
+      type: object
+      required: [weekday, hour, events]
+      properties:
+        weekday: { type: integer, minimum: 1, maximum: 7, description: "1 = Monday" }
+        hour: { type: integer, minimum: 0, maximum: 23 }
+        events: { $ref: "#/components/schemas/HealthCount" }
+    HealthDevices:
+      type: object
+      required: [from, to, os, browsers, installed, pushSubscribed, activeAccounts, hourly]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        os:
+          type: array
+          items: { $ref: "#/components/schemas/HealthShare" }
+        browsers:
+          type: array
+          items: { $ref: "#/components/schemas/HealthShare" }
+        installed:
+          type: array
+          items: { $ref: "#/components/schemas/HealthShare" }
+        pushSubscribed:
+          $ref: "#/components/schemas/HealthCount"
+        activeAccounts:
+          $ref: "#/components/schemas/HealthCount"
+        hourly:
+          type: array
+          items: { $ref: "#/components/schemas/HealthHour" }
+    HealthAlert:
+      type: object
+      required: [id, rule, key, message, firstAt, lastAt, active]
+      properties:
+        id: { type: string }
+        rule: { type: string, enum: [spike, slow_api, health_check, push_failures] }
+        key: { type: string, description: "What it is about, e.g. a code or lecture:123" }
+        message: { type: string }
+        firstAt: { type: string, format: date-time }
+        lastAt: { type: string, format: date-time }
+        active: { type: boolean }
     StudentSettings:
       type: object
       required: [haptics]
