@@ -1,5 +1,6 @@
 package com.quiz.push;
 
+import com.quiz.analytics.PushOutcomes;
 import com.quiz.push.PushRepository.Subscription;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
@@ -36,17 +37,20 @@ public class PushNotifier {
     static final int MAX_IN_FLIGHT = 500;
     static final String STUDENT_PATH = "/";
     static final String LECTURER_PATH = "/lecturer/sessions";
+    static final String HEALTH_PATH = "/admin/health";
     private static final Logger log = LoggerFactory.getLogger(PushNotifier.class);
 
     private final PushKeys keys;
     private final PushRepository repo;
     private final PushSender sender;
     private final ObjectMapper json;
+    private final PushOutcomes outcomes;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
     private final Semaphore permits = new Semaphore(MAX_IN_FLIGHT);
     private final AtomicInteger busy = new AtomicInteger();
 
-    PushNotifier(PushKeys keys, PushRepository repo, PushSender sender, ObjectMapper json) {
+    PushNotifier(PushKeys keys, PushRepository repo, PushSender sender, ObjectMapper json, PushOutcomes outcomes) {
+        this.outcomes = outcomes;
         this.keys = keys;
         this.repo = repo;
         this.sender = sender;
@@ -82,6 +86,12 @@ public class PushNotifier {
                     counts[0] + " checked in, " + counts[1] + " flagged", LECTURER_PATH,
                     "summary-" + lectureSessionId), false);
         }));
+    }
+
+    /** B42: a System health alert, to the admins' devices (counts and codes only; the rule is the tag). */
+    public void systemAlert(String rule, String message) {
+        later(() -> Optional.of(new Batch(repo.admins(), new Payload("system_alert", "System health", message,
+                HEALTH_PATH, "alert-" + rule), true)));
     }
 
     boolean enabled() {
@@ -146,7 +156,12 @@ public class PushNotifier {
             try {
                 executor.execute(() -> {
                     try {
-                        sender.send(sub, body, p.kind(), batch.urgent());
+                        // B42: counted for the push-failure alert (a gone subscription isn't a failure)
+                        switch (sender.send(sub, body, p.kind(), batch.urgent())) {
+                            case SENT -> outcomes.sent();
+                            case FAILED -> outcomes.failed();
+                            case GONE -> { }
+                        }
                     } catch (RuntimeException e) {
                         log.warn("push {} failed: {}", p.kind(), e.getClass().getSimpleName());
                     } finally {
