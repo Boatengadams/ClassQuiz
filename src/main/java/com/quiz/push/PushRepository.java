@@ -152,6 +152,14 @@ class PushRepository {
                   SELECT cl.lecturer_id FROM course_lecturers cl WHERE cl.course_id = ?)""", SUBSCRIPTION, courseId);
     }
 
+    /** B42: devices of active admin accounts (for system health alerts). */
+    List<Subscription> admins() {
+        return jdbc.query("SELECT " + COLUMNS + """
+                 FROM push_subscriptions ps
+                WHERE ps.owner_role = 'ADMIN' AND ps.owner_id IN (
+                  SELECT l.id FROM lecturers l WHERE l.role = 'ADMIN' AND l.disabled_at IS NULL)""", SUBSCRIPTION);
+    }
+
     /** {present, flagged} for a lecture session's check-ins. */
     int[] attendanceCounts(long lectureSessionId) {
         return jdbc.queryForObject("""
