@@ -1823,3 +1823,40 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     the link shown once and the remove dialog; the TA's courses list, header line, 3-item bar and hidden
     Edit/Delete; the TA sign-up wording; the admin list and sub-tabs. No sideways scroll. `pnpm test` 331 passing,
     `tsc` 0 errors, build passes.
+
+## F61 – Usage analytics in the app (event batching, Web Vitals, "Share usage data")
+- **Agent:** Claude session · **Design:** `docs/superpowers/specs/2026-12-12-usage-analytics-design.md`. Written
+  13 Dec 2026, **for the owner's review before it is built.**
+- **Depends on:** B41 (merged on `backend`), then `pnpm gen:api`.
+- **May change:** `src/api/schema.d.ts`, `src/api/types.ts` (aliases), `src/api/endpoints.ts` (the B41 paths),
+  `src/observability/analytics.ts` + `src/observability/analytics.test.ts` (new), `package.json` + `pnpm-lock.yaml`
+  (`web-vitals` only), the files that fire the design's funnel and error events (`src/student/**`,
+  `src/QuizPlay.tsx`, `src/lecturer/LiveLecture.tsx`, `src/LecturerOperations.tsx`, `src/api/client.ts` for failed
+  requests): one-line `track(...)` calls only, `src/student/Profile.tsx` and `src/components/UserProfileDialog.tsx`
+  callers in `src/LecturerApp.tsx` / `src/admin/AdminApp.tsx` (the switch), `src/api/student.ts` (consent text and
+  `CONSENT_VERSION`), this task's Status/Notes
+- **Done when:**
+  - Events batch in memory (no `localStorage`), sent with `sendBeacon` at most every 10 s and on page hide; nothing
+    is sent when `shareUsage` is false or offline (dropped, not queued).
+  - Only the design's fields: OS and browser family + major version from the user-agent, never the string itself;
+    no names, index numbers, GPS readings, answers or free text (tests check the payload).
+  - LCP, INP and CLS reported once per page; stream reconnects and failed requests counted by `code`.
+  - "Share usage data" switch in student Profile and the staff profile dialog, one line of explanation; the consent
+    notice gains the design's paragraph.
+  - `pnpm test`, `pnpm build` and `tsc --noEmit` pass; 360 px.
+- **Status:** todo
+- **Notes:**
+
+## F62 – Admin → System health dashboard
+- **Agent:** Claude session · **Design:** as F61. Written 13 Dec 2026, **for the owner's review before it is built.**
+- **Depends on:** B42 (merged), then `pnpm gen:api`.
+- **May change:** `src/api/schema.d.ts`, `src/api/types.ts`, `src/api/endpoints.ts`, `src/api/health.ts` + test
+  (new), `src/admin/SystemHealth.tsx` and its parts under `src/admin/health/**` (new), `src/admin/AdminApp.tsx` +
+  `src/admin/adminRoutes.ts` + test (a "System health" section), `src/admin/admin.css`, this task's Status/Notes
+- **Done when:**
+  - Overview, Funnels, Difficulties, Speed and Devices views as in the design, with the B42 filters; alerts shown in
+    red at the top.
+  - Plain accessible charts (a table alternative for each); "fewer than 5" groups shown as such.
+  - Loading, error, empty and offline states; 360 px; `pnpm test`, `pnpm build`, `tsc` pass.
+- **Status:** todo
+- **Notes:**
