@@ -34,6 +34,7 @@ const AdminLecturers = lazy(() => import("./AdminLecturers"));
 const ClassesArea = lazy(() => import("../classes/ClassesArea"));
 const AdminStudents = lazy(() => import("./AdminStudents"));
 const StudentDetail = lazy(() => import("./StudentDetail"));
+const SystemHealth = lazy(() => import("./SystemHealth"));
 
 type Gate =
   | { state: "checking" }
@@ -47,6 +48,7 @@ const SECTIONS: { section: AdminSection; label: string }[] = [
   { section: "courses", label: "Courses" },
   { section: "classes", label: "Classes" },
   { section: "students", label: "Students" },
+  { section: "health", label: "System health" },
 ];
 
 /**
@@ -138,6 +140,7 @@ export default function AdminApp() {
   let content: ReactNode;
   if (route.page === "invites") content = <AdminInvites />;
   else if (route.page === "assistants") content = <AdminAssistants />;
+  else if (route.page === "health") content = <SystemHealth offline={!online} />;
   else if (route.page === "students")
     content = <AdminStudents onOpen={(id) => go({ page: "student", id })} />;
   else if (route.page === "student")

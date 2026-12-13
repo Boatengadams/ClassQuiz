@@ -442,6 +442,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/health/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Today against the usual for this weekday
+         * @description Active accounts, check-ins, refusals, errors, p95 API time and uptime today, each against the median of the same weekday in the last 4 weeks (daily totals). `outOfLine` marks a value at 3× the usual or more (or, for uptime, under 99 %).
+         */
+        get: operations["healthOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/health/funnels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Student and lecturer funnels
+         * @description Accounts reaching each step in the range, and the drop-off from the step before. Raw events only, so `from` is at most 90 days back.
+         */
+        get: operations["healthFunnels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/health/difficulties": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Top refusal and error codes
+         * @description The 20 most frequent `student.checkin_refused`, `api.error` and `screen.error` codes in the range, with the screen they happen on and a daily trend. Filter by `lectureSessionId` to drill into one lecture.
+         */
+        get: operations["healthDifficulties"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/health/speed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Web Vitals, API time per route, slowest screens
+         * @description Web Vitals p50/p95 per device class (`vitals.cls` is × 1000), server-measured API time per route (from the latency buckets, so p50/p95 are bucket upper bounds; requests carry no account) and the 10 screens with the slowest LCP p95.
+         */
+        get: operations["healthSpeed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/health/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Devices and usage
+         * @description OS and browser family shares, installed app vs browser, push opt-in, and events per weekday and hour (UTC).
+         */
+        get: operations["healthDevices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/health/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Alerts from the last 7 days
+         * @description Alert rules run every 5 minutes: `spike` (refusals or errors for one code, or refusals for one lecture, at 3× the usual with at least 10), `slow_api` (p95 API time over 500 ms in each of the last 5 minutes), `health_check` (2 failed database checks in a row, or a gap of over 10 minutes between checks), `push_failures` (over 20 % of at least 20 push sends in the last hour failed). Each rule is pushed to admins at most once an hour. Active ones first, then newest.
+         */
+        get: operations["healthAlerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/students/me/passkeys": {
         parameters: {
             query?: never;
@@ -2174,6 +2294,137 @@ export interface components {
             /** @description Students only. The consent notice version they have now seen. */
             consentVersion?: string;
         };
+        /** @description A count, hidden when the group behind it has fewer than 5 accounts. */
+        HealthCount: {
+            /** @description null when `fewerThan5` */
+            value: number | null;
+            fewerThan5: boolean;
+        };
+        HealthMetric: {
+            /** @enum {string} */
+            key: "activeAccounts" | "checkIns" | "refusals" | "errors" | "apiP95Ms" | "uptimePercent";
+            /** @description null when `fewerThan5`, or nothing measured yet */
+            today: number | null;
+            /** @description Median of the same weekday in the last 4 weeks; null without history. */
+            usual: number | null;
+            outOfLine: boolean;
+            fewerThan5: boolean;
+        };
+        HealthOverview: {
+            /** Format: date */
+            date: string;
+            metrics: components["schemas"]["HealthMetric"][];
+            activeAlerts: number;
+        };
+        HealthFunnelStep: {
+            event: components["schemas"]["AnalyticsEventName"];
+            accounts: components["schemas"]["HealthCount"];
+            /** @description Share lost since the step before; null for the first step or when either count is hidden. */
+            dropOffPercent: number | null;
+        };
+        HealthFunnel: {
+            /** @enum {string} */
+            name: "student" | "lecturer";
+            steps: components["schemas"]["HealthFunnelStep"][];
+        };
+        HealthFunnels: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            funnels: components["schemas"]["HealthFunnel"][];
+        };
+        HealthDay: {
+            /** Format: date */
+            day: string;
+            events: components["schemas"]["HealthCount"];
+        };
+        HealthDifficulty: {
+            /** @enum {string} */
+            event: "student.checkin_refused" | "api.error" | "screen.error";
+            code: string;
+            /** @description The screen it happens on most */
+            screen: string | null;
+            events: components["schemas"]["HealthCount"];
+            accounts: components["schemas"]["HealthCount"];
+            trend: components["schemas"]["HealthDay"][];
+        };
+        HealthDifficulties: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            items: components["schemas"]["HealthDifficulty"][];
+        };
+        HealthVital: {
+            /** @enum {string} */
+            name: "vitals.lcp" | "vitals.inp" | "vitals.cls";
+            /** @enum {string} */
+            deviceClass: "phone" | "tablet" | "desktop";
+            samples: components["schemas"]["HealthCount"];
+            p50: number | null;
+            p95: number | null;
+        };
+        HealthRoute: {
+            method: string;
+            /** @description The route template, e.g. /courses/{courseId} */
+            route: string;
+            requests: number;
+            /** @description Bucket upper bound (50, 100, 250, 500, 1000, 2500), or maxMs above that */
+            p50Ms: number;
+            p95Ms: number;
+            maxMs: number;
+        };
+        HealthScreen: {
+            screen: string;
+            samples: components["schemas"]["HealthCount"];
+            lcpP95: number | null;
+        };
+        HealthSpeed: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            vitals: components["schemas"]["HealthVital"][];
+            routes: components["schemas"]["HealthRoute"][];
+            slowestScreens: components["schemas"]["HealthScreen"][];
+        };
+        HealthShare: {
+            /** @description A family (e.g. android, chrome), or installed/browser */
+            name: string;
+            accounts: components["schemas"]["HealthCount"];
+        };
+        HealthHour: {
+            /** @description 1 = Monday */
+            weekday: number;
+            hour: number;
+            events: components["schemas"]["HealthCount"];
+        };
+        HealthDevices: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            os: components["schemas"]["HealthShare"][];
+            browsers: components["schemas"]["HealthShare"][];
+            installed: components["schemas"]["HealthShare"][];
+            pushSubscribed: components["schemas"]["HealthCount"];
+            activeAccounts: components["schemas"]["HealthCount"];
+            hourly: components["schemas"]["HealthHour"][];
+        };
+        HealthAlert: {
+            id: string;
+            /** @enum {string} */
+            rule: "spike" | "slow_api" | "health_check" | "push_failures";
+            /** @description What it is about, e.g. a code or lecture:123 */
+            key: string;
+            message: string;
+            /** Format: date-time */
+            firstAt: string;
+            /** Format: date-time */
+            lastAt: string;
+            active: boolean;
+        };
         StudentSettings: {
             haptics: boolean;
         };
@@ -3373,6 +3624,15 @@ export interface components {
         RowId: string;
         AssistantId: string;
         InviteId: string;
+        /** @description First day (UTC), at most 90 days back. Default 6 days before `to`. */
+        HealthFrom: string;
+        /** @description Last day (UTC), not before `from` and not in the future. Default today. */
+        HealthTo: string;
+        HealthCourseId: string;
+        HealthLectureSessionId: string;
+        HealthDevice: "phone" | "tablet" | "desktop";
+        /** @description true = the installed app only, false = the browser only. */
+        HealthInstalled: boolean;
         Limit: number;
         /** @description The `nextCursor` of the previous page. Leave out for the first page. */
         Cursor: string;
@@ -4068,6 +4328,182 @@ export interface operations {
             };
             400: components["responses"]["ValidationFailed"];
             401: components["responses"]["Unauthenticated"];
+        };
+    };
+    healthOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counts and timings only. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthOverview"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    healthFunnels: {
+        parameters: {
+            query?: {
+                /** @description First day (UTC), at most 90 days back. Default 6 days before `to`. */
+                from?: components["parameters"]["HealthFrom"];
+                /** @description Last day (UTC), not before `from` and not in the future. Default today. */
+                to?: components["parameters"]["HealthTo"];
+                courseId?: components["parameters"]["HealthCourseId"];
+                lectureSessionId?: components["parameters"]["HealthLectureSessionId"];
+                device?: components["parameters"]["HealthDevice"];
+                /** @description true = the installed app only, false = the browser only. */
+                installed?: components["parameters"]["HealthInstalled"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counts and timings only. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthFunnels"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    healthDifficulties: {
+        parameters: {
+            query?: {
+                /** @description First day (UTC), at most 90 days back. Default 6 days before `to`. */
+                from?: components["parameters"]["HealthFrom"];
+                /** @description Last day (UTC), not before `from` and not in the future. Default today. */
+                to?: components["parameters"]["HealthTo"];
+                courseId?: components["parameters"]["HealthCourseId"];
+                lectureSessionId?: components["parameters"]["HealthLectureSessionId"];
+                device?: components["parameters"]["HealthDevice"];
+                /** @description true = the installed app only, false = the browser only. */
+                installed?: components["parameters"]["HealthInstalled"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counts and timings only. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthDifficulties"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    healthSpeed: {
+        parameters: {
+            query?: {
+                /** @description First day (UTC), at most 90 days back. Default 6 days before `to`. */
+                from?: components["parameters"]["HealthFrom"];
+                /** @description Last day (UTC), not before `from` and not in the future. Default today. */
+                to?: components["parameters"]["HealthTo"];
+                courseId?: components["parameters"]["HealthCourseId"];
+                lectureSessionId?: components["parameters"]["HealthLectureSessionId"];
+                device?: components["parameters"]["HealthDevice"];
+                /** @description true = the installed app only, false = the browser only. */
+                installed?: components["parameters"]["HealthInstalled"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counts and timings only. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthSpeed"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    healthDevices: {
+        parameters: {
+            query?: {
+                /** @description First day (UTC), at most 90 days back. Default 6 days before `to`. */
+                from?: components["parameters"]["HealthFrom"];
+                /** @description Last day (UTC), not before `from` and not in the future. Default today. */
+                to?: components["parameters"]["HealthTo"];
+                courseId?: components["parameters"]["HealthCourseId"];
+                lectureSessionId?: components["parameters"]["HealthLectureSessionId"];
+                device?: components["parameters"]["HealthDevice"];
+                /** @description true = the installed app only, false = the browser only. */
+                installed?: components["parameters"]["HealthInstalled"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counts and timings only. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthDevices"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    healthAlerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Alerts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthAlert"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
         };
     };
     listMyPasskeys: {

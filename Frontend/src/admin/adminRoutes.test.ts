@@ -13,6 +13,7 @@ describe("admin routes", () => {
     expect(parseAdminRoute("/admin/students")).toEqual({ page: "students" });
     expect(parseAdminRoute("/admin/students/42")).toEqual({ page: "student", id: "42" });
     expect(parseAdminRoute("/admin/students/42/")).toEqual({ page: "student", id: "42" });
+    expect(parseAdminRoute("/admin/health")).toEqual({ page: "health" });
     expect(parseAdminRoute("/admin/nope")).toEqual({ page: "venues" });
   });
 
@@ -27,6 +28,8 @@ describe("admin routes", () => {
     expect(sectionOf({ page: "assistants" })).toBe("lecturers");
     expect(sectionOf({ page: "class", id: "9" })).toBe("classes");
     expect(adminPath({ page: "class", id: "9" })).toBe("/admin/classes/9");
+    expect(adminPath({ page: "health" })).toBe("/admin/health");
+    expect(sectionOf({ page: "health" })).toBe("health");
     expect(LECTURER_TABS.map((t) => t.page)).toEqual([
       "lecturers",
       "assistants",

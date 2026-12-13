@@ -10,9 +10,10 @@ export type AdminRoute =
   | { page: "lecturers" }
   | { page: "assistants" }
   | { page: "classes" }
-  | { page: "class"; id: string };
+  | { page: "class"; id: string }
+  | { page: "health" };
 
-export type AdminSection = "venues" | "lecturers" | "courses" | "classes" | "students";
+export type AdminSection = "venues" | "lecturers" | "courses" | "classes" | "students" | "health";
 
 /** The sub-tabs of Lecturers: the staff list, teaching assistants (F66), invites and the lectures held. */
 export const LECTURER_TABS = [
@@ -31,6 +32,7 @@ export function parseAdminRoute(pathname: string): AdminRoute {
   if (path === "/admin/lecturers") return { page: "lecturers" };
   if (path === "/admin/assistants") return { page: "assistants" };
   if (path === "/admin/classes") return { page: "classes" };
+  if (path === "/admin/health") return { page: "health" };
   const schoolClass = path.match(/^\/admin\/classes\/([^/]+)$/);
   if (schoolClass) return { page: "class", id: decodeURIComponent(schoolClass[1]) };
   const student = path.match(/^\/admin\/students\/([^/]+)$/);
