@@ -1801,5 +1801,25 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     app (F68) opens a TA in `/lecturer`.
   - Every B46 error in plain words; loading, error and offline states; 360 px; keyboard and screen readers;
     `pnpm test` and `pnpm build` pass; `tsc --noEmit` stays at 0 errors.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - Lecturer → Assistants (`/lecturer/assistants`): invite by email with course ticks, a link shown once with Copy,
+    the assistant list with "Change courses" and Remove (confirm: "They are signed out everywhere and lose these
+    courses."), and pending invites with Revoke. On a phone the bottom bar is already full, so Assistants is
+    reached from the profile menu ("Teaching assistants"). Tablet and desktop also list it in the navigation.
+  - Signed-in TA: the header says "Assistant to {lecturer}" and the sidebar says "Assistant". Classes, Assistants and
+    the notification card and settings are hidden (B46 gives TAs no push), and `/lecturer/classes` and
+    `/lecturer/assistants` open the quiz library instead.
+  - Approved locked files: `src/lecturer/CourseListScreen.tsx` (no "New course" for a TA, heading "Courses you help
+    on") and `src/lecturer/CourseScreen.tsx` (no Edit course and Delete for a TA), each through a new `assistant`
+    prop.
+  - Sign-up: the screen calls B46's `POST /auth/invite-preview`. For a TA invite it says "Teaching assistant
+    account" and "You're joining as an assistant to {lecturer}". If the preview fails, it keeps the lecturer wording,
+    and sign-up still works. After sign-up a TA lands in `/lecturer/quizzes` like a lecturer.
+  - Admin: "Assistants" is a sub-tab of Lecturers (`/admin/assistants`), not a sixth top section, so the menu still
+    fits at 360 px.
+  - The invite link reuses `inviteLink` from `api/admin.ts` (same `/signup#invite=` form).
+  - Checked in Chromium at 360 px against a stand-in API: the invite form's two validation messages, the POST body,
+    the link shown once and the remove dialog; the TA's courses list, header line, 3-item bar and hidden
+    Edit/Delete; the TA sign-up wording; the admin list and sub-tabs. No sideways scroll. `pnpm test` 331 passing,
+    `tsc` 0 errors, build passes.

@@ -16,7 +16,7 @@ export function checksStart(
 /** Where a signed-in role starts, or null to stay on the student entry. */
 export function startPathFor(role: string | undefined): string | null {
   if (role === "ADMIN") return "/admin";
-  if (role === "LECTURER") return "/lecturer";
+  if (role === "LECTURER" || role === "TA") return "/lecturer";
   return null;
 }
 

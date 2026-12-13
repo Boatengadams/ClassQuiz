@@ -16,6 +16,8 @@ describe("installed app start route", () => {
   it("sends admins and lecturers to their area and everyone else to the student entry", () => {
     expect(startPathFor("ADMIN")).toBe("/admin");
     expect(startPathFor("LECTURER")).toBe("/lecturer");
+    // F66: a teaching assistant works in the lecturer area
+    expect(startPathFor("TA")).toBe("/lecturer");
     expect(startPathFor("STUDENT")).toBeNull();
     expect(startPathFor(undefined)).toBeNull();
   });

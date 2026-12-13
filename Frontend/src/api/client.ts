@@ -115,7 +115,8 @@ async function send(path: string, init: RequestInit, token: string | null): Prom
 
 let refreshing: Promise<AuthResponse | null> | null = null;
 
-const STAFF_ROLES = new Set(["LECTURER", "ADMIN"]);
+// B46: a teaching assistant signs in like a lecturer
+const STAFF_ROLES = new Set(["LECTURER", "ADMIN", "TA"]);
 
 /**
  * Swaps the refresh cookie for a new lecturer/admin access token. Concurrent callers share one request,

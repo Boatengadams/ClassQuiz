@@ -1,12 +1,17 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Button, Icon, TextInput } from "./components/Foundation";
 import ClassQuizLogo from "./components/ClassQuizLogo";
 import { readInviteToken, serverErrors, signup, type SignupField } from "./api/auth";
+import { inviteHeadline, previewInvite } from "./api/assistants";
+import type { InvitePreview } from "./api/types";
 import "./lecturer.css";
 
 const MIN_PASSWORD = 10;
 
-/** Lecturer sign-up is invite-only. The admin's invite link is /signup#invite=<token>. */
+/**
+ * Lecturer sign-up is invite-only. The admin's invite link is /signup#invite=<token>. F66: a lecturer's link for a
+ * teaching assistant uses the same screen; the invite preview says which it is.
+ */
 type Field = SignupField;
 
 export function SignUpScreen() {
@@ -18,6 +23,18 @@ export function SignUpScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+  const [preview, setPreview] = useState<InvitePreview | null>(null);
+
+  useEffect(() => {
+    if (!inviteToken) return;
+    let alive = true;
+    void previewInvite(inviteToken).then((result) => {
+      if (alive) setPreview(result);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [inviteToken]);
 
   const clear = (field: Field) => setErrors((current) => ({ ...current, [field]: "", form: "" }));
 
@@ -75,8 +92,11 @@ export function SignUpScreen() {
         <span className="lecturer-brand-mark login-mark">
           <ClassQuizLogo />
         </span>
-        <span className="screen-kicker">Lecturer account</span>
+        <span className="screen-kicker">
+          {preview?.kind === "TA" ? "Teaching assistant account" : "Lecturer account"}
+        </span>
         <h1>Sign up</h1>
+        {preview?.kind === "TA" && <p className="signup-assistant">{inviteHeadline(preview)}.</p>}
         <p>Use the email address your invite was sent to.</p>
         <div className="auth-divider">
           <span>Create with email</span>

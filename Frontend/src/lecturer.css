@@ -3750,3 +3750,112 @@
 .ai-rewrite__error {
   color: var(--color-error);
 }
+
+/* F66: teaching assistants */
+.lecturer-assistant-line {
+  min-width: 0;
+  margin: 0 var(--space-2);
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font: var(--type-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.signup-assistant {
+  margin: 0;
+  color: var(--color-primary);
+  font: var(--type-label);
+}
+
+.assistants__card {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.assistants__card h2,
+.assistants__section-head h2 {
+  margin: 0;
+  font: var(--type-title);
+  font-size: var(--text-lg);
+}
+
+.assistants__card p {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.assistants__form {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.assistants__form > .button,
+.assistants__form > button {
+  justify-self: start;
+}
+
+.assistants__link input {
+  width: 100%;
+  min-width: 0;
+}
+
+.assistants__ticks {
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+}
+
+.assistants__section {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+
+.assistants__section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.assistants__list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.assistants__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.assistants__who {
+  display: grid;
+  flex: 1 1 220px;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.assistants__who small {
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+  overflow-wrap: anywhere;
+}
+
+.assistants__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

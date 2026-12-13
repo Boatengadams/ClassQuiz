@@ -8,14 +8,16 @@ export type AdminRoute =
   | { page: "student"; id: string }
   | { page: "lectures" }
   | { page: "lecturers" }
+  | { page: "assistants" }
   | { page: "classes" }
   | { page: "class"; id: string };
 
 export type AdminSection = "venues" | "lecturers" | "courses" | "classes" | "students";
 
-/** The sub-tabs of Lecturers: the staff list, invites and the lectures held. */
+/** The sub-tabs of Lecturers: the staff list, teaching assistants (F66), invites and the lectures held. */
 export const LECTURER_TABS = [
   { page: "lecturers", label: "Lecturers" },
+  { page: "assistants", label: "Assistants" },
   { page: "invites", label: "Invites" },
   { page: "lectures", label: "Lecture history" },
 ] as const satisfies readonly { page: AdminRoute["page"]; label: string }[];
@@ -27,6 +29,7 @@ export function parseAdminRoute(pathname: string): AdminRoute {
   if (path === "/admin/courses") return { page: "courses" };
   if (path === "/admin/lectures") return { page: "lectures" };
   if (path === "/admin/lecturers") return { page: "lecturers" };
+  if (path === "/admin/assistants") return { page: "assistants" };
   if (path === "/admin/classes") return { page: "classes" };
   const schoolClass = path.match(/^\/admin\/classes\/([^/]+)$/);
   if (schoolClass) return { page: "class", id: decodeURIComponent(schoolClass[1]) };
@@ -44,7 +47,10 @@ export function adminPath(route: AdminRoute): string {
   return `/admin/${route.page}`;
 }
 
-/** The menu entry a route belongs to (a course belongs to Courses, a student to Students; invites and lectures to Lecturers). */
+/**
+ * The menu entry a route belongs to (a course belongs to Courses, a student to Students; invites, assistants and
+ * lectures to Lecturers).
+ */
 export function sectionOf(route: AdminRoute): AdminSection {
   switch (route.page) {
     case "course":
@@ -54,6 +60,7 @@ export function sectionOf(route: AdminRoute): AdminSection {
     case "student":
       return "students";
     case "invites":
+    case "assistants":
     case "lectures":
       return "lecturers";
     default:

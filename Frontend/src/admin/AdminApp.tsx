@@ -19,6 +19,7 @@ import "./admin.css";
 
 const AdminVenues = lazy(() => import("./AdminVenues"));
 const AdminInvites = lazy(() => import("./AdminInvites"));
+const AdminAssistants = lazy(() => import("./AdminAssistants"));
 const AdminCourses = lazy(() => import("./AdminCourses"));
 const AdminLectures = lazy(() => import("./AdminLectures"));
 const AdminLecturers = lazy(() => import("./AdminLecturers"));
@@ -118,6 +119,7 @@ export default function AdminApp() {
   const section = sectionOf(route);
   let content: ReactNode;
   if (route.page === "invites") content = <AdminInvites />;
+  else if (route.page === "assistants") content = <AdminAssistants />;
   else if (route.page === "students")
     content = <AdminStudents onOpen={(id) => go({ page: "student", id })} />;
   else if (route.page === "student")
