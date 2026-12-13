@@ -1685,5 +1685,32 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - Alert rules every 5 minutes, as in the design (3× the usual with a minimum count, p95 > 500 ms for 5 minutes,
     health check failures, push failures > 20 %); each is pushed to admins at most once an hour per rule.
   - Tests for every rule; `./mvnw clean verify` passes.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - Contract `d2eb1c2` (tag Health). Migration `V21__usage_totals.sql`: `analytics_daily` (per day, name, code,
+    device class and `all`; `_active` rows), `health_checks`, `health_alerts`, `health_alert_pushes`.
+  - Owner's choices (13 Dec 2026): admin alerts are pushed (approved locked file `push/PushRepository.java`, one
+    `admins()` query: active admin accounts' devices only); the health check is a database ping (≤ 1 s) every
+    5 minutes, alerting on 2 failures in a row or a gap of over 10 minutes. Uptime = passed checks / checks due.
+  - Privacy: every group carries its distinct accounts; 1–4 accounts → `{value: null, fewerThan5: true}` (0 is
+    shown). Vitals timings and slowest screens are hidden or left out under 5 accounts. Analytics IDs never leave
+    `HealthQueries` (a test checks the body). Days and hours come from epoch seconds, so they are UTC whatever the
+    session time zone.
+  - Overview: today so far against the median of the full day on the same weekday in the last 4 weeks (daily
+    totals); `outOfLine` at 3× the usual (and ≥ 10), p95 over 500 ms, or uptime under 99 %. Totals are written
+    nightly at 02:10 UTC for yesterday, plus any of the last 7 days still missing.
+  - Rules (`HealthMonitor`, every 5 minutes): spike per code (last hour vs the median of the same hour in the 4
+    weeks before, ≥ 10 and ≥ 3×), spike per lecture (refusals vs the median per lecture over 28 days), slow API
+    (each of the last 5 minutes p95 > 500 ms with ≥ 10 requests), health check, push failures (> 20 % of ≥ 20
+    sends in the last hour; `PushNotifier` counts sent/failed in memory, a gone subscription isn't a failure).
+    Alerts open, stay and close with their rule; a newly opened one is pushed (`system_alert`, `/admin/health`)
+    at most once an hour per rule.
+  - Funnels: student = linked → passkey → check-in → lap 1 → results (`student.google_start` isn't recorded, see
+    F61); lecturer = opened → lap unlocked → run ended → answers released. API p50/p95 are latency-bucket upper
+    bounds.
+  - Retention: totals 400 days; health checks and closed alerts 90 days (`retention.purge_health`).
+  - Renamed to `SystemHealthController` / `SystemHealthApiTest`: `common/HealthController` and its test already
+    exist.
+  - Found, not changed: `PushNotifier`'s send counting has no test of its own (the push tests are outside this
+    task's list); the rule itself is tested through `PushOutcomes`.
+  - `SystemHealthApiTest` (14 tests). `./mvnw clean verify`: 464 tests, 0 failures.
