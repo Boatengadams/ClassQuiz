@@ -1612,3 +1612,57 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     invited again**. A later task could reactivate a removed TA on a new invite.
   - The admin's `/admin/invites` list and revoke ignore TA invites (they belong to their lecturer).
   - `AssistantApiTest` (11 tests, MariaDB). `./mvnw clean verify`: 438 tests, 0 failures.
+
+## B41 – Usage analytics collection (events, opt-out, server API timing)
+- **Agent:** Claude session · **Design:** `docs/superpowers/specs/2026-12-12-usage-analytics-design.md` (owner,
+  12 Dec 2026). Written 13 Dec 2026, **for the owner's review before it is built.**
+- **Depends on:** B46 (merged). **Contract first**, in its own commit on `backend`:
+  - `POST /analytics/events` (any signed-in user; 204): `{ sessionId, events: [{ name, at, screen?, code?, durationMs?,
+    courseId?, lectureSessionId?, device: { class, os, osMajor, browser, browserMajor, installed }, appVersion }] }`,
+    at most 50 events per batch. `name` must be on the fixed list (the design's funnel, error, Web Vitals,
+    reconnect and push events), else that event is dropped; an unknown field is a 400.
+  - `PUT /analytics/settings` `{ shareUsage: boolean }` and `shareUsage` on `User` (students, lecturers, TAs,
+    admins); default `true`.
+- **May change:** `api/openapi.yaml` (the contract commit), `V20__usage_analytics.sql`, `src/main/java/com/quiz/analytics/**`
+  (new), `src/test/java/com/quiz/analytics/**` (new), `identity/AuthDtos.java` and `identity/AuthService.java`
+  (`shareUsage` on `User`), `identity/LinkService.java` and `identity/StudentAdminService.java` (delete the
+  student's events and analytics ID on unlink), `reporting/RetentionPurge.java` (90-day raw purge),
+  `common/SecurityConfig.java` only if the route needs it, `FlywayMigrationTest` and `LegacyDatabaseBaselineTest`
+  (add `"20"` only), this task's Status/Notes
+- **Done when:**
+  - **Tables:** `analytics_ids` (owner type + owner id → random 128-bit id; the only link back, used only to
+    delete), `analytics_events` (raw, the design's "holds" fields only), `api_timings` (per route template, minute
+    bucket, count, p50/p95 inputs; no user id). No name, index or ref number, email, token, GPS reading, IP address,
+    full user-agent, free text, answer or score is stored anywhere; a test sends each kind and proves it is
+    refused or dropped.
+  - **Opt-out:** with `shareUsage` false the route stores nothing (204, so the client needn't know). Server API
+    timing still counts, without any ID.
+  - **Limits:** 30 batches a minute per account; 413/400 on oversize; strings capped; `screen` and `code` must
+    match `^[a-z0-9_./-]{1,60}$`.
+  - **Deletion:** unlinking a student, removing a TA, or the admin's reset deletes that account's events and
+    analytics ID. Raw events older than 90 days are purged nightly by `RetentionPurge`.
+  - **Consent:** the contract's consent wording gets the one design paragraph; `CONSENT_VERSION` moves on (F61
+    shows it).
+  - Tests for every rule above; `./mvnw clean verify` passes.
+- **Status:** todo
+- **Notes:**
+
+## B42 – System health API and alerts
+- **Agent:** Claude session · **Design:** as B41. Written 13 Dec 2026, **for the owner's review before it is built.**
+- **Depends on:** B41 (merged). Contract first: `GET /admin/health/overview|funnels|difficulties|speed|devices`
+  (ADMIN only; filters `from`, `to`, `courseId`, `lectureSessionId`, `device`, `installed`) and
+  `GET /admin/health/alerts`.
+- **May change:** `api/openapi.yaml`, `V21__usage_totals.sql` (daily totals, 400 days; alert state),
+  `src/main/java/com/quiz/analytics/**`, `src/test/java/com/quiz/analytics/**`, `push/PushNotifier.java` (one
+  "system alert" notification to admins), `reporting/RetentionPurge.java` (400-day totals purge), the two
+  migration-list tests (`"21"` only), this task's Status/Notes
+- **Done when:**
+  - Every response is counts and timings only. A group under 5 accounts is shown as "fewer than 5", so no one can
+    be picked out; analytics IDs are never returned.
+  - A nightly job writes daily totals; the overview compares today with the same weekday's usual (median of the
+    last 4).
+  - Alert rules every 5 minutes, as in the design (3× the usual with a minimum count, p95 > 500 ms for 5 minutes,
+    health check failures, push failures > 20 %); each is pushed to admins at most once an hour per rule.
+  - Tests for every rule; `./mvnw clean verify` passes.
+- **Status:** todo
+- **Notes:**
