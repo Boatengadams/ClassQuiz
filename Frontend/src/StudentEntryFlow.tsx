@@ -14,7 +14,8 @@ import Splash from "./student/Splash";
 import StudentTabBar, { type StudentTab } from "./student/StudentTabBar";
 import "./student-flow.css";
 import { PushPermissionCard } from "./push/Notifications";
-import { studentRequest } from "./api/student";
+import { CONSENT_VERSION, USAGE_PARAGRAPH, studentRequest } from "./api/student";
+import { saveUsageSharing, startAnalytics, track } from "./observability/analytics";
 import { turnOffPushBeforeSignOut } from "./api/push";
 
 export function StudentLayout({
@@ -100,6 +101,8 @@ export default function StudentEntryFlow() {
         if (!user) return show({ name: "sign-in", reason: "signed-out" });
         if (!user.passkeyVerified) return show({ name: "sign-in", reason: "passkey" });
         setUser(user);
+        startAnalytics();
+        track("app.open");
         // already checked in to a lecture whose quiz is running (a reload, or a second tab)
         const play = await currentPlay();
         if (!alive) return;
@@ -239,6 +242,14 @@ export default function StudentEntryFlow() {
     default:
       return (
         <>
+          {user && user.consentVersion !== CONSENT_VERSION && (
+            <UsageNotice
+              offline={offline}
+              onAnswered={(shareUsage) =>
+                setUser((u) => u && { ...u, shareUsage, consentVersion: CONSENT_VERSION })
+              }
+            />
+          )}
           {user && <PushPermissionCard requester={studentRequest} />}
           <CheckIn
             offline={offline}
@@ -261,4 +272,53 @@ export default function StudentEntryFlow() {
         </>
       );
   }
+}
+
+/**
+ * F61: shown once to a student who linked under an older notice. Either answer accepts the current notice
+ * (stored with B41's settings call); they can change the switch later in Profile.
+ */
+function UsageNotice({
+  offline,
+  onAnswered,
+}: {
+  offline: boolean;
+  onAnswered: (shareUsage: boolean) => void;
+}) {
+  const [busy, setBusy] = useState<boolean | null>(null);
+  const [problem, setProblem] = useState("");
+  async function answer(shareUsage: boolean) {
+    setBusy(shareUsage);
+    setProblem("");
+    try {
+      const saved = await saveUsageSharing(studentRequest, shareUsage, CONSENT_VERSION);
+      onAnswered(saved.shareUsage !== false);
+    } catch {
+      setProblem("That couldn't be saved. Try again.");
+      setBusy(null);
+    }
+  }
+  return (
+    <section
+      aria-label="Usage data"
+      style={{ margin: "16px 0", padding: 16, borderRadius: 16, background: "var(--color-surface)" }}
+    >
+      <h2>Usage data</h2>
+      <p>{USAGE_PARAGRAPH}</p>
+      {problem && <p role="alert">{problem}</p>}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <Button loading={busy === true} disabled={offline || busy !== null} onClick={() => void answer(true)}>
+          OK
+        </Button>
+        <Button
+          variant="ghost"
+          loading={busy === false}
+          disabled={offline || busy !== null}
+          onClick={() => void answer(false)}
+        >
+          Turn it off
+        </Button>
+      </div>
+    </section>
+  );
 }

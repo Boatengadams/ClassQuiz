@@ -67,5 +67,7 @@ export const endpoints = {
   assistantCourses: (id: string) => `/assistants/${encodeURIComponent(id)}/courses`,
   adminAssistants: "/admin/assistants",
   adminAssistant: (id: string) => `/admin/assistants/${encodeURIComponent(id)}`,
+  // B41 usage analytics
+  analyticsEvents: "/analytics/events", analyticsSettings: "/analytics/settings",
   attendanceExport: "/reports/attendance", quizReport: (runId: string) => `/quiz-runs/${encodeURIComponent(runId)}/report`,
 } as const;

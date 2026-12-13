@@ -1,4 +1,5 @@
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
+import { setUsageSharing } from "../observability/analytics";
 import { ApiError, apiBase, request } from "./client";
 import { endpoints } from "./endpoints";
 import type {
@@ -25,7 +26,13 @@ export type StudentUser = User & {
 };
 
 /** The notice shown at linking; its version is stored with the consent (Act 843). */
-export const CONSENT_VERSION = "2026-12-push";
+export const CONSENT_VERSION = "2026-12-usage";
+
+/** B41/F61: the consent notice's usage-data paragraph (also shown once to students who linked earlier). */
+export const USAGE_PARAGRAPH =
+  "To keep ClassQuiz working well, it records how the app is used: which screens load, how long they take and " +
+  "which errors happen. These records carry a random ID, not your name, index number or location, and are " +
+  "deleted after 90 days. You can turn this off in Profile under Share usage data.";
 
 let studentToken: string | null = null;
 
@@ -46,6 +53,8 @@ export const studentHaptics = {
 function asStudent(user: User): StudentUser | null {
   if (user.role !== "STUDENT" || !user.indexNumber) return null;
   studentHapticsOn = user.haptics !== false;
+  // F61: nothing is sent until the student has seen the notice that explains it
+  setUsageSharing(user.consentVersion === CONSENT_VERSION ? user.shareUsage !== false : null);
   return {
     ...user,
     role: "STUDENT",
@@ -222,6 +231,7 @@ export function deviceErrorMessage(error: unknown): string {
 /** Ends the student's session on the server and forgets the token. */
 export async function signOutStudent(): Promise<void> {
   studentToken = null;
+  setUsageSharing(null);
   await request<void>(endpoints.logout, { method: "POST" }, "none").catch((error: unknown) => {
     if (!(error instanceof ApiError)) throw error;
   });

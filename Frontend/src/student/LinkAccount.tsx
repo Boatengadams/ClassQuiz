@@ -1,7 +1,8 @@
+import { track } from "../observability/analytics";
 import { useState, type FormEvent } from "react";
 import { Button, TextInput } from "../components/Foundation";
 import { ApiError } from "../api/client";
-import { CONSENT_VERSION, linkAccount, linkErrorMessage, type StudentUser } from "../api/student";
+import { CONSENT_VERSION, USAGE_PARAGRAPH, linkAccount, linkErrorMessage, type StudentUser } from "../api/student";
 import {
   afterLinkError,
   cleanLinkCode,
@@ -43,14 +44,14 @@ export default function LinkAccount({
     if (Object.keys(found).length) return;
     setSending(true);
     try {
-      onLinked(
-        await linkAccount({
+      const linked = await linkAccount({
           indexNumber: indexNumber.trim(),
           ...(useCode ? { linkCode: linkCode.trim() } : { refNumber: refNumber.trim() }),
           consent: true,
           consentVersion: CONSENT_VERSION,
-        }),
-      );
+        });
+      track("student.linked");
+      onLinked(linked);
     } catch (error) {
       const code = error instanceof ApiError ? error.code : undefined;
       onStep(afterLinkError(code, linkMessage(code, linkErrorMessage(error), useCode)));
@@ -160,6 +161,7 @@ export default function LinkAccount({
             It is used only to record attendance and quiz scores for your courses. Under the Ghana
             Data Protection Act, 2012 (Act 843) you can ask the admin to see or correct it.
           </p>
+          <p>{USAGE_PARAGRAPH}</p>
           <p>
             If you turn on notifications, ClassQuiz keeps a delivery address for this device so it
             can tell you when check-in opens and results are ready. You can turn them off in

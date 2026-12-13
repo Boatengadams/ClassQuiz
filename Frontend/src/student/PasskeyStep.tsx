@@ -1,3 +1,4 @@
+import { track } from "../observability/analytics";
 import { useState } from "react";
 import { Button, TextInput } from "../components/Foundation";
 import {
@@ -40,6 +41,7 @@ export default function PasskeyStep({
     setError("");
     try {
       const signedIn = await action();
+      if (mode === "register") track("student.passkey_added");
       // F59: the install invite gets its own screen only when this device has something to offer
       if (mode === "register" && canShowInstallInvite()) setRegisteredUser(signedIn);
       else onDone(signedIn);

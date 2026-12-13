@@ -251,7 +251,8 @@ export interface paths {
          *     link at once.
          *
          *     The consent notice must be accepted (Ghana Data Protection
-         *     Act, Act 843): the consent time and notice version are stored. On success the student is signed in with
+         *     Act, Act 843): the consent time and notice version are stored. From notice "2026-12-usage" it also explains
+         *     usage analytics (B41): pseudonymous usage events, on by default, switched off in Profile. On success the student is signed in with
          *     `passkeyVerified: false` and must register a passkey next. Audited (link and failed link).
          */
         post: operations["linkStudent"];
@@ -388,6 +389,52 @@ export interface paths {
          * @description Only the caller's own settings; there is no student ID to pass.
          */
         put: operations["updateMySettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analytics/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A batch of usage events from this device
+         * @description Pseudonymous: events are stored against a random analytics ID, never the account. Only the fields below,
+         *     only names on the list; an event with an unknown `name` is dropped, the rest kept. Nothing is stored when
+         *     the caller's `shareUsage` is off (still 204, so the app needn't know). Raw events are kept 90 days and are
+         *     deleted with the account's analytics ID when a student is unlinked or a TA removed. Limited to 30 batches a
+         *     minute per account.
+         */
+        post: operations["sendAnalyticsEvents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analytics/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Turn "Share usage data" on or off, and (students) accept the current consent notice
+         * @description Only the caller's own setting. Default on. Turning it off stops events from this account at once; events
+         *     already sent stay until the 90-day purge. A student who linked under an older notice sends the version
+         *     they have now seen in `consentVersion`; the consent time and version are updated. Audited.
+         */
+        put: operations["updateAnalyticsSettings"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2083,6 +2130,49 @@ export interface components {
             haptics?: boolean;
             /** @description Teaching assistants only (B46). The lecturer they work under. */
             lecturerName?: string;
+            /** @description B41. Whether this account's devices send usage events (default true). */
+            shareUsage?: boolean;
+            /** @description Students only (B41). The consent notice version the student last accepted. */
+            consentVersion?: string | null;
+        };
+        /** @enum {string} */
+        AnalyticsEventName: "app.open" | "student.google_start" | "student.linked" | "student.passkey_added" | "student.checkin_ok" | "student.checkin_refused" | "quiz.lap_loaded" | "quiz.results_seen" | "lecturer.lecture_opened" | "lecturer.lap_unlocked" | "lecturer.run_ended" | "lecturer.answers_released" | "api.error" | "screen.error" | "stream.reconnect" | "push.opt_in" | "push.opt_out" | "vitals.lcp" | "vitals.inp" | "vitals.cls";
+        AnalyticsDevice: {
+            /** @enum {string} */
+            class: "phone" | "tablet" | "desktop";
+            /** @enum {string} */
+            os: "android" | "ios" | "windows" | "macos" | "linux" | "chromeos" | "other";
+            osMajor?: number | null;
+            /** @enum {string} */
+            browser: "chrome" | "safari" | "firefox" | "edge" | "samsung" | "opera" | "other";
+            browserMajor?: number | null;
+            /** @description Running as the installed app. */
+            installed: boolean;
+        };
+        AnalyticsEvent: {
+            /** @description One of AnalyticsEventName; any other is dropped. */
+            name: string;
+            /** Format: date-time */
+            at: string;
+            screen?: string | null;
+            /** @description An API error code or result. */
+            code?: string | null;
+            /** @description For CLS: the score × 1000. */
+            durationMs?: number | null;
+            courseId?: string | null;
+            lectureSessionId?: string | null;
+        };
+        AnalyticsBatch: {
+            /** @description Random per visit. */
+            sessionId: string;
+            device: components["schemas"]["AnalyticsDevice"];
+            appVersion: string;
+            events: components["schemas"]["AnalyticsEvent"][];
+        };
+        AnalyticsSettings: {
+            shareUsage: boolean;
+            /** @description Students only. The consent notice version they have now seen. */
+            consentVersion?: string;
         };
         StudentSettings: {
             haptics: boolean;
@@ -3927,6 +4017,57 @@ export interface operations {
             400: components["responses"]["ValidationFailed"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    sendAnalyticsEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnalyticsBatch"];
+            };
+        };
+        responses: {
+            /** @description Accepted (or dropped because sharing is off). */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    updateAnalyticsSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnalyticsSettings"];
+            };
+        };
+        responses: {
+            /** @description The caller's profile with the new setting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
         };
     };
     listMyPasskeys: {
