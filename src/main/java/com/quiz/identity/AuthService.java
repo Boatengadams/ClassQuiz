@@ -1,5 +1,6 @@
 package com.quiz.identity;
 
+import com.quiz.analytics.AnalyticsAccounts;
 import com.quiz.common.ApiException;
 import com.quiz.common.AuditService;
 import com.quiz.common.AuditService.Actor;
@@ -64,6 +65,7 @@ public class AuthService {
     private final RefreshTokenRepository refreshTokens;
     private final InviteService invites;
     private final AssistantRepository assistants;
+    private final AnalyticsAccounts analytics;
     private final PasswordEncoder passwords;
     private final JwtService jwt;
     private final RateLimiter rateLimiter;
@@ -78,7 +80,8 @@ public class AuthService {
                        RefreshTokenRepository refreshTokens, InviteService invites, AssistantRepository assistants,
                        PasswordEncoder passwords, JwtService jwt, RateLimiter rateLimiter,
                        LoginThrottle loginThrottle, AuditService audit, Clock clock,
-                       PlatformTransactionManager transactions) {
+                       PlatformTransactionManager transactions, AnalyticsAccounts analytics) {
+        this.analytics = analytics;
         this.lecturers = lecturers;
         this.students = students;
         this.passkeyCount = passkeyCount;
@@ -206,7 +209,7 @@ public class AuthService {
     }
 
     public User me(long lecturerId) {
-        return lecturers.findById(lecturerId).filter(l -> !l.disabled()).map(User::lecturer)
+        return lecturers.findById(lecturerId).filter(l -> !l.disabled()).map(this::staffUser)
                 .orElseThrow(() -> ApiException.unauthorized("unauthenticated", "Please sign in."));
     }
 
@@ -272,7 +275,8 @@ public class AuthService {
     User studentUser(Student student, boolean passkeyVerified) {
         String name = student.displayName() == null ? student.indexNumber() : student.displayName();
         return new User(String.valueOf(student.id()), name, "STUDENT", null, student.indexNumber(), passkeyVerified,
-                passkeyCount.of(student.id()), student.haptics(), null);
+                passkeyCount.of(student.id()), student.haptics(), null, null)
+                .withShareUsage(analytics.shareUsage(OWNER_STUDENT, student.id()));
     }
 
     /** B22: the signed-in student's own vibration setting. Only ever the caller's row. */
@@ -318,7 +322,11 @@ public class AuthService {
 
     private AuthResponse response(Lecturer lecturer) {
         JwtService.AccessToken access = jwt.issue(String.valueOf(lecturer.id()), OWNER_LECTURER, lecturer.role(), false);
-        return new AuthResponse(access.value(), access.expiresAt().toString(), User.lecturer(lecturer));
+        return new AuthResponse(access.value(), access.expiresAt().toString(), staffUser(lecturer));
+    }
+
+    private User staffUser(Lecturer lecturer) {
+        return User.lecturer(lecturer).withShareUsage(analytics.shareUsage(OWNER_LECTURER, lecturer.id()));
     }
 
     private Session graceOrReused(RefreshToken token, Instant now) {

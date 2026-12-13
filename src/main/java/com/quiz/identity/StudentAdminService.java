@@ -1,5 +1,6 @@
 package com.quiz.identity;
 
+import com.quiz.analytics.AnalyticsAccounts;
 import com.quiz.common.ApiException;
 import com.quiz.common.AuditService;
 import com.quiz.common.AuditService.Actor;
@@ -64,11 +65,13 @@ public class StudentAdminService {
     private final PushService push;
     private final StudentDirectoryRepository directory;
     private final LinkCodeRepository linkCodes;
+    private final AnalyticsAccounts analytics;
 
     public StudentAdminService(JdbcTemplate jdbc, StudentRepository students, PasskeyRepository passkeys,
                                PasskeyCount passkeyCount, RefreshTokenRepository refreshTokens, AuditService audit,
                                Clock clock, PushService push, StudentDirectoryRepository directory,
-                               LinkCodeRepository linkCodes) {
+                               LinkCodeRepository linkCodes, AnalyticsAccounts analytics) {
+        this.analytics = analytics;
         this.linkCodes = linkCodes;
         this.push = push;
         this.directory = directory;
@@ -163,10 +166,11 @@ public class StudentAdminService {
         students.clearFailures(student.indexNumber());
         int removedCodes = linkCodes.deletePending(studentId);   // B47: an unlink also cancels a pending code
         int removedPush = push.deleteAllForStudent(studentId);   // B40 (Act 843): their devices get nothing more
+        int removedEvents = analytics.forget(AuthService.OWNER_STUDENT, studentId);   // B41: and their usage events
         audit.record(new Actor("LECTURER", String.valueOf(adminId)), "student.unlink", "student:" + studentId,
                 CONFIRMED_REASON, Map.of("indexNumber", student.indexNumber(), "wasLinked", wasLinked,
                         "passkeysRemoved", removedPasskeys, "pushSubscriptionsRemoved", removedPush,
-                        "linkCodesCancelled", removedCodes));
+                        "linkCodesCancelled", removedCodes, "usageEventsRemoved", removedEvents));
         return status(find(studentId));
     }
 
