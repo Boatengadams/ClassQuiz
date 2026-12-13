@@ -1644,8 +1644,29 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - **Consent:** the contract's consent wording gets the one design paragraph; `CONSENT_VERSION` moves on (F61
     shows it).
   - Tests for every rule above; `./mvnw clean verify` passes.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - Contract `815dc28`. Migration `V20__usage_analytics.sql`: `analytics_ids` (account → random 128-bit hex ID, and
+    the share switch, default on), `analytics_events`, `api_timings` (route template, minute, latency buckets).
+  - Owner's choices (13 Dec 2026): sharing **on by default**, and **a one-time notice for students who already
+    linked**. `User.consentVersion` (students) tells the app which notice they last accepted. Sending
+    `consentVersion` with `PUT /analytics/settings` saves it (`student.consent_accepted`, audited). The notice
+    itself is F61's.
+  - Approved locked files: `identity/StudentRepository.java` (consent version on `Student`, `acceptConsent`) and
+    `identity/AssistantService.java` (a removed TA's events and ID are deleted). `identity/LinkService.java`, which
+    was listed, wasn't needed.
+  - Extra fields: Jackson ignores `@JsonIgnoreProperties(ignoreUnknown = false)` and `@JsonAnySetter` on record
+    constructors, so `StrictFields` checks the JSON tree against the contract's field lists before the body is read.
+    Any other field is a 400 `validation_failed`, and tests send index numbers, names, emails, locations,
+    user-agents, IPs, answers and scores. Unknown event names, and times over 2 days old or 10 minutes ahead, are
+    dropped (204).
+  - Security review fixes: (1) an access token still valid after an unlink or TA removal can't recreate events or
+    the ID (`requireActive`, 401); (2) the HTTP method is limited to a fixed set ("OTHER" otherwise), and a failed
+    timing write is logged instead of stopping later minutes.
+  - API timing is kept in memory and written once a minute. Event streams are skipped. Requests that match no
+    route count as "unmatched". Raw events and timings older than 90 days are deleted by `RetentionPurge`
+    (`retention.purge_analytics`).
+  - `AnalyticsApiTest` (12 tests). `./mvnw clean verify`: 450 tests, 0 failures.
 
 ## B42 – System health API and alerts
 - **Agent:** Claude session · **Design:** as B41. Written 13 Dec 2026, **for the owner's review before it is built.**

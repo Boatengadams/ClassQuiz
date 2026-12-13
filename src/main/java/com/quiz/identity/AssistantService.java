@@ -1,5 +1,6 @@
 package com.quiz.identity;
 
+import com.quiz.analytics.AnalyticsAccounts;
 import com.quiz.common.ApiException;
 import com.quiz.common.AuditService;
 import com.quiz.common.AuditService.Actor;
@@ -59,10 +60,12 @@ public class AssistantService {
     private final RateLimiter rateLimiter;
     private final AuditService audit;
     private final Clock clock;
+    private final AnalyticsAccounts analytics;
 
     public AssistantService(AssistantRepository assistants, InviteRepository invites, LecturerRepository lecturers,
                             RefreshTokenRepository refreshTokens, RateLimiter rateLimiter, AuditService audit,
-                            Clock clock) {
+                            Clock clock, AnalyticsAccounts analytics) {
+        this.analytics = analytics;
         this.assistants = assistants;
         this.invites = invites;
         this.lecturers = lecturers;
@@ -156,8 +159,10 @@ public class AssistantService {
         }
         assistants.setCourses(ta.id(), List.of());
         int sessions = refreshTokens.revokeOwner(AuthService.OWNER_LECTURER, ta.id(), now);
+        int events = analytics.forget(AuthService.OWNER_LECTURER, ta.id());   // B41: their usage events too
         audit.record(by, "assistant.remove", "lecturer:" + ta.id(), null,
-                Map.of("lecturerId", String.valueOf(ta.lecturerId()), "signedOutSessions", sessions));
+                Map.of("lecturerId", String.valueOf(ta.lecturerId()), "signedOutSessions", sessions,
+                        "usageEventsRemoved", events));
     }
 
     private AssistantRow own(long lecturerId, String assistantId) {

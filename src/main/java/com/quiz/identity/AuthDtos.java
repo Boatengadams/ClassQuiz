@@ -51,11 +51,18 @@ public final class AuthDtos {
     /** The signed-in user. {@code email} for lecturers and admins; the student fields come with B5. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record User(String id, String name, String role, String email, String indexNumber,
-                       Boolean passkeyVerified, Integer passkeyCount, Boolean haptics, String lecturerName) {
+                       Boolean passkeyVerified, Integer passkeyCount, Boolean haptics, String lecturerName,
+                       Boolean shareUsage, String consentVersion) {
 
         public static User lecturer(LecturerRepository.Lecturer l) {
             return new User(String.valueOf(l.id()), l.displayName(), l.role(), l.email(), null, null, null, null,
-                    "TA".equals(l.role()) ? l.lecturerName() : null);
+                    "TA".equals(l.role()) ? l.lecturerName() : null, null, null);
+        }
+
+        /** B41: the same user with their "Share usage data" switch. */
+        public User withShareUsage(boolean share) {
+            return new User(id, name, role, email, indexNumber, passkeyVerified, passkeyCount, haptics, lecturerName,
+                    share, consentVersion);
         }
     }
 
