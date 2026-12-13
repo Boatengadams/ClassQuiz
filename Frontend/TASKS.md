@@ -1844,8 +1844,31 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - "Share usage data" switch in student Profile and the staff profile dialog, one line of explanation; the consent
     notice gains the design's paragraph.
   - `pnpm test`, `pnpm build` and `tsc --noEmit` pass; 360 px.
-- **Status:** todo
+- **Status:** done
 - **Notes:**
+  - New `src/observability/analytics.ts`: an in-memory queue (at most 50 events), sent every 10 s at most and on
+    page hide. Nothing is queued while offline or while sharing is off or unknown. OS and browser are reduced to
+    family + major version, and screen names have ids replaced by `id`. Codes and screens must match the
+    contract's pattern, or they are left out. LCP, INP and CLS (× 1000) come from `web-vitals` (added at 6.2.3; the
+    lockfile gains only its 3 importer lines, as `pnpm add` also tried to bump unrelated packages).
+  - Sent with `fetch(…, { keepalive: true })`, not `sendBeacon`: the route needs the bearer token, and
+    `sendBeacon` can't send headers. Keepalive also finishes after the page closes.
+  - Owner's choices (13 Dec 2026): on by default; a **one-time notice** for students who linked under an older
+    notice (above check-in, "OK" / "Turn it off"; either answer stores `2026-12-usage` via B41). Until they
+    answer, nothing is sent. `CONSENT_VERSION` is now `2026-12-usage` and the linking notice has the new paragraph.
+  - Approved locked files: `src/StudentEntryFlow.tsx` (app.open, the notice) and `src/api/student.ts` beyond the
+    consent text (sharing follows the signed-in student; forgotten on sign-out).
+  - Switches: student Profile → Settings; the staff profile dialog (passed as its children, so
+    `UserProfileDialog.tsx` is unchanged); the admin header (the admin portal has no profile dialog).
+  - Events fired: app.open, student.linked, student.passkey_added, student.checkin_ok/refused (by code),
+    quiz.lap_loaded, quiz.results_seen, lecturer.lecture_opened/lap_unlocked/run_ended/answers_released,
+    stream.reconnect (quiz and live lecture), api.error (by code; a 401 isn't counted), vitals.*.
+  - Not fired (found, not changed): `student.google_start` (the student isn't signed in yet, and the route needs
+    a sign-in); `push.opt_in`/`push.opt_out` and `screen.error` (their files, `src/push/**` and the error
+    boundary, aren't in this task's list).
+  - Student-side tests are in `analytics.test.ts`, because `src/api/student.test.ts` is locked.
+  - `pnpm test` 343 passed, `tsc --noEmit` clean, `pnpm build` passes. 360 px browser check: the notice (no
+    overflow; nothing sent before it's answered; the batch held only the contract's fields) and both switches save.
 
 ## F62 – Admin → System health dashboard
 - **Agent:** Claude session · **Design:** as F61. Written 13 Dec 2026, **for the owner's review before it is built.**

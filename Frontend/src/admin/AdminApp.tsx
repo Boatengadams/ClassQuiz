@@ -16,6 +16,14 @@ import {
   LECTURER_TABS,
 } from "./adminRoutes";
 import "./admin.css";
+import { request } from "../api/client";
+import {
+  SHARE_USAGE_HINT,
+  saveUsageSharing,
+  setUsageSharing,
+  startAnalytics,
+  track,
+} from "../observability/analytics";
 
 const AdminVenues = lazy(() => import("./AdminVenues"));
 const AdminInvites = lazy(() => import("./AdminInvites"));
@@ -72,6 +80,16 @@ export default function AdminApp() {
     setRoute(next);
     window.scrollTo(0, 0);
   }
+
+  // F61: usage events follow the signed-in admin's "Share usage data" setting
+  const admin = gate.state === "admin" ? gate.user : null;
+  useEffect(() => setUsageSharing(admin ? admin.shareUsage !== false : null), [admin]);
+  const adminId = admin?.id;
+  useEffect(() => {
+    if (!adminId) return;
+    startAnalytics();
+    track("app.open");
+  }, [adminId]);
 
   async function signOut() {
     await logout().catch(() => undefined);
@@ -158,6 +176,7 @@ export default function AdminApp() {
       user={gate.user}
       onSignOut={() => void signOut()}
       onChangePassword={() => setPasswordOpen(true)}
+      onUserUpdate={(user) => setGate({ state: "admin", user })}
     >
       <nav className="admin-nav" aria-label="Admin">
         {SECTIONS.map((item) => (
@@ -229,12 +248,14 @@ function PortalFrame({
   user,
   onSignOut,
   onChangePassword,
+  onUserUpdate,
 }: {
   children: ReactNode;
   offline: boolean;
   user?: StaffUser;
   onSignOut?: () => void;
   onChangePassword?: () => void;
+  onUserUpdate?: (user: StaffUser) => void;
 }) {
   return (
     <div className="admin-shell">
@@ -255,6 +276,7 @@ function PortalFrame({
                 Change password
               </Button>
             )}
+            {onUserUpdate && <UsageSwitch user={user} onSaved={onUserUpdate} />}
             <Button variant="ghost" size="sm" onClick={onSignOut}>
               Sign out
             </Button>
@@ -326,5 +348,48 @@ function AdminSignIn({ onAdmin }: { onAdmin: (user: StaffUser) => void }) {
         </Button>
       </form>
     </section>
+  );
+}
+
+/** F61: the staff "Share usage data" switch (B41). */
+function UsageSwitch({ user, onSaved }: { user: StaffUser; onSaved: (user: StaffUser) => void }) {
+  const [on, setOn] = useState(user.shareUsage !== false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  async function change(next: boolean) {
+    setOn(next);
+    setBusy(true);
+    setProblem("");
+    try {
+      const saved = await saveUsageSharing(request, next);
+      setOn(saved.shareUsage !== false);
+      onSaved({ ...user, shareUsage: saved.shareUsage });
+    } catch {
+      setOn(user.shareUsage !== false);
+      setProblem("That couldn't be saved. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <label className="toggle-row profile-setting">
+        <span>
+          Share usage data
+          <span className="profile-setting__hint">{SHARE_USAGE_HINT}</span>
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          checked={on}
+          disabled={busy}
+          onChange={(event) => void change(event.currentTarget.checked)}
+        />
+        <span className="toggle-track" aria-hidden="true">
+          <span />
+        </span>
+      </label>
+      {problem && <p role="alert">{problem}</p>}
+    </>
   );
 }

@@ -1,3 +1,4 @@
+import { track } from "../observability/analytics";
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button, Icon, TextInput } from "../components/Foundation";
 import { ApiError } from "../api/client";
@@ -226,8 +227,10 @@ export default function CheckIn({
         lng: fix.lng,
         accuracy: fix.accuracy,
       });
+      track("student.checkin_ok", { lectureSessionId: result.lectureSessionId });
       onCheckedIn({ result, checkedInAt: result.checkedInAt });
     } catch (error) {
+      if (error instanceof ApiError) track("student.checkin_refused", { code: error.code });
       const already = alreadyCheckedInAt(error);
       if (already !== undefined) {
         onCheckedIn({ result: null, checkedInAt: already });

@@ -32,6 +32,7 @@ import { SignInLayout, SignInMessage } from "./SignInParts";
 import InstallInvite from "../install/InstallInvite";
 import { PushSettings } from "../push/Notifications";
 import { studentRequest } from "../api/student";
+import { SHARE_USAGE_HINT, saveUsageSharing } from "../observability/analytics";
 
 type Load<T> =
   | { state: "loading" }
@@ -77,6 +78,9 @@ export default function Profile({
   const [haptics, setHaptics] = useState(studentHaptics.get());
   const [savingHaptics, setSavingHaptics] = useState(false);
   const [hapticsProblem, setHapticsProblem] = useState("");
+  const [shareUsage, setShareUsage] = useState(user.shareUsage !== false);
+  const [savingUsage, setSavingUsage] = useState(false);
+  const [usageProblem, setUsageProblem] = useState("");
   const [devices, setDevices] = useState<Load<Passkey>>({ state: "loading" });
   const [removing, setRemoving] = useState<Passkey | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
@@ -113,6 +117,21 @@ export default function Profile({
       setHapticsProblem(settingsErrorMessage(error));
     } finally {
       setSavingHaptics(false);
+    }
+  }
+
+  async function changeShareUsage(on: boolean) {
+    setUsageProblem("");
+    setShareUsage(on);
+    setSavingUsage(true);
+    try {
+      const saved = await saveUsageSharing(studentRequest, on);
+      setShareUsage(saved.shareUsage !== false);
+    } catch (error) {
+      setShareUsage(!on);
+      setUsageProblem(settingsErrorMessage(error));
+    } finally {
+      setSavingUsage(false);
     }
   }
 
@@ -293,6 +312,23 @@ export default function Profile({
                 </span>
               </label>
               {hapticsProblem && <SignInMessage>{hapticsProblem}</SignInMessage>}
+              <label className="toggle-row profile-setting">
+                <span>
+                  Share usage data
+                  <span className="profile-setting__hint">{SHARE_USAGE_HINT}</span>
+                </span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={shareUsage}
+                  disabled={offline || savingUsage}
+                  onChange={(event) => void changeShareUsage(event.currentTarget.checked)}
+                />
+                <span className="toggle-track" aria-hidden="true">
+                  <span />
+                </span>
+              </label>
+              {usageProblem && <SignInMessage>{usageProblem}</SignInMessage>}
             </section>
             <section className="profile-section" aria-labelledby="install-classquiz">
               <h2 id="install-classquiz">Install ClassQuiz</h2>

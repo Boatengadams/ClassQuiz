@@ -1,3 +1,4 @@
+import { track } from "../observability/analytics";
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import QuickMark from "../attendance/QuickMark";
 import { Button, Card, Icon } from "../components/Foundation";
@@ -201,7 +202,9 @@ function OpenLecture({ onOpened }: { onOpened: (session: LectureSession) => void
     if (Object.keys(found).length) return;
     setSending(true);
     try {
-      onOpened(await openLectureSession(openRequest(form)));
+      const opened = await openLectureSession(openRequest(form));
+      track("lecturer.lecture_opened", { lectureSessionId: opened.id });
+      onOpened(opened);
     } catch (error) {
       setMessage(lectureErrorMessage(error));
     } finally {
@@ -380,7 +383,10 @@ function LiveView({ session, onNew }: { session: LectureSession; onNew: () => vo
   useEffect(() => {
     const stream = openLectureLive(session.id, {
       onSnapshot: setLive,
-      onConnection: setConnection,
+      onConnection: (state) => {
+        setConnection(state);
+        if (state === "reconnecting") track("stream.reconnect", { code: "lecture" });
+      },
       onFatal: (error) => {
         setConnection("error");
         setProblem(lectureErrorMessage(error));
@@ -424,10 +430,16 @@ function LiveView({ session, onNew }: { session: LectureSession; onNew: () => vo
   const doAction = (action: QuizAction) => {
     if (!runId) return;
     if (action.kind === "unlock")
-      void act("unlock", async () => applyRun(await unlockLap(runId, action.lap)));
+      void act("unlock", async () => {
+        applyRun(await unlockLap(runId, action.lap));
+        track("lecturer.lap_unlocked", { code: `lap${action.lap}` });
+      });
     else if (action.kind === "end") setConfirm("end");
     else if (action.kind === "release")
-      void act("release", async () => applyRun(await releaseAnswers(runId)));
+      void act("release", async () => {
+        applyRun(await releaseAnswers(runId));
+        track("lecturer.answers_released");
+      });
   };
 
   const pill = useMemo(() => {
@@ -734,7 +746,13 @@ function LiveView({ session, onNew }: { session: LectureSession; onNew: () => vo
             <Button
               variant="danger"
               loading={busy === "end"}
-              onClick={() => runId && void act("end", async () => applyRun(await endRun(runId)))}
+              onClick={() =>
+                runId &&
+                void act("end", async () => {
+                  applyRun(await endRun(runId));
+                  track("lecturer.run_ended");
+                })
+              }
             >
               End quiz
             </Button>

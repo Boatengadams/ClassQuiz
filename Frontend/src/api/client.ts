@@ -1,3 +1,4 @@
+import { trackApiError } from "../observability/analytics";
 import { resolveApiBase } from "./base";
 import { endpoints } from "./endpoints";
 import type { ApiErrorBody, AuthResponse } from "./types";
@@ -88,6 +89,8 @@ async function toApiError(response: Response): Promise<ApiError> {
   } catch {
     // empty or non-JSON error body
   }
+  // F61: counted by code only (never the message); a 401 is the normal sign of an expired token
+  if (response.status !== 401) trackApiError(body?.code ?? `http_${response.status}`);
   return new ApiError(
     body?.message || response.statusText || "Request failed",
     response.status,
@@ -105,6 +108,7 @@ async function send(path: string, init: RequestInit, token: string | null): Prom
   try {
     return await fetch(`${apiBase()}${path}`, { ...init, headers, credentials: "include" });
   } catch (error) {
+    trackApiError("network_error");
     throw new ApiError(
       error instanceof Error ? error.message : "Network request failed",
       0,

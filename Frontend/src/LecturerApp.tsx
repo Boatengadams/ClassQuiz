@@ -80,6 +80,13 @@ import { turnOffPushBeforeSignOut } from "./api/push";
 import "./lecturer.css";
 import { showToast } from "./components/toast";
 import InstallInvite from "./install/InstallInvite";
+import {
+  SHARE_USAGE_HINT,
+  saveUsageSharing,
+  setUsageSharing,
+  startAnalytics,
+  track,
+} from "./observability/analytics";
 
 type LecturerPage =
   | "login"
@@ -291,6 +298,7 @@ export function LecturerAppShell({
               Teaching assistants
             </button>
           )}
+          <UsageSwitch user={user} onSaved={onUserUpdate} />
           {/* B46: assistants get no notifications */}
           {!assistant && <PushSettings requester={request} />}
         </UserProfileDialog>
@@ -2051,6 +2059,14 @@ export default function LecturerPrototype() {
   const initialRoute = parseLecturerRoute();
   const [route, setRoute] = useState(initialRoute);
   const [user, setUser] = useState<StaffUser | null>(null);
+  // F61: usage events follow the signed-in user's "Share usage data" setting
+  useEffect(() => setUsageSharing(user ? user.shareUsage !== false : null), [user]);
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    startAnalytics();
+    track("app.open");
+  }, [userId]);
   const [quizzes, setQuizzes] = useState<QuizSummary[]>([]);
   const [flags, setFlags] = useState<LecturerFlags>({ ...initialFlags, loading: true });
   const [actionError, setActionError] = useState("");
@@ -2228,5 +2244,48 @@ export default function LecturerPrototype() {
       {!isAssistant(user) && <PushPermissionCard requester={request} />}
       {content}
     </LecturerAppShell>
+  );
+}
+
+/** F61: the staff "Share usage data" switch (B41). */
+function UsageSwitch({ user, onSaved }: { user: StaffUser; onSaved: (user: StaffUser) => void }) {
+  const [on, setOn] = useState(user.shareUsage !== false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  async function change(next: boolean) {
+    setOn(next);
+    setBusy(true);
+    setProblem("");
+    try {
+      const saved = await saveUsageSharing(request, next);
+      setOn(saved.shareUsage !== false);
+      onSaved({ ...user, shareUsage: saved.shareUsage });
+    } catch {
+      setOn(user.shareUsage !== false);
+      setProblem("That couldn't be saved. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <label className="toggle-row profile-setting">
+        <span>
+          Share usage data
+          <span className="profile-setting__hint">{SHARE_USAGE_HINT}</span>
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          checked={on}
+          disabled={busy}
+          onChange={(event) => void change(event.currentTarget.checked)}
+        />
+        <span className="toggle-track" aria-hidden="true">
+          <span />
+        </span>
+      </label>
+      {problem && <p role="alert">{problem}</p>}
+    </>
   );
 }

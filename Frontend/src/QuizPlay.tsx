@@ -1,3 +1,4 @@
+import { track } from "./observability/analytics";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Button,
@@ -381,11 +382,16 @@ export default function QuizPlayFlow({
   }, [flush, showProblem]);
   useResendOnReconnect(resend);
 
+  useEffect(() => {
+    if (screen.name === "results") track("quiz.results_seen");
+  }, [screen.name]);
+
   const loadLap = useCallback(
     async (lap: number) => {
       // the current screen stays until the lap's questions are here: the student never sees it load (F40)
       try {
         const next = await getLap(runId, lap);
+        track("quiz.lap_loaded", { code: `lap${lap}` });
         const at = resumeIndex(next);
         setServed(next);
         setIndex(at);
@@ -431,7 +437,10 @@ export default function QuizPlayFlow({
   useEffect(() => {
     const stream = openPlayEvents(runId, {
       onEvent: (event) => setState(event.state),
-      onConnection: setLive,
+      onConnection: (on) => {
+        setLive(on);
+        if (!on) track("stream.reconnect", { code: "quiz" });
+      },
       onFatal: showProblem,
     });
     return () => stream.close();
