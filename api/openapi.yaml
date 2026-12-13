@@ -80,6 +80,8 @@ tags:
     description: Email + password sign-in for lecturers and admins, token refresh and sign-out.
   - name: Student sign-in
     description: Google sign-in and first-time linking to the register.
+  - name: Analytics
+    description: Pseudonymous usage events for System health (B41); never names, index numbers or locations.
   - name: Passkeys
     description: WebAuthn passkeys for students (at most 2 per student).
   - name: Students
@@ -438,7 +440,8 @@ paths:
         link at once.
 
         The consent notice must be accepted (Ghana Data Protection
-        Act, Act 843): the consent time and notice version are stored. On success the student is signed in with
+        Act, Act 843): the consent time and notice version are stored. From notice "2026-12-usage" it also explains
+        usage analytics (B41): pseudonymous usage events, on by default, switched off in Profile. On success the student is signed in with
         `passkeyVerified: false` and must register a passkey next. Audited (link and failed link).
       security:
         - linkCookie: []
@@ -659,6 +662,54 @@ paths:
         "400": { $ref: "#/components/responses/ValidationFailed" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
+  # ───────────────────────────── Usage analytics (B41) ─────────────────────────────
+  /analytics/events:
+    post:
+      tags: [Analytics]
+      operationId: sendAnalyticsEvents
+      summary: A batch of usage events from this device
+      description: |
+        Pseudonymous: events are stored against a random analytics ID, never the account. Only the fields below,
+        only names on the list; an event with an unknown `name` is dropped, the rest kept. Nothing is stored when
+        the caller's `shareUsage` is off (still 204, so the app needn't know). Raw events are kept 90 days and are
+        deleted with the account's analytics ID when a student is unlinked or a TA removed. Limited to 30 batches a
+        minute per account.
+      x-roles: [STUDENT, LECTURER, ADMIN, TA]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AnalyticsBatch" }
+      responses:
+        "204": { description: "Accepted (or dropped because sharing is off)." }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /analytics/settings:
+    put:
+      tags: [Analytics]
+      operationId: updateAnalyticsSettings
+      summary: Turn "Share usage data" on or off, and (students) accept the current consent notice
+      description: |
+        Only the caller's own setting. Default on. Turning it off stops events from this account at once; events
+        already sent stay until the 90-day purge. A student who linked under an older notice sends the version
+        they have now seen in `consentVersion`; the consent time and version are updated. Audited.
+      x-roles: [STUDENT, LECTURER, ADMIN, TA]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AnalyticsSettings" }
+      responses:
+        "200":
+          description: The caller's profile with the new setting.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+
   /students/me/passkeys:
     get:
       tags: [Passkeys]
@@ -3487,6 +3538,60 @@ components:
         lecturerName:
           type: string
           description: Teaching assistants only (B46). The lecturer they work under.
+        shareUsage:
+          type: boolean
+          description: B41. Whether this account's devices send usage events (default true).
+        consentVersion:
+          type: [string, "null"]
+          description: Students only (B41). The consent notice version the student last accepted.
+    AnalyticsEventName:
+      type: string
+      enum: [app.open, student.google_start, student.linked, student.passkey_added, student.checkin_ok, student.checkin_refused, quiz.lap_loaded, quiz.results_seen, lecturer.lecture_opened, lecturer.lap_unlocked, lecturer.run_ended, lecturer.answers_released, api.error, screen.error, stream.reconnect, push.opt_in, push.opt_out, vitals.lcp, vitals.inp, vitals.cls]
+    AnalyticsDevice:
+      type: object
+      additionalProperties: false
+      required: [class, os, browser, installed]
+      properties:
+        class: { type: string, enum: [phone, tablet, desktop] }
+        os: { type: string, enum: [android, ios, windows, macos, linux, chromeos, other] }
+        osMajor: { type: [integer, "null"], minimum: 0, maximum: 999 }
+        browser: { type: string, enum: [chrome, safari, firefox, edge, samsung, opera, other] }
+        browserMajor: { type: [integer, "null"], minimum: 0, maximum: 999 }
+        installed: { type: boolean, description: "Running as the installed app." }
+    AnalyticsEvent:
+      type: object
+      additionalProperties: false
+      required: [name, at]
+      properties:
+        name: { type: string, maxLength: 40, description: "One of AnalyticsEventName; any other is dropped." }
+        at: { type: string, format: date-time }
+        screen: { type: [string, "null"], pattern: "^[a-z0-9_./-]{1,60}$" }
+        code: { type: [string, "null"], pattern: "^[a-z0-9_./-]{1,60}$", description: "An API error code or result." }
+        durationMs: { type: [integer, "null"], minimum: 0, maximum: 3600000, description: "For CLS: the score × 1000." }
+        courseId: { type: [string, "null"], pattern: "^[0-9]{1,18}$" }
+        lectureSessionId: { type: [string, "null"], pattern: "^[0-9]{1,18}$" }
+    AnalyticsBatch:
+      type: object
+      additionalProperties: false
+      required: [sessionId, device, appVersion, events]
+      properties:
+        sessionId: { type: string, pattern: "^[A-Za-z0-9_-]{8,64}$", description: "Random per visit." }
+        device: { $ref: "#/components/schemas/AnalyticsDevice" }
+        appVersion: { type: string, pattern: "^[A-Za-z0-9._-]{1,20}$" }
+        events:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: { $ref: "#/components/schemas/AnalyticsEvent" }
+    AnalyticsSettings:
+      type: object
+      required: [shareUsage]
+      properties:
+        shareUsage: { type: boolean }
+        consentVersion:
+          type: string
+          maxLength: 20
+          description: Students only. The consent notice version they have now seen.
     StudentSettings:
       type: object
       required: [haptics]
