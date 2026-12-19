@@ -1,6 +1,6 @@
 # Visits, navigation and clicks in System health – design
 
-Date: 19 Dec 2026 · Status: **draft for the owner's approval** · Extends `2026-12-12-usage-analytics-design.md`
+Date: 19 Dec 2026 · Status: **approved by the owner, 19 Dec 2026** · Extends `2026-12-12-usage-analytics-design.md`
 (B41, B42, F61, F62).
 
 ## Why
@@ -49,8 +49,9 @@ Two names join the contract's `AnalyticsEventName`. They use the existing event 
 - Buttons are marked `data-track="checkin.submit"`, and one listener on the page reads only that attribute: never
   the button's text, an input's value or the position of the tap.
 - **Never marked:** answer options, or anything whose name would show what a person typed, chose or was marked.
-- First list (a name is left out if its button turns out not to exist):
-  - Student: `checkin.submit`, `checkin.location`, `tab.join`, `tab.quizzes`, `tab.profile`, `quiz.review`,
+- First list (each button was found in the code on 19 Dec 2026; "allow location" is the same button as check-in, so
+  it has no name of its own):
+  - Student: `checkin.submit`, `tab.join`, `tab.quizzes`, `tab.profile`, `quiz.review`,
     `install.open`, `push.allow`, `profile.signout`
   - Lecturer: `lecture.open`, `lap.unlock`, `run.end`, `answers.release`, `quiz.create`, `quiz.ai_generate`,
     `register.import`, `report.export`, `attendance.manual`

@@ -1899,3 +1899,37 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     header past the screen; it now wraps, and its hint is hidden on phones.
   - `pnpm test` 351 passed, `tsc --noEmit` clean, `pnpm build` passes. 360 px browser check: every view fits (345
     px), hidden groups and tables show, and a failed view shows its error.
+
+## F70 – Record screen views and button use
+- **Agent:** not assigned · asked for by the owner on 19 Dec 2026; design approved the same day
+- **Design:** `docs/superpowers/specs/2026-12-19-visits-and-clicks-design.md`
+- **Plan:** `docs/superpowers/plans/2026-12-19-visits-and-clicks.md`, Task 2
+- **Depends on:** B54 (live before this is released), then `pnpm gen:api`.
+- **May change:** `src/api/schema.d.ts`, `src/api/types.ts`, `src/api/health.ts` (the `visits` label),
+  `src/api/student.ts` (notice text and version), `src/observability/analytics.ts` + test, `src/StudentEntryFlow.tsx`,
+  `src/QuizPlay.tsx`, `src/student/Profile.tsx`, `src/LecturerApp.tsx`, `src/admin/AdminApp.tsx`; only a click mark and
+  its import in `src/student/CheckIn.tsx`, `src/student/StudentTabBar.tsx`, `src/StudentResults.tsx`,
+  `src/install/InstallInvite.tsx`, `src/push/Notifications.tsx`, `src/lecturer/LiveLecture.tsx`,
+  `src/lecturer/RegisterImportDialog.tsx`, `src/lecturer/RegisterPanel.tsx`, `src/lecturer/CourseFormDialog.tsx`,
+  `src/LecturerOperations.tsx`, `src/attendance/QuickMark.tsx`, `src/admin/AddStudent.tsx`,
+  `src/admin/AdminInvites.tsx`, `src/admin/AdminVenues.tsx`; this task's Status/Notes
+- **Done when:**
+  - Screen changes and the plan's 21 buttons are recorded; never typed text, button text or an answer.
+  - Students who share see the new notice once, and nothing is sent before they answer. Students who opted out aren't
+    asked; turning the switch on in Profile shows the wording and stores the new version.
+  - Views and clicks stop at 40 waiting events, so funnel and error events still fit.
+  - `pnpm test`, `pnpm build` and `tsc --noEmit` pass; 360 px.
+- **Status:** todo
+- **Notes:**
+
+## F71 – Visits tab in System health
+- **Agent:** not assigned · **Design and plan:** as F70, Task 3
+- **Depends on:** B54, F70.
+- **May change:** `src/admin/health/VisitsView.tsx` (new), `src/admin/SystemHealth.tsx`, `src/api/health.ts` + test,
+  `src/api/types.ts`, `src/admin/admin.css`, this task's Status/Notes
+- **Done when:**
+  - Visits tab: tiles, visits per day, top screens, next screens and most used buttons, with plain labels, a table for
+    each chart, and the line saying true numbers are higher. No course or lecture filter on this tab.
+  - Loading, error, empty and offline states; 360 px; `pnpm test`, `pnpm build` and `tsc --noEmit` pass.
+- **Status:** todo
+- **Notes:**
