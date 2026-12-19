@@ -120,6 +120,7 @@ export type AnalyticsBatch = Schemas["AnalyticsBatch"];
 export type AnalyticsEvent = Schemas["AnalyticsEvent"];
 export type AnalyticsDevice = Schemas["AnalyticsDevice"];
 export type AnalyticsEventName = Schemas["AnalyticsEventName"];
+export type AnalyticsClickName = Schemas["AnalyticsClickName"];
 export type AnalyticsSettings = Schemas["AnalyticsSettings"];
 export type HealthCount = Schemas["HealthCount"];
 export type HealthMetric = Schemas["HealthMetric"];

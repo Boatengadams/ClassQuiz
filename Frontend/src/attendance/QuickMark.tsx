@@ -10,6 +10,7 @@ import {
 } from "../api/lecture";
 import { Button, Card, Icon, TextInput } from "../components/Foundation";
 import { showToast } from "../components/toast";
+import { clickAttr } from "../observability/analytics";
 
 /** Layout only: this task adds no stylesheet, so the few rules live here and use the design tokens. */
 const stack: CSSProperties = { display: "grid", gap: "var(--space-3)" };
@@ -153,6 +154,7 @@ export default function QuickMark({
                 />
                 <Button
                   onClick={() => void mark()}
+                  {...clickAttr("attendance.manual")}
                   loading={busy === "mark"}
                   disabled={offline || busy !== null}
                 >

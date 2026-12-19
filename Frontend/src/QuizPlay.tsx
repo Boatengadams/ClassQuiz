@@ -1,4 +1,4 @@
-import { track } from "./observability/analytics";
+import { track, trackScreen } from "./observability/analytics";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Button,
@@ -277,6 +277,15 @@ function QuestionScreen({
   );
 }
 
+/** F70: the screen names recorded; loading, saving and problem screens aren't. */
+const SCREEN_VIEWS: Partial<Record<Screen["name"], string>> = {
+  question: "quiz/question",
+  "lap-ranking": "quiz/ranking",
+  waiting: "quiz/waiting",
+  results: "quiz/results",
+  review: "quiz/review",
+};
+
 /**
  * One student's play of a quiz run: laps in the server's order, answers sent until acknowledged, lap unlocks and the
  * end of the run from the event stream (no polling).
@@ -302,6 +311,12 @@ export default function QuizPlayFlow({
   const [review, setReview] = useState<PlayReviewQuestion[]>([]);
   const [live, setLive] = useState(true);
   const [resultCheck, setResultCheck] = useState(0);
+
+  // F70: which part of the quiz is open (never which question or answer)
+  useEffect(() => {
+    const name = SCREEN_VIEWS[screen.name];
+    if (name) trackScreen(name);
+  }, [screen.name]);
 
   const queue = useRef(new AnswerQueue());
   const flushing = useRef<Promise<boolean> | null>(null);

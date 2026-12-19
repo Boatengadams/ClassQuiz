@@ -31,8 +31,13 @@ import { AnswerReviewScreen, FinalResultsScreen } from "../StudentResults";
 import { SignInLayout, SignInMessage } from "./SignInParts";
 import InstallInvite from "../install/InstallInvite";
 import { PushSettings } from "../push/Notifications";
-import { studentRequest } from "../api/student";
-import { SHARE_USAGE_HINT, saveUsageSharing } from "../observability/analytics";
+import { CONSENT_VERSION, USAGE_PARAGRAPH, studentRequest } from "../api/student";
+import {
+  SHARE_USAGE_HINT,
+  clickAttr,
+  saveUsageSharing,
+  trackScreen,
+} from "../observability/analytics";
 
 type Load<T> =
   | { state: "loading" }
@@ -60,6 +65,7 @@ export default function Profile({
   offline,
   section,
   tabs,
+  onUsageSaved,
   onSignOut,
 }: {
   user: StudentUser;
@@ -68,6 +74,8 @@ export default function Profile({
   section: "profile" | "quizzes";
   /** The bottom bar, shown with the lists (not over results or review). */
   tabs?: ReactNode;
+  /** F70: the saved "Share usage data" setting and the notice version they have accepted. */
+  onUsageSaved: (shareUsage: boolean, consentVersion: string | null | undefined) => void;
   onSignOut: () => void;
 }) {
   const [courses, setCourses] = useState<Load<StudentCourse>>({ state: "loading" });
@@ -86,6 +94,14 @@ export default function Profile({
   const [removeBusy, setRemoveBusy] = useState(false);
   const [removeProblem, setRemoveProblem] = useState("");
   const vibrates = canVibrate();
+  // F70: they haven't accepted the current notice, so its wording is shown with the switch
+  const oldNotice = user.consentVersion !== CONSENT_VERSION;
+
+  useEffect(() => {
+    if (view.name === "result") trackScreen("quiz/results");
+    else if (view.name === "review") trackScreen("quiz/review");
+    else trackScreen(section === "quizzes" ? "my-quizzes" : "profile");
+  }, [view.name, section, user.shareUsage, user.consentVersion]);
 
   async function removeDevice() {
     if (!removing || removeBusy) return;
@@ -125,8 +141,10 @@ export default function Profile({
     setShareUsage(on);
     setSavingUsage(true);
     try {
-      const saved = await saveUsageSharing(studentRequest, on);
+      // turning it on accepts the notice shown under the switch
+      const saved = await saveUsageSharing(studentRequest, on, on ? CONSENT_VERSION : undefined);
       setShareUsage(saved.shareUsage !== false);
+      onUsageSaved(saved.shareUsage !== false, on ? CONSENT_VERSION : user.consentVersion);
     } catch (error) {
       setShareUsage(!on);
       setUsageProblem(settingsErrorMessage(error));
@@ -215,7 +233,12 @@ export default function Profile({
               <p>
                 Index number <strong className="signin-index">{user.indexNumber}</strong>
               </p>
-              <Button variant="ghost" size="sm" onClick={onSignOut}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={onSignOut}
+                {...clickAttr("profile.signout")}
+              >
                 Sign out
               </Button>
             </section>
@@ -328,6 +351,7 @@ export default function Profile({
                   <span />
                 </span>
               </label>
+              {oldNotice && <p className="profile-setting__hint">{USAGE_PARAGRAPH}</p>}
               {usageProblem && <SignInMessage>{usageProblem}</SignInMessage>}
             </section>
             <section className="profile-section" aria-labelledby="install-classquiz">

@@ -12,6 +12,7 @@ import type { Invite, InviteCreated, LecturerAccount } from "../api/types";
 import { Button, EmptyState, Icon, TextInput } from "../components/Foundation";
 import Modal from "../components/Modal";
 import { SkeletonList } from "../components/Skeleton";
+import { clickAttr } from "../observability/analytics";
 
 type List =
   | { state: "loading" }
@@ -160,7 +161,12 @@ export default function AdminInvites() {
             setEmailError("");
           }}
         />
-        <Button type="submit" loading={creating} disabled={creating}>
+        <Button
+          type="submit"
+          loading={creating}
+          disabled={creating}
+          {...clickAttr("lecturer.invite")}
+        >
           Create invite
         </Button>
       </form>

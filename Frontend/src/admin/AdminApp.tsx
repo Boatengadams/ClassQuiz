@@ -23,6 +23,8 @@ import {
   setUsageSharing,
   startAnalytics,
   track,
+  screenOf,
+  trackScreen,
 } from "../observability/analytics";
 
 const AdminVenues = lazy(() => import("./AdminVenues"));
@@ -92,6 +94,10 @@ export default function AdminApp() {
     startAnalytics();
     track("app.open");
   }, [adminId]);
+  // F70: a fixed name per page, with any id replaced
+  useEffect(() => {
+    if (adminId) trackScreen(screenOf(adminPath("id" in route ? { ...route, id: "0" } : route)));
+  }, [adminId, admin?.shareUsage, route]);
 
   async function signOut() {
     await logout().catch(() => undefined);

@@ -408,7 +408,9 @@ export interface paths {
         /**
          * A batch of usage events from this device
          * @description Pseudonymous: events are stored against a random analytics ID, never the account. Only the fields below,
-         *     only names on the list; an event with an unknown `name` is dropped, the rest kept. Nothing is stored when
+         *     only names on the list; an event with an unknown `name` is dropped, the rest kept. `screen.view` (the person's
+         *     screen changed) needs a `screen`, and `ui.click` (a listed button was used) a `code` from AnalyticsClickName;
+         *     without it they are dropped, and neither keeps a course or lecture id (B54). Nothing is stored when
          *     the caller's `shareUsage` is off (still 204, so the app needn't know). Raw events are kept 90 days and are
          *     deleted with the account's analytics ID when a student is unlinked or a TA removed. Limited to 30 batches a
          *     minute per account.
@@ -531,9 +533,29 @@ export interface paths {
         };
         /**
          * Devices and usage
-         * @description OS and browser family shares, installed app vs browser, push opt-in, and events per weekday and hour (UTC).
+         * @description OS and browser family shares, installed app vs browser, push opt-in, and events per weekday and hour (UTC; without `screen.view` and `ui.click`).
          */
         get: operations["healthDevices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/health/visits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Visits, navigation and clicks
+         * @description Signed-in people who share usage data. A visit is a run of one account's screen views with no gap of 30 minutes or more; it belongs to the day it started (UTC). Any group with 1 to 4 accounts behind it is hidden.
+         */
+        get: operations["healthVisits"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2256,7 +2278,12 @@ export interface components {
             consentVersion?: string | null;
         };
         /** @enum {string} */
-        AnalyticsEventName: "app.open" | "student.google_start" | "student.linked" | "student.passkey_added" | "student.checkin_ok" | "student.checkin_refused" | "quiz.lap_loaded" | "quiz.results_seen" | "lecturer.lecture_opened" | "lecturer.lap_unlocked" | "lecturer.run_ended" | "lecturer.answers_released" | "api.error" | "screen.error" | "stream.reconnect" | "push.opt_in" | "push.opt_out" | "vitals.lcp" | "vitals.inp" | "vitals.cls";
+        AnalyticsEventName: "app.open" | "student.google_start" | "student.linked" | "student.passkey_added" | "student.checkin_ok" | "student.checkin_refused" | "quiz.lap_loaded" | "quiz.results_seen" | "lecturer.lecture_opened" | "lecturer.lap_unlocked" | "lecturer.run_ended" | "lecturer.answers_released" | "api.error" | "screen.error" | "stream.reconnect" | "push.opt_in" | "push.opt_out" | "vitals.lcp" | "vitals.inp" | "vitals.cls" | "screen.view" | "ui.click";
+        /**
+         * @description The only buttons a `ui.click` may name (B54). Never an answer option or anything a person typed.
+         * @enum {string}
+         */
+        AnalyticsClickName: "checkin.submit" | "tab.join" | "tab.quizzes" | "tab.profile" | "quiz.review" | "install.open" | "push.allow" | "profile.signout" | "lecture.open" | "lap.unlock" | "run.end" | "answers.release" | "quiz.create" | "quiz.ai_generate" | "register.import" | "report.export" | "attendance.manual" | "student.add" | "lecturer.invite" | "venue.save" | "course.create";
         AnalyticsDevice: {
             /** @enum {string} */
             class: "phone" | "tablet" | "desktop";
@@ -2275,7 +2302,7 @@ export interface components {
             /** Format: date-time */
             at: string;
             screen?: string | null;
-            /** @description An API error code or result. */
+            /** @description An API error code or result; for `ui.click`, an AnalyticsClickName. */
             code?: string | null;
             /** @description For CLS: the score × 1000. */
             durationMs?: number | null;
@@ -2302,7 +2329,7 @@ export interface components {
         };
         HealthMetric: {
             /** @enum {string} */
-            key: "activeAccounts" | "checkIns" | "refusals" | "errors" | "apiP95Ms" | "uptimePercent";
+            key: "activeAccounts" | "visits" | "checkIns" | "refusals" | "errors" | "apiP95Ms" | "uptimePercent";
             /** @description null when `fewerThan5`, or nothing measured yet */
             today: number | null;
             /** @description Median of the same weekday in the last 4 weeks; null without history. */
@@ -2411,6 +2438,39 @@ export interface components {
             pushSubscribed: components["schemas"]["HealthCount"];
             activeAccounts: components["schemas"]["HealthCount"];
             hourly: components["schemas"]["HealthHour"][];
+        };
+        HealthVisitScreen: {
+            screen: string;
+            views: components["schemas"]["HealthCount"];
+            accounts: components["schemas"]["HealthCount"];
+            /** @description Typical time until the next screen of the same visit; null when fewer than 5 accounts have one. */
+            medianMs: number | null;
+            visitsEnded: components["schemas"]["HealthCount"];
+        };
+        HealthNextScreen: {
+            from: string;
+            to: string;
+            count: components["schemas"]["HealthCount"];
+        };
+        HealthClick: {
+            name: components["schemas"]["AnalyticsClickName"];
+            count: components["schemas"]["HealthCount"];
+            accounts: components["schemas"]["HealthCount"];
+        };
+        HealthVisits: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            visits: components["schemas"]["HealthCount"];
+            people: components["schemas"]["HealthCount"];
+            /** @description null without visits, or when they are hidden */
+            viewsPerVisit: number | null;
+            /** @description Visits started on each day. */
+            days: components["schemas"]["HealthDay"][];
+            screens: components["schemas"]["HealthVisitScreen"][];
+            nextScreens: components["schemas"]["HealthNextScreen"][];
+            clicks: components["schemas"]["HealthClick"][];
         };
         HealthAlert: {
             id: string;
@@ -4484,6 +4544,37 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
+    healthVisits: {
+        parameters: {
+            query?: {
+                /** @description First day (UTC), at most 90 days back. Default 6 days before `to`. */
+                from?: components["parameters"]["HealthFrom"];
+                /** @description Last day (UTC), not before `from` and not in the future. Default today. */
+                to?: components["parameters"]["HealthTo"];
+                device?: components["parameters"]["HealthDevice"];
+                /** @description true = the installed app only, false = the browser only. */
+                installed?: components["parameters"]["HealthInstalled"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counts and timings only. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthVisits"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     healthAlerts: {
         parameters: {
             query?: never;
@@ -5781,7 +5872,22 @@ export interface operations {
             404: components["responses"]["ClassNotFound"];
             413: components["responses"]["FileTooLarge"];
             415: components["responses"]["UnsupportedFileType"];
-            429: components["responses"]["RateLimited"];
+            /**
+             * @description `rate_limited`: this caller's 10 attempts an hour to put a ref on a linked student's index are spent.
+             *     An import whose file has linked students uses 1 attempt, plus 1 for each wrong ref of a linked student
+             *     (`ref_mismatch_linked`); right refs use no more. With no attempt left it is refused before any ref is
+             *     checked; if the attempts run out during the import, nothing is saved. Wrong refs and refused imports are
+             *     audited.
+             */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     addExistingClassMembers: {
@@ -6029,8 +6135,11 @@ export interface operations {
             413: components["responses"]["FileTooLarge"];
             415: components["responses"]["UnsupportedFileType"];
             /**
-             * @description `rate_limited`: more than 10 attempts in an hour by this caller to put a ref on a linked student's index,
-             *     right or wrong (so the limit can't be used to test refs). Wrong refs and refused attempts are audited.
+             * @description `rate_limited`: this caller's 10 attempts an hour to put a ref on a linked student's index are spent.
+             *     An import whose file has linked students uses 1 attempt, plus 1 for each wrong ref of a linked student
+             *     (`ref_mismatch_linked`); right refs use no more. With no attempt left it is refused before any ref is
+             *     checked; if the attempts run out during the import, nothing is saved. Wrong refs and refused imports are
+             *     audited.
              */
             429: {
                 headers: {

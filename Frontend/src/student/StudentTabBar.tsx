@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Icon, type IconName } from "../components/Foundation";
+import { clickAttr } from "../observability/analytics";
 
 export type StudentTab = "join" | "quizzes" | "profile";
 
@@ -42,6 +43,7 @@ export default function StudentTabBar({
           className={tab.id === active ? "is-active" : ""}
           aria-current={tab.id === active ? "page" : undefined}
           onClick={() => onSelect(tab.id)}
+          {...clickAttr(`tab.${tab.id}`)}
         >
           <Icon name={tab.icon} size={22} />
           <span>{tab.label}</span>

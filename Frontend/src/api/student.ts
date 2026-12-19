@@ -26,13 +26,14 @@ export type StudentUser = User & {
 };
 
 /** The notice shown at linking; its version is stored with the consent (Act 843). */
-export const CONSENT_VERSION = "2026-12-usage";
+export const CONSENT_VERSION = "2026-12-clicks";
 
-/** B41/F61: the consent notice's usage-data paragraph (also shown once to students who linked earlier). */
+/** B41/F61/F70: the consent notice's usage-data paragraph (also shown once to students who linked earlier). */
 export const USAGE_PARAGRAPH =
-  "To keep ClassQuiz working well, it records how the app is used: which screens load, how long they take and " +
-  "which errors happen. These records carry a random ID, not your name, index number or location, and are " +
-  "deleted after 90 days. You can turn this off in Profile under Share usage data.";
+  "To keep ClassQuiz working well, it records how the app is used: which screens you open, which main buttons you " +
+  "tap, how long things take and which errors happen. It never records what you type or your quiz answers here. " +
+  "These records carry a random ID, not your name, index number or location, and are deleted after 90 days. You can " +
+  "turn this off in Profile under Share usage data.";
 
 let studentToken: string | null = null;
 

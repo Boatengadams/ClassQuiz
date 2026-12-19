@@ -8,6 +8,7 @@ import { defaultRange, downloadAttendance, getQuizReport, listCourseRuns, percen
 import LiveLecture from "./lecturer/LiveLecture";
 import { generate } from "lean-qr";
 import { toSvgPath } from "lean-qr/extras/svg";
+import { clickAttr } from "./observability/analytics";
 
 type SessionView="list"|"setup"|"live";
 function SessionQrCode({pin}:{pin:string}){
@@ -195,7 +196,11 @@ export function ReportsScreen() {
                   </label>
                 ))}
               </fieldset>
-              <Button disabled={!courseId || !!problem || exporting} onClick={() => void download()}>
+              <Button
+                disabled={!courseId || !!problem || exporting}
+                onClick={() => void download()}
+                {...clickAttr("report.export")}
+              >
                 <Icon name="chart" size={18} />
                 {exporting ? "Preparing…" : "Download attendance"}
               </Button>

@@ -1901,7 +1901,7 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     px), hidden groups and tables show, and a failed view shows its error.
 
 ## F70 – Record screen views and button use
-- **Agent:** not assigned · asked for by the owner on 19 Dec 2026; design approved the same day
+- **Agent:** Claude session · asked for by the owner on 19 Dec 2026; design approved the same day
 - **Design:** `docs/superpowers/specs/2026-12-19-visits-and-clicks-design.md`
 - **Plan:** `docs/superpowers/plans/2026-12-19-visits-and-clicks.md`, Task 2
 - **Depends on:** B54 (live before this is released), then `pnpm gen:api`.
@@ -1919,8 +1919,19 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     asked; turning the switch on in Profile shows the wording and stores the new version.
   - Views and clicks stop at 40 waiting events, so funnel and error events still fit.
   - `pnpm test`, `pnpm build` and `tsc --noEmit` pass; 360 px.
-- **Status:** todo
+- **Status:** done (release only after B54 is live)
 - **Notes:**
+  - The types come from B54's contract as it stood on 19 Dec 2026, before B54 was committed. Run `pnpm gen:api` again
+    once it is, and expect no change.
+  - New in `analytics.ts`: `trackScreen` (one view until the screen changes), `clickAttr` (the mark) and one click
+    listener that reads only the mark. Both event kinds stop at 40 waiting events.
+  - Lecturer and admin screens use a fixed name per page, not the address, so a mistyped id can't be recorded.
+  - Signing out now sends what is waiting first; otherwise the sign-out tap would always be lost.
+  - Profile reports the saved switch back to the student flow, so the switch and the notice stay right after changing
+    tabs (before, the switch showed its old value until a reload).
+  - `pnpm test` 357 passed, `tsc --noEmit` clean, `pnpm build` passes. Browser check at 360 px with a made-up API:
+    nothing sent before the notice is answered; a tapped answer and the question text are never sent; an opted-out
+    student sees no notice, and turning the switch on stores `2026-12-clicks`. Not checked against the real backend.
 
 ## F71 – Visits tab in System health
 - **Agent:** not assigned · **Design and plan:** as F70, Task 3

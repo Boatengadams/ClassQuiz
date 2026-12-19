@@ -89,6 +89,7 @@ export function heatLevel(value: number, max: number): number {
 
 export const METRIC_LABELS: Record<HealthMetric["key"], string> = {
   activeAccounts: "Active accounts",
+  visits: "Visits",
   checkIns: "Check-ins",
   refusals: "Check-in refusals",
   errors: "Errors",

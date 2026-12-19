@@ -9,6 +9,7 @@ import { SAMPLE_REGISTER_CSV, previewCsv, type CsvPreview } from "../api/registe
 import type { ImportReport } from "../api/types";
 import { Button } from "../components/Foundation";
 import Modal from "../components/Modal";
+import { clickAttr } from "../observability/analytics";
 
 type Step =
   | { step: "choose"; error?: string }
@@ -159,6 +160,7 @@ export default function RegisterImportDialog({
                 loading={state.uploading}
                 disabled={state.preview.missing.length > 0 || state.preview.rowCount === 0}
                 onClick={() => void upload()}
+                {...clickAttr("register.import")}
               >
                 Import {state.preview.rowCount} {state.preview.rowCount === 1 ? "row" : "rows"}
               </Button>

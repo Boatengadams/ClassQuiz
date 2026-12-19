@@ -16,6 +16,7 @@ import {
   type Venue,
   type VenueFormErrors,
 } from "./venueGeo";
+import { clickAttr } from "../observability/analytics";
 
 const VenueMap = lazy(() => import("./VenueMap"));
 
@@ -292,7 +293,12 @@ export default function AdminVenues({ offline }: { offline: boolean }) {
                 Delete venue
               </Button>
             )}
-            <Button type="submit" loading={saving} disabled={saving || offline}>
+            <Button
+              type="submit"
+              loading={saving}
+              disabled={saving || offline}
+              {...clickAttr("venue.save")}
+            >
               {draft.id ? "Save changes" : "Create venue"}
             </Button>
           </div>

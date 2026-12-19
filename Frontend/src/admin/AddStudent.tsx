@@ -10,6 +10,7 @@ import type { Course, SchoolClass } from "../api/types";
 import { Button, Icon, TextInput } from "../components/Foundation";
 import Modal from "../components/Modal";
 import { showToast } from "../components/toast";
+import { clickAttr } from "../observability/analytics";
 
 type Props = {
   open: boolean;
@@ -96,7 +97,7 @@ export default function AddStudent({ open, courses, classes, onClose, onAdded }:
           <Button variant="secondary" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button type="submit" form={formId} loading={busy}>
+          <Button type="submit" form={formId} loading={busy} {...clickAttr("student.add")}>
             {busy ? "Adding" : "Add student"}
           </Button>
         </>

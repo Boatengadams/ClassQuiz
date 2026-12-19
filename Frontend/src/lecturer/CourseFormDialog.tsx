@@ -11,6 +11,7 @@ import { listVenueOptions } from "../api/lecture";
 import type { Course, LecturerAccount, VenueRecord } from "../api/types";
 import { Button, TextInput } from "../components/Foundation";
 import Modal from "../components/Modal";
+import { clickAttr } from "../observability/analytics";
 
 type Props = {
   /** The course to edit, or undefined to create one. */
@@ -209,7 +210,7 @@ export default function CourseFormDialog({ course, admin = false, onClose, onSav
               Open the course
             </Button>
           ) : (
-            <Button type="submit" loading={saving}>
+            <Button type="submit" loading={saving} {...(course ? {} : clickAttr("course.create"))}>
               {course ? "Save course" : "Create course"}
             </Button>
           )}

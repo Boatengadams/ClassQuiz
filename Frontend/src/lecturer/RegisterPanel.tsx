@@ -11,6 +11,7 @@ import { Button, EmptyState, Icon, TextInput } from "../components/Foundation";
 import Modal from "../components/Modal";
 import { SkeletonList } from "../components/Skeleton";
 import { ToastItem, ToastRegion } from "../components/Toast";
+import { clickAttr } from "../observability/analytics";
 import RegisterImportDialog from "./RegisterImportDialog";
 
 const PAGE_SIZE = 50;
@@ -416,7 +417,7 @@ function RowDialog({
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" loading={saving}>
+          <Button type="submit" loading={saving} {...(row ? {} : clickAttr("student.add"))}>
             {row ? "Save changes" : "Add student"}
           </Button>
         </div>

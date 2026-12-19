@@ -15,7 +15,7 @@ import StudentTabBar, { type StudentTab } from "./student/StudentTabBar";
 import "./student-flow.css";
 import { PushPermissionCard } from "./push/Notifications";
 import { CONSENT_VERSION, USAGE_PARAGRAPH, studentRequest } from "./api/student";
-import { saveUsageSharing, startAnalytics, track } from "./observability/analytics";
+import { flush, saveUsageSharing, startAnalytics, track, trackScreen } from "./observability/analytics";
 import { turnOffPushBeforeSignOut } from "./api/push";
 
 export function StudentLayout({
@@ -72,6 +72,12 @@ export default function StudentEntryFlow() {
 
   // F69: no "new version" bar while a quiz is open; it shows again once the student leaves the quiz.
   const inQuiz = screen.name === "quiz";
+  // F70: the quiz and Profile name their own screens. Runs again when sharing turns on, so this one is counted.
+  useEffect(() => {
+    if (user && (screen.name === "check-in" || screen.name === "checked-in"))
+      trackScreen(screen.name);
+  }, [screen.name, user?.id, user?.shareUsage, user?.consentVersion]);
+
   useEffect(() => (inQuiz ? holdUpdate() : undefined), [inQuiz]);
 
   useEffect(() => {
@@ -231,7 +237,11 @@ export default function StudentEntryFlow() {
             offline={offline}
             section={screen.section}
             tabs={tabs(screen.section)}
+            onUsageSaved={(shareUsage, consentVersion) =>
+              setUser((u) => u && { ...u, shareUsage, consentVersion })
+            }
             onSignOut={() => {
+              flush(); // what is waiting, while the sign-in still works
               void turnOffPushBeforeSignOut(studentRequest)
                 .finally(() => signOutStudent())
                 .finally(() => window.location.replace("/"));
@@ -242,7 +252,7 @@ export default function StudentEntryFlow() {
     default:
       return (
         <>
-          {user && user.consentVersion !== CONSENT_VERSION && (
+          {user && user.shareUsage !== false && user.consentVersion !== CONSENT_VERSION && (
             <UsageNotice
               offline={offline}
               onAnswered={(shareUsage) =>
@@ -275,7 +285,7 @@ export default function StudentEntryFlow() {
 }
 
 /**
- * F61: shown once to a student who linked under an older notice. Either answer accepts the current notice
+ * F61: shown once to a sharing student who linked under an older notice (F70: not to one who opted out). Either answer accepts the current notice
  * (stored with B41's settings call); they can change the switch later in Profile.
  */
 function UsageNotice({

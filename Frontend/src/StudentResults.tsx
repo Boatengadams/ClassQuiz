@@ -4,6 +4,7 @@ import { celebrates, countdownText, initials, showsPodium, topPercent } from "./
 import { StudentLayout } from "./StudentEntryFlow";
 import { formatDuration, ordinal, percent } from "./api/play";
 import type { PlayReviewQuestion, RunRanking, RunRankRow, StudentResult } from "./api/types";
+import { clickAttr } from "./observability/analytics";
 import "./student-results.css";
 
 // ── F41: icons the shared set doesn't have (decorative; the text beside them says the same) ──
@@ -410,7 +411,11 @@ export function FinalResultsScreen({
       offline={offline}
       action={
         <div className="result-actions">
-          <Button onClick={onReview} disabled={!result?.answersReleased}>
+          <Button
+            onClick={onReview}
+            disabled={!result?.answersReleased}
+            {...clickAttr("quiz.review")}
+          >
             Review answers
           </Button>
           <Button variant="ghost" onClick={onDone}>

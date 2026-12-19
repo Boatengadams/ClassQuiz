@@ -1,4 +1,4 @@
-import { track } from "../observability/analytics";
+import { clickAttr, track } from "../observability/analytics";
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import QuickMark from "../attendance/QuickMark";
 import { Button, Card, Icon } from "../components/Foundation";
@@ -322,7 +322,7 @@ function OpenLecture({ onOpened }: { onOpened: (session: LectureSession) => void
               {message}
             </p>
           )}
-          <Button type="submit" loading={sending}>
+          <Button type="submit" loading={sending} {...clickAttr("lecture.open")}>
             Open check-in
           </Button>
         </form>
@@ -596,6 +596,11 @@ function LiveView({ session, onNew }: { session: LectureSession; onNew: () => vo
                       loading={busy === action.kind}
                       disabled={busy !== null || connection === "error"}
                       onClick={() => doAction(action)}
+                      {...(action.kind === "unlock"
+                        ? clickAttr("lap.unlock")
+                        : action.kind === "release"
+                          ? clickAttr("answers.release")
+                          : {})}
                     >
                       {action.kind === "unlock"
                         ? `Open lap ${action.lap} now`
@@ -746,6 +751,7 @@ function LiveView({ session, onNew }: { session: LectureSession; onNew: () => vo
             <Button
               variant="danger"
               loading={busy === "end"}
+              {...clickAttr("run.end")}
               onClick={() =>
                 runId &&
                 void act("end", async () => {

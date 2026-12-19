@@ -6,6 +6,7 @@ import type {
   AnalyticsSettings,
   User,
   AnalyticsBatch,
+  AnalyticsClickName,
   AnalyticsDevice,
   AnalyticsEvent,
   AnalyticsEventName,
@@ -20,6 +21,8 @@ import type {
 
 export const FLUSH_MS = 10_000;
 export const MAX_QUEUE = 50;
+/** F70: screen views and clicks stop here, so funnel and error events still fit. */
+export const LOW_PRIORITY_MAX = 40;
 const TOKEN = /^[a-z0-9_./-]{1,60}$/;
 
 type Fields = {
@@ -36,6 +39,8 @@ let sharing: boolean | null = null;
 let queue: AnalyticsEvent[] = [];
 let timer: ReturnType<typeof setTimeout> | null = null;
 let sessionId = randomId();
+/** F70: the last screen recorded, so staying on a screen is one view. */
+let lastScreen: string | null = null;
 
 const defaultTransport: Transport = (body, token) => {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -146,6 +151,7 @@ export function setUsageSharing(on: boolean | null | undefined) {
   sharing = on ?? null;
   if (sharing !== true) {
     queue = [];
+    lastScreen = null;
     if (timer) clearTimeout(timer);
     timer = null;
   }
@@ -175,12 +181,17 @@ export async function saveUsageSharing(
 }
 
 /** One line under the switch. */
-export const SHARE_USAGE_HINT = "Anonymous speed and error records, kept 90 days.";
+export const SHARE_USAGE_HINT = 
+  "Anonymous records of screens, buttons, speed and errors, kept 90 days.";
 
-/** Records one event (dropped when sharing is off or unknown, offline, or the queue is full). */
-export function track(name: AnalyticsEventName, fields: Fields = {}) {
-  if (sharing !== true || (typeof navigator !== "undefined" && !navigator.onLine)) return;
-  if (queue.length >= MAX_QUEUE) return;
+/**
+ * Records one event (dropped when sharing is off or unknown, offline, or the queue is full). True when it was
+ * queued.
+ */
+export function track(name: AnalyticsEventName, fields: Fields = {}): boolean {
+  if (sharing !== true || (typeof navigator !== "undefined" && !navigator.onLine)) return false;
+  const low = name === "screen.view" || name === "ui.click";
+  if (queue.length >= (low ? LOW_PRIORITY_MAX : MAX_QUEUE)) return false;
   const event: AnalyticsEvent = { name, at: new Date().toISOString() };
   const screen = token(fields.screen) ?? screenOf(globalThis.location?.pathname ?? "/");
   event.screen = screen;
@@ -193,6 +204,23 @@ export function track(name: AnalyticsEventName, fields: Fields = {}) {
     event.lectureSessionId = fields.lectureSessionId;
   queue.push(event);
   timer ??= setTimeout(flush, FLUSH_MS);
+  return true;
+}
+
+/** F70: the signed-in person's screen changed. `screen` is a fixed name, never anything they typed. */
+export function trackScreen(screen: string): void {
+  if (screen !== lastScreen && track("screen.view", { screen })) lastScreen = screen;
+}
+
+/** F70: marks a button whose use is counted. Never put it on an answer option. */
+export const clickAttr = (name: AnalyticsClickName) => ({ "data-track": name });
+
+/** F70: counts a tap on a marked button. Reads only the mark: no text, value or position. */
+export function onTrackedClick(event: { target: unknown }): void {
+  const target = event.target as Partial<Element> | null;
+  if (typeof target?.closest !== "function") return;
+  const name = token(target.closest("[data-track]")?.getAttribute("data-track"));
+  if (name) track("ui.click", { code: name });
 }
 
 /** Sends what is waiting, if anything (and only while sharing is on and online). */
@@ -215,7 +243,7 @@ export function flush() {
 
 let started = false;
 
-/** Once per page: sends on page hide, and reports LCP, INP and CLS once each. */
+/** Once per page: sends on page hide, counts marked buttons, and reports LCP, INP and CLS once each. */
 export function startAnalytics() {
   if (started || typeof window === "undefined") return;
   started = true;
@@ -224,6 +252,7 @@ export function startAnalytics() {
   };
   document.addEventListener("visibilitychange", hidden);
   window.addEventListener("pagehide", flush);
+  document.addEventListener("click", onTrackedClick, true);
   void import("web-vitals")
     .then(({ onLCP, onINP, onCLS }) => {
       const report = (name: AnalyticsEventName, scale: number) => (metric: Metric) =>

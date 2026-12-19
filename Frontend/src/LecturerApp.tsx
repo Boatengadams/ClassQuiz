@@ -82,10 +82,12 @@ import { showToast } from "./components/toast";
 import InstallInvite from "./install/InstallInvite";
 import {
   SHARE_USAGE_HINT,
+  clickAttr,
   saveUsageSharing,
   setUsageSharing,
   startAnalytics,
   track,
+  trackScreen,
 } from "./observability/analytics";
 
 type LecturerPage =
@@ -120,6 +122,19 @@ function parseLecturerRoute(): { page: LecturerPage; id?: string } {
   if (match) return { page: "editor", id: decodeURIComponent(match[1]) };
   return { page: "quizzes" };
 }
+
+/** F70: the names recorded when a page opens. */
+const LECTURER_SCREENS: Record<Exclude<LecturerPage, "login">, string> = {
+  quizzes: "lecturer/quizzes",
+  editor: "lecturer/quizzes/id",
+  sessions: "lecturer/sessions",
+  reports: "lecturer/reports",
+  courses: "lecturer/courses",
+  course: "lecturer/courses/id",
+  classes: "lecturer/classes",
+  class: "lecturer/classes/id",
+  assistants: "lecturer/assistants",
+};
 
 function navigate(path: string) {
   window.history.pushState({}, "", path);
@@ -748,7 +763,7 @@ function NewQuizDialog({
             <Button type="button" variant="secondary" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" loading={saving}>
+            <Button type="submit" loading={saving} {...clickAttr("quiz.create")}>
               Create quiz
             </Button>
           </div>
@@ -1097,7 +1112,12 @@ function AIQuestionGeneratorDialog({
           <Button variant="secondary" onClick={onClose} disabled={loading}>
             Cancel
           </Button>
-          <Button onClick={generate} loading={loading} disabled={capReached || room === 0}>
+          <Button
+            onClick={generate}
+            loading={loading}
+            disabled={capReached || room === 0}
+            {...clickAttr("quiz.ai_generate")}
+          >
             <Icon name="sparkles" size={18} />
             {loading ? "Drafting questions" : "Draft questions"}
           </Button>
@@ -2067,6 +2087,10 @@ export default function LecturerPrototype() {
     startAnalytics();
     track("app.open");
   }, [userId]);
+  // F70: a fixed name per page, never the id in the address
+  useEffect(() => {
+    if (userId && route.page !== "login") trackScreen(LECTURER_SCREENS[route.page]);
+  }, [userId, user?.shareUsage, route.page]);
   const [quizzes, setQuizzes] = useState<QuizSummary[]>([]);
   const [flags, setFlags] = useState<LecturerFlags>({ ...initialFlags, loading: true });
   const [actionError, setActionError] = useState("");

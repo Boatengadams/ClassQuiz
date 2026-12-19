@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Button } from "../components/Foundation";
 import { installMode } from "./platform";
 import { hasInstallPrompt, showInstallPrompt } from "./prompt";
+import { clickAttr } from "../observability/analytics";
 
 const DISMISSED = "classquiz-install-invite";
 
@@ -59,7 +60,11 @@ export default function InstallInvite({ always = false }: { always?: boolean }) 
         {mode === "firefox" && "To install, open ClassQuiz in Chrome or Edge."}
       </p>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        {promptMode && <Button onClick={() => void showInstallPrompt()}>Install ClassQuiz</Button>}
+        {promptMode && (
+          <Button onClick={() => void showInstallPrompt()} {...clickAttr("install.open")}>
+            Install ClassQuiz
+          </Button>
+        )}
         {!always && (
           <Button
             variant="ghost"

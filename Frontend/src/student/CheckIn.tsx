@@ -1,4 +1,4 @@
-import { track } from "../observability/analytics";
+import { clickAttr, track } from "../observability/analytics";
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button, Icon, TextInput } from "../components/Foundation";
 import { ApiError } from "../api/client";
@@ -270,7 +270,13 @@ export default function CheckIn({
         offline={offline}
         corner={corner}
         action={
-          <Button type="submit" form="checkin-form" loading={sending} disabled={offline}>
+          <Button
+            type="submit"
+            form="checkin-form"
+            loading={sending}
+            disabled={offline}
+            {...clickAttr("checkin.submit")}
+          >
             {label}
           </Button>
         }

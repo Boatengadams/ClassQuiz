@@ -8,6 +8,7 @@ import {
   unsubscribePush,
   type PushRequester,
 } from "../api/push";
+import { clickAttr } from "../observability/analytics";
 
 const ASKED = "classquiz-push-permission";
 
@@ -60,6 +61,7 @@ export function PushPermissionCard({ requester }: { requester: PushRequester }) 
       {problem && <p role="alert">{problem}</p>}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <Button
+          {...clickAttr("push.allow")}
           loading={busy}
           onClick={() => {
             setBusy(true);

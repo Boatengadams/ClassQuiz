@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FLUSH_MS,
+  LOW_PRIORITY_MAX,
   MAX_QUEUE,
   deviceOf,
   flush,
@@ -8,9 +9,12 @@ import {
   resetAnalyticsForTests,
   screenOf,
   setUsageSharing,
+  clickAttr,
+  onTrackedClick,
   token,
   track,
   trackApiError,
+  trackScreen,
   usageSharing,
 } from "./analytics";
 import { CONSENT_VERSION, restoreStudent, signOutStudent } from "../api/student";
@@ -115,6 +119,64 @@ describe("batching", () => {
   });
 });
 
+describe("screens and clicks", () => {
+  const button = (name: string | null) => ({
+    closest: () => (name === null ? null : { getAttribute: () => name }),
+    textContent: "Ama Owusu",
+    value: "7012345",
+  });
+
+  it("records a screen once until it changes", () => {
+    setUsageSharing(true);
+    for (const s of ["quiz/question", "quiz/question", "quiz/results", "quiz/question"])
+      trackScreen(s);
+    expect(peekQueueForTests().map((e) => [e.name, e.screen])).toEqual([
+      ["screen.view", "quiz/question"],
+      ["screen.view", "quiz/results"],
+      ["screen.view", "quiz/question"],
+    ]);
+  });
+
+  it("records the current screen once sharing turns on", () => {
+    trackScreen("check-in");
+    expect(peekQueueForTests()).toEqual([]);
+    setUsageSharing(true);
+    trackScreen("check-in");
+    expect(peekQueueForTests()).toHaveLength(1);
+  });
+
+  it("starts again after a sign-out", () => {
+    setUsageSharing(true);
+    trackScreen("check-in");
+    setUsageSharing(null);
+    setUsageSharing(true);
+    trackScreen("check-in");
+    expect(peekQueueForTests()).toHaveLength(1);
+  });
+
+  it("sends only a marked button's name", () => {
+    setUsageSharing(true);
+    onTrackedClick({ target: button("checkin.submit") });
+    onTrackedClick({ target: button(null) });
+    onTrackedClick({ target: null });
+    onTrackedClick({ target: {} });
+    expect(peekQueueForTests()).toHaveLength(1);
+    expect(peekQueueForTests()[0]).toMatchObject({ name: "ui.click", code: "checkin.submit" });
+    expect(JSON.stringify(peekQueueForTests())).not.toMatch(/Ama|7012345/);
+    expect(clickAttr("checkin.submit")).toEqual({ "data-track": "checkin.submit" });
+  });
+
+  it("leaves room for funnel events", () => {
+    setUsageSharing(true);
+    for (let i = 0; i < 60; i++) onTrackedClick({ target: button("tab.join") });
+    expect(peekQueueForTests()).toHaveLength(LOW_PRIORITY_MAX);
+    trackScreen("profile");
+    expect(peekQueueForTests()).toHaveLength(40);
+    track("student.checkin_ok");
+    expect(peekQueueForTests()).toHaveLength(41);
+  });
+});
+
 describe("helpers", () => {
   it("keeps only safe tokens and replaces ids in screen names", () => {
     expect(token("gps_accuracy_too_low")).toBe("gps_accuracy_too_low");
@@ -192,6 +254,13 @@ describe("student sign-in", () => {
     expect(usageSharing()).toBeNull();
     track("app.open");
     expect(peekQueueForTests()).toEqual([]);
+  });
+
+  it("asks again after the clicks notice", async () => {
+    expect(CONSENT_VERSION).toBe("2026-12-clicks");
+    signIn({ shareUsage: true, consentVersion: "2026-12-usage" });
+    await restoreStudent();
+    expect(usageSharing()).toBeNull();
   });
 
   it("forgets the setting on sign-out", async () => {
