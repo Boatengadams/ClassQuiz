@@ -1934,6 +1934,8 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     student sees no notice, and turning the switch on stores `2026-12-clicks`. Not checked against the real backend.
   - After a fresh review (19 Dec 2026): a click no longer carries the page it was on, and coming back to an app left
     open for 30 minutes or more counts the open screen again (installed apps stay open for days, so visits were missed).
+  - Screen names are now the contract's `AnalyticsScreenName`, so a name the server would drop fails the type check. A
+    new screen goes into the contract and the backend's list first.
 
 ## F71 – Visits tab in System health
 - **Agent:** Claude session · **Design and plan:** as F70, Task 3

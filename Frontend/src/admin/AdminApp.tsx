@@ -23,9 +23,9 @@ import {
   setUsageSharing,
   startAnalytics,
   track,
-  screenOf,
   trackScreen,
 } from "../observability/analytics";
+import type { AnalyticsScreenName } from "../api/types";
 
 const AdminVenues = lazy(() => import("./AdminVenues"));
 const AdminInvites = lazy(() => import("./AdminInvites"));
@@ -52,6 +52,22 @@ const SECTIONS: { section: AdminSection; label: string }[] = [
   { section: "students", label: "Students" },
   { section: "health", label: "System health" },
 ];
+
+/** F70: the names recorded when a page opens. */
+const ADMIN_SCREENS: Record<AdminRoute["page"], AnalyticsScreenName> = {
+  venues: "admin/venues",
+  invites: "admin/invites",
+  courses: "admin/courses",
+  course: "admin/courses/id",
+  students: "admin/students",
+  student: "admin/students/id",
+  lectures: "admin/lectures",
+  lecturers: "admin/lecturers",
+  assistants: "admin/assistants",
+  classes: "admin/classes",
+  class: "admin/classes/id",
+  health: "admin/health",
+};
 
 /**
  * The admin portal (/admin/**): its own sign-in, menu and sign-out, separate from the lecturer area.
@@ -94,10 +110,10 @@ export default function AdminApp() {
     startAnalytics();
     track("app.open");
   }, [adminId]);
-  // F70: a fixed name per page, with any id replaced
+  // F70: a fixed name per page, never the id in the address
   useEffect(() => {
-    if (adminId) trackScreen(screenOf(adminPath("id" in route ? { ...route, id: "0" } : route)));
-  }, [adminId, admin?.shareUsage, route]);
+    if (adminId) trackScreen(ADMIN_SCREENS[route.page]);
+  }, [adminId, admin?.shareUsage, route.page]);
 
   async function signOut() {
     await logout().catch(() => undefined);

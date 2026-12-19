@@ -38,6 +38,7 @@ import {
 import { ApiError } from "./api/client";
 import { useResendOnReconnect } from "./offline/reconnect";
 import type {
+  AnalyticsScreenName,
   PlayReviewQuestion,
   PlayState,
   RunRanking,
@@ -278,7 +279,7 @@ function QuestionScreen({
 }
 
 /** F70: the screen names recorded; loading, saving and problem screens aren't. */
-const SCREEN_VIEWS: Partial<Record<Screen["name"], string>> = {
+const SCREEN_VIEWS: Partial<Record<Screen["name"], AnalyticsScreenName>> = {
   question: "quiz/question",
   "lap-ranking": "quiz/ranking",
   waiting: "quiz/waiting",

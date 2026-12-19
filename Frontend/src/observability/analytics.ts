@@ -10,6 +10,7 @@ import type {
   AnalyticsDevice,
   AnalyticsEvent,
   AnalyticsEventName,
+  AnalyticsScreenName,
 } from "../api/types";
 
 /**
@@ -40,7 +41,7 @@ let queue: AnalyticsEvent[] = [];
 let timer: ReturnType<typeof setTimeout> | null = null;
 let sessionId = randomId();
 /** F70: the last screen recorded, so staying on a screen is one view. */
-let lastScreen: string | null = null;
+let lastScreen: AnalyticsScreenName | null = null;
 let lastScreenAt = 0;
 /** A gap this long starts a new visit (as the server counts them). */
 const VISIT_GAP_MS = 30 * 60_000;
@@ -211,8 +212,8 @@ export function track(name: AnalyticsEventName, fields: Fields = {}): boolean {
   return true;
 }
 
-/** F70: the signed-in person's screen changed. `screen` is a fixed name, never anything they typed. */
-export function trackScreen(screen: string): void {
+/** F70: the signed-in person's screen changed. Only the contract's names: the server drops any other. */
+export function trackScreen(screen: AnalyticsScreenName): void {
   if (screen === lastScreen || !track("screen.view", { screen })) return;
   lastScreen = screen;
   lastScreenAt = Date.now();

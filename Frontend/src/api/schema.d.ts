@@ -409,8 +409,9 @@ export interface paths {
          * A batch of usage events from this device
          * @description Pseudonymous: events are stored against a random analytics ID, never the account. Only the fields below,
          *     only names on the list; an event with an unknown `name` is dropped, the rest kept. `screen.view` (the person's
-         *     screen changed) needs a `screen`, and `ui.click` (a listed button was used) a `code` from AnalyticsClickName;
-         *     without it they are dropped, and neither keeps a course or lecture id (B54). Nothing is stored when
+         *     screen changed) needs a `screen` from AnalyticsScreenName, and `ui.click` (a listed button was used) a `code`
+         *     from AnalyticsClickName; without it they are dropped. Neither keeps a course or lecture id, and a click keeps
+         *     no screen (B54). Nothing is stored when
          *     the caller's `shareUsage` is off (still 204, so the app needn't know). Raw events are kept 90 days and are
          *     deleted with the account's analytics ID when a student is unlinked or a TA removed. Limited to 30 batches a
          *     minute per account.
@@ -2279,6 +2280,11 @@ export interface components {
         };
         /** @enum {string} */
         AnalyticsEventName: "app.open" | "student.google_start" | "student.linked" | "student.passkey_added" | "student.checkin_ok" | "student.checkin_refused" | "quiz.lap_loaded" | "quiz.results_seen" | "lecturer.lecture_opened" | "lecturer.lap_unlocked" | "lecturer.run_ended" | "lecturer.answers_released" | "api.error" | "screen.error" | "stream.reconnect" | "push.opt_in" | "push.opt_out" | "vitals.lcp" | "vitals.inp" | "vitals.cls" | "screen.view" | "ui.click";
+        /**
+         * @description The only screens a `screen.view` may name (B54). An id in a path is sent as `id`.
+         * @enum {string}
+         */
+        AnalyticsScreenName: "check-in" | "checked-in" | "quiz/question" | "quiz/ranking" | "quiz/waiting" | "quiz/results" | "quiz/review" | "profile" | "my-quizzes" | "lecturer/quizzes" | "lecturer/quizzes/id" | "lecturer/sessions" | "lecturer/reports" | "lecturer/courses" | "lecturer/courses/id" | "lecturer/classes" | "lecturer/classes/id" | "lecturer/assistants" | "admin/venues" | "admin/invites" | "admin/courses" | "admin/courses/id" | "admin/students" | "admin/students/id" | "admin/lectures" | "admin/lecturers" | "admin/assistants" | "admin/classes" | "admin/classes/id" | "admin/health";
         /**
          * @description The only buttons a `ui.click` may name (B54). Never an answer option or anything a person typed.
          * @enum {string}

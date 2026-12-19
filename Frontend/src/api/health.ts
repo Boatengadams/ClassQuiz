@@ -2,6 +2,7 @@ import { ApiError, request } from "./client";
 import { endpoints } from "./endpoints";
 import type {
   AnalyticsClickName,
+  AnalyticsScreenName,
   HealthAlert,
   HealthCount,
   HealthDevices,
@@ -148,40 +149,41 @@ export function vitalText(name: string, value: number | null | undefined): strin
   return name === "vitals.cls" ? (value / 1000).toFixed(2) : `${value.toLocaleString()} ms`;
 }
 
-const SCREEN_LABELS = new Map([
-  ["check-in", "Check-in"],
-  ["checked-in", "Checked in"],
-  ["quiz/question", "Quiz: question"],
-  ["quiz/ranking", "Quiz: ranking"],
-  ["quiz/waiting", "Quiz: waiting"],
-  ["quiz/results", "Quiz: results"],
-  ["quiz/review", "Quiz: answer review"],
-  ["profile", "Profile"],
-  ["my-quizzes", "My quizzes"],
-  ["lecturer/quizzes", "Lecturer: quizzes"],
-  ["lecturer/quizzes/id", "Lecturer: quiz editor"],
-  ["lecturer/sessions", "Lecturer: sessions"],
-  ["lecturer/reports", "Lecturer: reports"],
-  ["lecturer/courses", "Lecturer: courses"],
-  ["lecturer/courses/id", "Lecturer: one course"],
-  ["lecturer/classes", "Lecturer: classes"],
-  ["lecturer/classes/id", "Lecturer: one class"],
-  ["lecturer/assistants", "Lecturer: assistants"],
-  ["admin/venues", "Admin: venues"],
-  ["admin/invites", "Admin: invites"],
-  ["admin/courses", "Admin: courses"],
-  ["admin/courses/id", "Admin: one course"],
-  ["admin/students", "Admin: students"],
-  ["admin/students/id", "Admin: one student"],
-  ["admin/lectures", "Admin: lecture history"],
-  ["admin/lecturers", "Admin: lecturers"],
-  ["admin/assistants", "Admin: assistants"],
-  ["admin/classes", "Admin: classes"],
-  ["admin/classes/id", "Admin: one class"],
-  ["admin/health", "Admin: System health"],
-]);
+const SCREEN_LABELS: Record<AnalyticsScreenName, string> = {
+  "check-in": "Check-in",
+  "checked-in": "Checked in",
+  "quiz/question": "Quiz: question",
+  "quiz/ranking": "Quiz: ranking",
+  "quiz/waiting": "Quiz: waiting",
+  "quiz/results": "Quiz: results",
+  "quiz/review": "Quiz: answer review",
+  profile: "Profile",
+  "my-quizzes": "My quizzes",
+  "lecturer/quizzes": "Lecturer: quizzes",
+  "lecturer/quizzes/id": "Lecturer: quiz editor",
+  "lecturer/sessions": "Lecturer: sessions",
+  "lecturer/reports": "Lecturer: reports",
+  "lecturer/courses": "Lecturer: courses",
+  "lecturer/courses/id": "Lecturer: one course",
+  "lecturer/classes": "Lecturer: classes",
+  "lecturer/classes/id": "Lecturer: one class",
+  "lecturer/assistants": "Lecturer: assistants",
+  "admin/venues": "Admin: venues",
+  "admin/invites": "Admin: invites",
+  "admin/courses": "Admin: courses",
+  "admin/courses/id": "Admin: one course",
+  "admin/students": "Admin: students",
+  "admin/students/id": "Admin: one student",
+  "admin/lectures": "Admin: lecture history",
+  "admin/lecturers": "Admin: lecturers",
+  "admin/assistants": "Admin: assistants",
+  "admin/classes": "Admin: classes",
+  "admin/classes/id": "Admin: one class",
+  "admin/health": "Admin: System health",
+};
+const SCREENS = new Map<string, string>(Object.entries(SCREEN_LABELS));
 
-export const screenLabel = (screen: string): string => SCREEN_LABELS.get(screen) ?? screen;
+export const screenLabel = (screen: string): string => SCREENS.get(screen) ?? screen;
 
 const CLICK_LABELS: Record<AnalyticsClickName, string> = {
   "checkin.submit": "Submit check-in",

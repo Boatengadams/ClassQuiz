@@ -129,7 +129,7 @@ describe("screens and clicks", () => {
 
   it("records a screen once until it changes", () => {
     setUsageSharing(true);
-    for (const s of ["quiz/question", "quiz/question", "quiz/results", "quiz/question"])
+    for (const s of ["quiz/question", "quiz/question", "quiz/results", "quiz/question"] as const)
       trackScreen(s);
     expect(peekQueueForTests().map((e) => [e.name, e.screen])).toEqual([
       ["screen.view", "quiz/question"],

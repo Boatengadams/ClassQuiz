@@ -9,7 +9,14 @@ import {
   type IconName,
 } from "./components/Foundation";
 import Modal from "./components/Modal";
-import type { AiUsage, Course, QuizDetail, QuizStatus, QuizSummary } from "./api/types";
+import type {
+  AiUsage,
+  AnalyticsScreenName,
+  Course,
+  QuizDetail,
+  QuizStatus,
+  QuizSummary,
+} from "./api/types";
 import { ReportsScreen, SessionsScreen } from "./LecturerOperations";
 import ClassQuizLogo from "./components/ClassQuizLogo";
 import UserProfileDialog from "./components/UserProfileDialog";
@@ -124,7 +131,7 @@ function parseLecturerRoute(): { page: LecturerPage; id?: string } {
 }
 
 /** F70: the names recorded when a page opens. */
-const LECTURER_SCREENS: Record<Exclude<LecturerPage, "login">, string> = {
+const LECTURER_SCREENS: Record<Exclude<LecturerPage, "login">, AnalyticsScreenName> = {
   quizzes: "lecturer/quizzes",
   editor: "lecturer/quizzes/id",
   sessions: "lecturer/sessions",
