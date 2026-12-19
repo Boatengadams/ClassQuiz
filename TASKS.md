@@ -1822,3 +1822,29 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - This makes sharing harder but doesn't stop it: with (a), a student could still sign in on a friend's phone just
     before check-in. Flagging one phone used by several students would store new data about students, so it needs
     its own decision and isn't part of this task.
+
+## B53 – Ready to move from Railway to Oracle Cloud in January 2027
+- **Agent:** Claude session · asked for by the owner on 19 Dec 2026 ("do the backend so that later by january we can
+  move the backend, database and even the frontend from railway to oracle cloud")
+- **Depends on:** B12, B30. **Contract:** no change. Nothing on Railway changes.
+- **May change:** `deploy/**`, `README.md`, this task's Status/Notes
+- **Done when:**
+  - `deploy/docker-compose.yml` runs the whole system on one server, with every setting the app has on Railway (web
+    push and Sentry were missing), a health check, a memory limit and small logs.
+  - Encrypted off-site backups run from the same Compose file.
+  - A restore script fills an empty database from an encrypted backup, refuses one that has tables, and prints row
+    counts to compare with the old server.
+  - A step-by-step guide covers the domain, server, firewall, backups, moving day, checks and the way back.
+  - The move is rehearsed with made-up data, and the API starts on ARM (Oracle's free servers).
+- **Status:** done (the move itself is the owner's, with `deploy/oracle/README.md`)
+- **Notes:**
+  - Rehearsed on 19 Dec 2026 on one computer: 500 fake students, encrypted backup to an S3 test bucket, restore into a
+    new stack, all 46 tables' counts equal, admin sign-in, audit log still insert-only, ten 401 then 429 with forged
+    addresses, dev login 404. The API also started on emulated ARM64. **Not tested:** a real Oracle server, its
+    firewall, real certificates, a real Railway backup, and `load/hall.js` on 2 CPUs.
+  - **Found and fixed: the B30 backup image never built** (Debian already has a `backup` group), so Railway's nightly
+    backup can't have run from this Dockerfile. The owner must redeploy it and check that a file reaches the bucket.
+  - The backup image's `age` can't use post-quantum keys (`age1pq...`), which newer `age-keygen` makes by default.
+  - **Owner to decide:** the domain. The live address is on `up.railway.app`, which can't move, and passkeys are tied to
+    the address. Students who linked there need a passkey reset once; doing many at a time would be a new task.
+  - `deploy/Caddyfile` now allows Sentry like the Railway one.
