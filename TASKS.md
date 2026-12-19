@@ -1866,3 +1866,22 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - `./mvnw clean verify` passes.
 - **Status:** todo
 - **Notes:**
+
+## B54 – Visits, navigation and clicks API (System health)
+- **Agent:** Claude session · **Design:** `docs/superpowers/specs/2026-12-19-visits-and-clicks-design.md` (branch
+  `frontend`), approved by the owner on 19 Dec 2026 (built into ClassQuiz, not PostHog).
+- **Depends on:** B41, B42. **Contract first**, in its own commit on `backend`. No migration.
+- **May change:** `api/openapi.yaml`, `src/main/java/com/quiz/analytics/**`, `src/test/java/com/quiz/analytics/**`,
+  this task's Status/Notes
+- **Done when:**
+  - `screen.view` and `ui.click` are accepted. A click is stored only with a name from the contract's list, a view only
+    with a screen; neither ever stores a course or lecture id.
+  - `GET /admin/health/visits` (ADMIN only; `from`, `to`, `device`, `installed`) returns visits, people, views per
+    visit, visits per day, top screens, next screens and clicks. A gap of 30 minutes starts a new visit. Every group
+    with 1–4 accounts behind it is hidden; no analytics ID is returned.
+  - The nightly totals get a `_visits` row, and the Overview a `visits` metric. The busiest-hours map leaves the two
+    new names out.
+  - 90 days of realistic data answer within 500 ms, or the task stops and reports.
+  - Tests for every rule; `./mvnw clean verify` passes.
+- **Status:** todo
+- **Notes:** –
