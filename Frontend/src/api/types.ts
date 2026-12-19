@@ -137,3 +137,4 @@ export type HealthShare = Schemas["HealthShare"];
 export type HealthHour = Schemas["HealthHour"];
 export type HealthDevices = Schemas["HealthDevices"];
 export type HealthAlert = Schemas["HealthAlert"];
+export type HealthVisits = Schemas["HealthVisits"];

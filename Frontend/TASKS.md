@@ -1934,7 +1934,7 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     student sees no notice, and turning the switch on stores `2026-12-clicks`. Not checked against the real backend.
 
 ## F71 – Visits tab in System health
-- **Agent:** not assigned · **Design and plan:** as F70, Task 3
+- **Agent:** Claude session · **Design and plan:** as F70, Task 3
 - **Depends on:** B54, F70.
 - **May change:** `src/admin/health/VisitsView.tsx` (new), `src/admin/SystemHealth.tsx`, `src/api/health.ts` + test,
   `src/api/types.ts`, `src/admin/admin.css`, this task's Status/Notes
@@ -1942,5 +1942,13 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - Visits tab: tiles, visits per day, top screens, next screens and most used buttons, with plain labels, a table for
     each chart, and the line saying true numbers are higher. No course or lecture filter on this tab.
   - Loading, error, empty and offline states; 360 px; `pnpm test`, `pnpm build` and `tsc --noEmit` pass.
-- **Status:** todo
+- **Status:** done (release only after B54 and F70)
 - **Notes:**
+  - The Visits tab follows Overview. Course id and Lecture id are hidden there, and what was typed in them can't stop
+    Apply. The Overview tile needed no code of its own (F70 added its label).
+  - Found at 360 px and fixed in `admin.css`: with six tabs the labels were drawn over each other. They now keep their
+    width and the row scrolls sideways.
+  - `src/api/schema.d.ts` was regenerated once more (its own commit): B54's contract renamed `visitsEnded` to
+    `endedVisits` and added `views`.
+  - `pnpm test` 361 passed, `tsc --noEmit` clean, `pnpm build` passes. Browser check at 360 px with a made-up API: data,
+    hidden groups, empty, failed and offline. Not checked against the real backend.

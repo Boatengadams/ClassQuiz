@@ -2,15 +2,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./client";
 import {
   barPercent,
+  clickLabel,
   countText,
   countValue,
   defaultFilters,
+  durationText,
   filterProblem,
   filterQuery,
   healthErrorMessage,
   healthFunnels,
+  healthVisits,
   heatLevel,
   metricText,
+  screenLabel,
+  sharePercent,
   vitalText,
 } from "./health";
 
@@ -92,5 +97,49 @@ describe("errors", () => {
     expect(healthErrorMessage(new ApiError("x", 403, "forbidden"))).toMatch(/admins/);
     expect(healthErrorMessage(new ApiError("x", 400, "validation_failed"))).toMatch(/filters/);
     expect(healthErrorMessage("boom")).toMatch(/went wrong/);
+  });
+});
+
+describe("visits", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("are asked for without a course or lecture", async () => {
+    const fetchMock = vi.fn(async (_url: string) => Response.json({}));
+    vi.stubGlobal("fetch", fetchMock);
+    await healthVisits({
+      ...defaultFilters(today),
+      device: "phone",
+      courseId: "12",
+      lectureSessionId: "4",
+    });
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(
+      /\/admin\/health\/visits\?from=2026-12-07&to=2026-12-13&device=phone$/,
+    );
+  });
+
+  it("show times as minutes and seconds", () => {
+    expect(durationText(24_000)).toBe("0:24");
+    expect(durationText(190_000)).toBe("3:10");
+    expect(durationText(0)).toBe("0:00");
+    expect(durationText(null)).toBe("—");
+  });
+
+  it("show screens and buttons with plain labels, unknown ones as they are", () => {
+    expect(screenLabel("check-in")).toBe("Check-in");
+    expect(screenLabel("quiz/question")).toBe("Quiz: question");
+    expect(screenLabel("lecturer/courses/id")).toBe("Lecturer: one course");
+    expect(screenLabel("x/y")).toBe("x/y");
+    expect(clickLabel("checkin.submit")).toBe("Submit check-in");
+    expect(clickLabel("new.button")).toBe("new.button");
+    expect(clickLabel("toString")).toBe("toString");
+  });
+
+  it("show a share only when both groups may be shown", () => {
+    const count = (value: number) => ({ value, fewerThan5: false });
+    const hidden = { value: null, fewerThan5: true };
+    expect(sharePercent(count(12), count(100))).toBe("12 %");
+    expect(sharePercent(hidden, count(100))).toBe("fewer than 5");
+    expect(sharePercent(count(5), hidden)).toBe("fewer than 5");
+    expect(sharePercent(count(0), count(0))).toBe("—");
   });
 });

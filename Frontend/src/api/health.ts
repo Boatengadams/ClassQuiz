@@ -1,6 +1,7 @@
 import { ApiError, request } from "./client";
 import { endpoints } from "./endpoints";
 import type {
+  AnalyticsClickName,
   HealthAlert,
   HealthCount,
   HealthDevices,
@@ -9,6 +10,7 @@ import type {
   HealthMetric,
   HealthOverview,
   HealthSpeed,
+  HealthVisits,
 } from "./types";
 
 /** F62: Admin → System health (B42). Counts and timings only; groups under 5 accounts come back hidden. */
@@ -63,6 +65,9 @@ export const healthDifficulties = (f: HealthFilters) =>
   get<HealthDifficulties>(`/difficulties${filterQuery(f)}`);
 export const healthSpeed = (f: HealthFilters) => get<HealthSpeed>(`/speed${filterQuery(f)}`);
 export const healthDevices = (f: HealthFilters) => get<HealthDevices>(`/devices${filterQuery(f)}`);
+/** F71. Screen views carry no course or lecture, so those filters are left out. */
+export const healthVisits = (f: HealthFilters) =>
+  get<HealthVisits>(`/visits${filterQuery({ ...f, courseId: "", lectureSessionId: "" })}`);
 
 /** A count as text: the number, or "fewer than 5" for a hidden group. */
 export function countText(count: HealthCount): string {
@@ -141,6 +146,82 @@ export const eventLabel = (name: string) => EVENT_LABELS[name] ?? name;
 export function vitalText(name: string, value: number | null | undefined): string {
   if (value === null || value === undefined) return "—";
   return name === "vitals.cls" ? (value / 1000).toFixed(2) : `${value.toLocaleString()} ms`;
+}
+
+const SCREEN_LABELS = new Map([
+  ["check-in", "Check-in"],
+  ["checked-in", "Checked in"],
+  ["quiz/question", "Quiz: question"],
+  ["quiz/ranking", "Quiz: ranking"],
+  ["quiz/waiting", "Quiz: waiting"],
+  ["quiz/results", "Quiz: results"],
+  ["quiz/review", "Quiz: answer review"],
+  ["profile", "Profile"],
+  ["my-quizzes", "My quizzes"],
+  ["lecturer/quizzes", "Lecturer: quizzes"],
+  ["lecturer/quizzes/id", "Lecturer: quiz editor"],
+  ["lecturer/sessions", "Lecturer: sessions"],
+  ["lecturer/reports", "Lecturer: reports"],
+  ["lecturer/courses", "Lecturer: courses"],
+  ["lecturer/courses/id", "Lecturer: one course"],
+  ["lecturer/classes", "Lecturer: classes"],
+  ["lecturer/classes/id", "Lecturer: one class"],
+  ["lecturer/assistants", "Lecturer: assistants"],
+  ["admin/venues", "Admin: venues"],
+  ["admin/invites", "Admin: invites"],
+  ["admin/courses", "Admin: courses"],
+  ["admin/courses/id", "Admin: one course"],
+  ["admin/students", "Admin: students"],
+  ["admin/students/id", "Admin: one student"],
+  ["admin/lectures", "Admin: lecture history"],
+  ["admin/lecturers", "Admin: lecturers"],
+  ["admin/assistants", "Admin: assistants"],
+  ["admin/classes", "Admin: classes"],
+  ["admin/classes/id", "Admin: one class"],
+  ["admin/health", "Admin: System health"],
+]);
+
+export const screenLabel = (screen: string): string => SCREEN_LABELS.get(screen) ?? screen;
+
+const CLICK_LABELS: Record<AnalyticsClickName, string> = {
+  "checkin.submit": "Submit check-in",
+  "tab.join": "Join tab",
+  "tab.quizzes": "My quizzes tab",
+  "tab.profile": "Profile tab",
+  "quiz.review": "Review answers",
+  "install.open": "Install ClassQuiz",
+  "push.allow": "Turn on notifications",
+  "profile.signout": "Student sign-out",
+  "lecture.open": "Open check-in for a lecture",
+  "lap.unlock": "Open a lap now",
+  "run.end": "End quiz",
+  "answers.release": "Release answers",
+  "quiz.create": "Create quiz",
+  "quiz.ai_generate": "Draft questions with AI",
+  "register.import": "Import a student list",
+  "report.export": "Download attendance",
+  "attendance.manual": "Mark present by hand",
+  "student.add": "Add a student",
+  "lecturer.invite": "Invite a lecturer",
+  "venue.save": "Save a venue",
+  "course.create": "Create a course",
+};
+const CLICKS = new Map<string, string>(Object.entries(CLICK_LABELS));
+
+export const clickLabel = (name: string): string => CLICKS.get(name) ?? name;
+
+/** Milliseconds as m:ss. */
+export function durationText(ms: number | null): string {
+  if (ms === null) return "—";
+  const seconds = Math.round(ms / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/** One count as a whole percent of another; hidden when either is. */
+export function sharePercent(part: HealthCount, whole: HealthCount): string {
+  if (part.fewerThan5 || whole.fewerThan5) return "fewer than 5";
+  if (!whole.value) return "—";
+  return `${Math.round(((part.value ?? 0) / whole.value) * 100)} %`;
 }
 
 export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];

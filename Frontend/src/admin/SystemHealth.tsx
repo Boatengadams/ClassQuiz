@@ -9,6 +9,7 @@ import {
   healthFunnels,
   healthOverview,
   healthSpeed,
+  healthVisits,
   RULE_LABELS,
   type HealthFilters,
 } from "../api/health";
@@ -22,9 +23,11 @@ import {
   OverviewView,
   SpeedView,
 } from "./health/Views";
+import VisitsView from "./health/VisitsView";
 
 const VIEWS = [
   { id: "overview", label: "Overview" },
+  { id: "visits", label: "Visits" },
   { id: "funnels", label: "Funnels" },
   { id: "difficulties", label: "Difficulties" },
   { id: "speed", label: "Speed" },
@@ -71,13 +74,15 @@ export default function SystemHealth({ offline }: { offline: boolean }) {
     const call: Promise<unknown> =
       view === "overview"
         ? healthOverview()
-        : view === "funnels"
-          ? healthFunnels(filters)
-          : view === "difficulties"
-            ? healthDifficulties(filters)
-            : view === "speed"
-              ? healthSpeed(filters)
-              : healthDevices(filters);
+        : view === "visits"
+          ? healthVisits(filters)
+          : view === "funnels"
+            ? healthFunnels(filters)
+            : view === "difficulties"
+              ? healthDifficulties(filters)
+              : view === "speed"
+                ? healthSpeed(filters)
+                : healthDevices(filters);
     call
       .then((value) => alive && setData({ state: "ready", data: { view, value } }))
       .catch(
@@ -91,9 +96,12 @@ export default function SystemHealth({ offline }: { offline: boolean }) {
 
   function apply(event: Event) {
     event.preventDefault();
-    const problem = filterProblem(draft);
+    // Visits hides the course and lecture fields, so what was typed there can't stop it
+    const { courseId, lectureSessionId } = view === "visits" ? filters : draft;
+    const next = { ...draft, courseId, lectureSessionId };
+    const problem = filterProblem(next);
     setFilterError(problem);
-    if (!problem) setFilters({ ...draft });
+    if (!problem) setFilters(next);
   }
 
   const active = alerts.state === "ready" ? alerts.data.filter((a) => a.active) : [];
@@ -121,6 +129,8 @@ export default function SystemHealth({ offline }: { offline: boolean }) {
     body =
       view === "overview" ? (
         <OverviewView data={d} />
+      ) : view === "visits" ? (
+        <VisitsView data={d} />
       ) : view === "funnels" ? (
         <FunnelsView data={d} />
       ) : view === "difficulties" ? (
@@ -238,24 +248,29 @@ export default function SystemHealth({ offline }: { offline: boolean }) {
               <option value="false">Browser</option>
             </select>
           </label>
-          <label>
-            <span>Course id</span>
-            <input
-              inputMode="numeric"
-              value={draft.courseId}
-              onChange={set("courseId")}
-              placeholder="Any"
-            />
-          </label>
-          <label>
-            <span>Lecture id</span>
-            <input
-              inputMode="numeric"
-              value={draft.lectureSessionId}
-              onChange={set("lectureSessionId")}
-              placeholder="Any"
-            />
-          </label>
+          {/* F71: screen views carry no course or lecture */}
+          {view !== "visits" && (
+            <>
+              <label>
+                <span>Course id</span>
+                <input
+                  inputMode="numeric"
+                  value={draft.courseId}
+                  onChange={set("courseId")}
+                  placeholder="Any"
+                />
+              </label>
+              <label>
+                <span>Lecture id</span>
+                <input
+                  inputMode="numeric"
+                  value={draft.lectureSessionId}
+                  onChange={set("lectureSessionId")}
+                  placeholder="Any"
+                />
+              </label>
+            </>
+          )}
           <Button type="submit" size="sm" disabled={offline}>
             Apply
           </Button>

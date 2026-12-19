@@ -1185,6 +1185,15 @@
   overflow-x: auto;
 }
 
+/* F71 (found at 360 px): six tabs scroll sideways instead of shrinking over each other. */
+.health-views > a {
+  flex: 0 0 auto;
+}
+
+.health-note {
+  margin: 0 0 var(--space-4);
+}
+
 .health-page {
   min-width: 0;
 }
