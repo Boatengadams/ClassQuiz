@@ -217,6 +217,7 @@ public class ClassService {
         Set<String> fileRefs = new HashSet<>();
         List<ImportRow> report = new ArrayList<>();
         List<String> mismatched = new ArrayList<>();
+        boolean attemptUsed = false;
         Set<String> linkedIndexes = links.linked(lines.stream()
                 .filter(l -> l.problem() == null).map(RegisterCsv.Line::indexNumber).toList());
         List<Long> courseIds = classes.courseIds(c.id());
@@ -236,11 +237,14 @@ public class ClassService {
                 } else if (classes.classOf(line.indexNumber()).isPresent()) {
                     problem = "student_in_other_class";
                 } else if (linkedIndexes.contains(index)) {
-                    List<String> soFar = new ArrayList<>(mismatched);
-                    soFar.add(line.indexNumber());
-                    useLinkedAttempt(caller, c.id(), soFar);
+                    // B50: one attempt for the whole import, before its first ref is checked, then one per wrong ref
+                    if (!attemptUsed) {
+                        useLinkedAttempt(caller, c.id(), List.of(line.indexNumber()));
+                        attemptUsed = true;
+                    }
                     if (!links.refMatches(line.indexNumber(), line.refId())) {
                         mismatched.add(line.indexNumber());
+                        useLinkedAttempt(caller, c.id(), mismatched);
                         problem = "ref_mismatch_linked";
                     }
                 }

@@ -184,6 +184,7 @@ public class RegisterService {
         List<NewRow> accepted = new ArrayList<>();
         List<ImportRow> report = new ArrayList<>();
         List<String> mismatched = new ArrayList<>();
+        boolean attemptUsed = false;
         Set<String> linkedIndexes = links.linked(lines.stream()
                 .filter(l -> l.problem() == null).map(RegisterCsv.Line::indexNumber).toList());
         for (RegisterCsv.Line line : lines) {
@@ -198,11 +199,14 @@ public class RegisterService {
                 } else if (courseRefs.contains(ref)) {
                     problem = "duplicate_ref";
                 } else if (linkedIndexes.contains(index)) {
-                    List<String> soFar = new ArrayList<>(mismatched);
-                    soFar.add(line.indexNumber());
-                    useLinkedAttempt(caller, course, soFar);
+                    // B50: one attempt for the whole import, before its first ref is checked, then one per wrong ref
+                    if (!attemptUsed) {
+                        useLinkedAttempt(caller, course, List.of(line.indexNumber()));
+                        attemptUsed = true;
+                    }
                     if (!links.refMatches(line.indexNumber(), line.refId())) {
                         mismatched.add(line.indexNumber());
+                        useLinkedAttempt(caller, course, mismatched);
                         problem = "ref_mismatch_linked";
                     }
                 }
@@ -280,7 +284,8 @@ public class RegisterService {
 
     /**
      * Every attempt on a linked index uses one call of the per-caller limit, right ref or wrong, so a spent
-     * limit answers 429 either way and can't be used to test refs. When the limit is spent, the attempts are
+     * limit answers 429 either way and can't be used to test refs. An import is one attempt, plus one for each
+     * wrong ref in it, so right refs are free but guesses never are. When the limit is spent, the attempts are
      * audited in their own transaction (the request's is rolled back) before the 429.
      */
     private void useLinkedAttempt(Caller caller, long course, List<String> indexNumbers) {
