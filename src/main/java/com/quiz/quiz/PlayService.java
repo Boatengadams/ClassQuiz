@@ -22,6 +22,7 @@ import com.quiz.quiz.RunRepository.Target;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -47,8 +48,11 @@ public class PlayService {
     private final RankingService ranking;
     private final RateLimiter limiter;
     private final Clock clock;
+    private final TransactionTemplate tx;
 
-    public PlayService(RunRepository runs, RankingService ranking, RateLimiter limiter, Clock clock) {
+    public PlayService(RunRepository runs, RankingService ranking, RateLimiter limiter, Clock clock,
+                       TransactionTemplate tx) {
+        this.tx = tx;
         this.runs = runs;
         this.ranking = ranking;
         this.limiter = limiter;
@@ -113,15 +117,23 @@ public class PlayService {
     /**
      * Stores answers once each. Time is the server's: from when the student was served the lap (or their previous
      * answer in it), capped at the question's seconds; a client {@code elapsedMs} may only lower it. Under
-     * 300 ms gets no credit.
+     * 300 ms gets no credit. Not one transaction: the answers are committed, and their database connection given
+     * back, before the ranking is read (B49, see {@link RankingService}).
      */
-    @Transactional
     public AnswerAck answer(Me me, String runId, SubmitAnswersRequest req) {
         Run run = playable(me, runId);
         limiter.check(ANSWERS, String.valueOf(me.id()));
         if (afterGrace(run)) {
             throw ApiException.conflict("run_ended", "This quiz has ended.");
         }
+        Stored stored = tx.execute(status -> store(me, run, req));
+        return new AnswerAck(stored.acknowledged(), stored.results(), ranking.forStudent(run, me.id()));
+    }
+
+    private record Stored(List<String> acknowledged, List<AnswerResult> results) {
+    }
+
+    private Stored store(Me me, Run run, SubmitAnswersRequest req) {
         Map<Long, Target> served = new HashMap<>();
         for (Target t : runs.targets(run.id(), me.id())) {
             served.put(t.questionId(), t);
@@ -165,7 +177,6 @@ public class PlayService {
                 times.put(ids.get(i), allotted.get(i));
             }
         });
-        boolean stored = false;
         List<String> acknowledged = new ArrayList<>();
         // B22: right/wrong per answer, from the stored mark, only while the run's quiz asks for it
         List<AnswerResult> results = run.instantFeedback() ? new ArrayList<>() : null;
@@ -179,7 +190,6 @@ public class PlayService {
                 boolean correct = item.option() != null && item.option().equals(t.correct()) && timeMs >= MIN_CREDIT_MS;
                 if (runs.insertAnswer(run.id(), me.id(), t.questionId(), t.lap(), item.option(), timeMs, correct,
                         now)) {
-                    stored = true;
                     chosen = item.option();
                     marked = correct;
                 } else if (results != null) {
@@ -194,10 +204,7 @@ public class PlayService {
                 results.add(new AnswerResult(String.valueOf(t.questionId()), marked));
             }
         }
-        if (stored) {
-            ranking.changed(run.id());
-        }
-        return new AnswerAck(acknowledged, results, ranking.forStudent(run, me.id()));
+        return new Stored(acknowledged, results);
     }
 
     /**
