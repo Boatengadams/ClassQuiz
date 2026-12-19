@@ -1763,8 +1763,12 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     when the import is refused.
   - Tests for each rule, for both imports; the existing `LinkedStudentRulesTest` limits for single adds still hold.
     `./mvnw clean verify` passes.
-- **Status:** todo (for review)
+- **Status:** done
 - **Notes:**
+  - Contract `9a929c4`, fix `00ff488`. The owner approved the rule on 19 Dec 2026.
+  - `LinkedImportTest` (4 rules, each on a course and on a class). `./mvnw clean verify`: 480 tests, 0 failures.
+  - Found, not changed: a list with 10 or more wrong refs of linked students is always refused, and the 429 doesn't
+    say which rows are wrong (the audit log has the index numbers).
   - The frontend types need `pnpm gen:api` afterwards only if the contract's schemas change (text alone doesn't).
 
 ## B51 – A late answer gets no credit
