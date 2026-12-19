@@ -2445,7 +2445,7 @@ export interface components {
             accounts: components["schemas"]["HealthCount"];
             /** @description Typical time until the next screen of the same visit; null when fewer than 5 accounts have one. */
             medianMs: number | null;
-            visitsEnded: components["schemas"]["HealthCount"];
+            endedVisits: components["schemas"]["HealthCount"];
         };
         HealthNextScreen: {
             from: string;
@@ -2464,6 +2464,7 @@ export interface components {
             to: string;
             visits: components["schemas"]["HealthCount"];
             people: components["schemas"]["HealthCount"];
+            views: components["schemas"]["HealthCount"];
             /** @description null without visits, or when they are hidden */
             viewsPerVisit: number | null;
             /** @description Visits started on each day. */
