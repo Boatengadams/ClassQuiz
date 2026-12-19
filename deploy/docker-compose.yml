@@ -2,10 +2,16 @@
 # Values come from deploy/.env (copy .env.example and fill it in). See README.md, "Deploying".
 name: classquiz
 
+# container logs are kept small: the disk holds the database too
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }
+
 services:
   db:
     image: mariadb:11.4
     restart: unless-stopped
+    logging: *logging
     environment:
       MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?set MARIADB_ROOT_PASSWORD in deploy/.env}
       MARIADB_DATABASE: ${DB_NAME:?set DB_NAME in deploy/.env}
@@ -27,6 +33,11 @@ services:
       context: ..
     image: classquiz-api:latest
     restart: unless-stopped
+    logging: *logging
+    # the JVM's heap is 75 % of this, not of the whole server
+    mem_limit: ${APP_MEMORY:-2g}
+    # the API finishes open requests for up to 20 s (graceful shutdown)
+    stop_grace_period: 30s
     depends_on:
       db:
         condition: service_healthy
@@ -50,7 +61,20 @@ services:
       APP_AI_MONTHLY_CAP: ${APP_AI_MONTHLY_CAP:-30}
       APP_AI_DAILY_ATTEMPTS: ${APP_AI_DAILY_ATTEMPTS:-20}
       APP_RETENTION_DAYS: ${APP_RETENTION_DAYS:-400}
+      # web push: all three or none
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
       TZ: UTC
+    # the image has no curl; bash asks the public health route, which also checks the database
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /api/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
     expose:
       - "8080"
     # not published: Caddy is the only way in
@@ -58,6 +82,7 @@ services:
   caddy:
     image: caddy:2
     restart: unless-stopped
+    logging: *logging
     depends_on:
       - app
     environment:
@@ -71,6 +96,32 @@ services:
       - ./frontend-dist:/srv/frontend:ro
       - caddy-data:/data
       - caddy-config:/config
+
+  # Encrypted off-site backup (the same image as on Railway). Not started by "up"; cron runs it:
+  #   docker compose run --rm backup
+  backup:
+    profiles: [backup]
+    build:
+      context: ./railway/backup
+    image: classquiz-backup:latest
+    logging: *logging
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
+      BACKUP_BUCKET: ${BACKUP_BUCKET:-}
+      RCLONE_CONFIG_REMOTE_TYPE: s3
+      RCLONE_CONFIG_REMOTE_PROVIDER: ${BACKUP_S3_PROVIDER:-Other}
+      RCLONE_CONFIG_REMOTE_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      RCLONE_CONFIG_REMOTE_REGION: ${BACKUP_S3_REGION:-}
+      RCLONE_CONFIG_REMOTE_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
+      RCLONE_CONFIG_REMOTE_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
 
 volumes:
   db-data:

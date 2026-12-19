@@ -99,7 +99,11 @@ The `prod` profile sets `server.forward-headers-strategy=native`, so the failed-
 address from Caddy's `X-Forwarded-For`. It does that only for requests from a trusted proxy: loopback or a private
 range, which includes the compose network.
 
-**Backups:** `deploy/backup.sh` takes a `mariadb-backup` into `deploy/backups/` and keeps the newest 14. Run it
+**Oracle Cloud:** moving here from Railway, step by step: [`deploy/oracle/README.md`](deploy/oracle/README.md).
+
+**Encrypted off-site backups:** set `BACKUP_*` in `deploy/.env` and run `docker compose run --rm -T backup` from cron.
+
+**Local backups:** `deploy/backup.sh` takes a `mariadb-backup` into `deploy/backups/` and keeps the newest 14. Run it
 nightly from cron, and copy the archives off the server:
 
 ```cron
