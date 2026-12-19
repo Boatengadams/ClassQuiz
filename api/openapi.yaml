@@ -1803,7 +1803,18 @@ paths:
         "404": { $ref: "#/components/responses/ClassNotFound" }
         "413": { $ref: "#/components/responses/FileTooLarge" }
         "415": { $ref: "#/components/responses/UnsupportedFileType" }
-        "429": { $ref: "#/components/responses/RateLimited" }
+        "429":
+          description: |
+            `rate_limited`: this caller's 10 attempts an hour to put a ref on a linked student's index are spent.
+            An import whose file has linked students uses 1 attempt, plus 1 for each wrong ref of a linked student
+            (`ref_mismatch_linked`); right refs use no more. With no attempt left it is refused before any ref is
+            checked; if the attempts run out during the import, nothing is saved. Wrong refs and refused imports are
+            audited.
+          headers:
+            Retry-After: { schema: { type: integer } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /classes/{classId}/members/existing:
     parameters: [{ $ref: "#/components/parameters/ClassId" }]
     post:
@@ -1999,8 +2010,11 @@ paths:
         "415": { $ref: "#/components/responses/UnsupportedFileType" }
         "429":
           description: |
-            `rate_limited`: more than 10 attempts in an hour by this caller to put a ref on a linked student's index,
-            right or wrong (so the limit can't be used to test refs). Wrong refs and refused attempts are audited.
+            `rate_limited`: this caller's 10 attempts an hour to put a ref on a linked student's index are spent.
+            An import whose file has linked students uses 1 attempt, plus 1 for each wrong ref of a linked student
+            (`ref_mismatch_linked`); right refs use no more. With no attempt left it is refused before any ref is
+            checked; if the attempts run out during the import, nothing is saved. Wrong refs and refused imports are
+            audited.
           headers:
             Retry-After: { schema: { type: integer } }
           content:
