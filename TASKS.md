@@ -1848,3 +1848,21 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - **Owner to decide:** the domain. The live address is on `up.railway.app`, which can't move, and passkeys are tied to
     the address. Students who linked there need a passkey reset once; doing many at a time would be a new task.
   - `deploy/Caddyfile` now allows Sentry like the Railway one.
+
+## B54 – Visits, navigation and clicks for System health
+- **Agent:** not assigned · asked for by the owner on 19 Dec 2026; design approved the same day
+- **Design:** `docs/superpowers/specs/2026-12-19-visits-and-clicks-design.md`
+- **Plan:** `docs/superpowers/plans/2026-12-19-visits-and-clicks.md`, Task 1 (both on the `frontend` branch)
+- **Depends on:** B41, B42. **Contract first:** events `screen.view` and `ui.click`, `AnalyticsClickName`,
+  `GET /admin/health/visits`, metric `visits`.
+- **May change:** `api/openapi.yaml`, `src/main/java/com/quiz/analytics/**`, `src/test/java/com/quiz/analytics/**`, this
+  task's Status/Notes
+- **Done when:**
+  - Only listed clicks and screen views with a screen are stored; sharing off stores nothing.
+  - Visits (30-minute gap, counted on the day they start), people, top screens with typical time and where visits end,
+    next screens and button use; groups under 5 accounts hidden; ADMIN only; no analytics ID returned.
+  - Nightly `_visits` totals; the overview compares visits with the usual, ignoring days before they were recorded.
+  - No migration. 90 days with 500,000 screen views answers within 500 ms, or stop and report.
+  - `./mvnw clean verify` passes.
+- **Status:** todo
+- **Notes:**
