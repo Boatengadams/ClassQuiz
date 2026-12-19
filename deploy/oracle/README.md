@@ -1,5 +1,7 @@
 # Moving ClassQuiz from Railway to Oracle Cloud
 
+**Starting fresh, with no data to move?** Use the checklist: [TO-DO-from-railway-to-oracle.md](TO-DO-from-railway-to-oracle.md).
+
 The database, the API and the web app move together onto **one Oracle server**, using the Docker Compose setup in
 `deploy/`. Railway keeps running until the new server is checked, and stays as the way back for a week after.
 
@@ -115,7 +117,7 @@ cd /opt/classquiz/deploy && docker compose run --rm -T backup; echo "exit $?"   
 
 ## 5. Rehearse (a week before)
 
-Use made-up data (`load/seed.sql`) and a test name such as `test.DOMAIN`, with `SPRING_PROFILES_ACTIVE=prod,dev`. Run
+Use made-up data (`load/seed.sql`) and the name `staging.DOMAIN` (the load test needs `staging` in it), with `SPRING_PROFILES_ACTIVE=prod,dev`. Run
 the full-hall load test (`load/README.md`), then delete the data and the dev profile:
 
 ```sh
