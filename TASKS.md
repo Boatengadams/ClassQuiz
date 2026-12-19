@@ -1734,8 +1734,16 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - Final rankings, ties, retries and instant feedback behave as before.
   - Tests: the burst above (200 students, pool of 20) has no 5xx and stores all 600 answers; the ack includes the
     new answer; a rolled-back answer never shows in a ranking. `./mvnw clean verify` passes.
-- **Status:** todo (for review)
-- **Notes:** –
+- **Status:** done
+- **Notes:**
+  - Fix `d451746`. `PlayService.answer` stores the answers in its own transaction, then reads the ranking.
+    `RankingService` shares one ranking per run for 1 s (`REFRESH`) and reads the asking student's own row fresh, so
+    classmates' scores can be up to about 1 s old during play. An unlock or the end of the grace period starts a new
+    one. A caller inside a transaction builds its own ranking, which is never shared.
+  - The old code also cached rankings built from answers that were later rolled back (a test shows it).
+  - `RankingLoadTest` (5 tests; 4 failed on the old code) also passes on Java 21. `./mvnw clean verify`: 472 tests,
+    0 failures.
+  - Not run: the k6 hall scenario (`load/hall.js`) on staging.
 
 ## B50 – Importing a list with many linked students must work
 - **Agent:** Claude session · **From:** the audit of 19 Dec 2026. **For the owner's review before it is built.**
