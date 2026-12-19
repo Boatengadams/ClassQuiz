@@ -87,7 +87,7 @@ class SystemHealthApiTest extends MariaDbTestBase {
 
     @Test
     void onlyAdminsSeeSystemHealth() throws Exception {
-        for (String path : List.of("overview", "funnels", "difficulties", "speed", "devices", "alerts")) {
+        for (String path : List.of("overview", "funnels", "difficulties", "speed", "devices", "visits", "alerts")) {
             mvc.perform(get("/admin/health/" + path)).andExpect(status().isUnauthorized());
             mvc.perform(get("/admin/health/" + path).header("Authorization", lecturer))
                     .andExpect(status().isForbidden());
@@ -242,7 +242,7 @@ class SystemHealthApiTest extends MariaDbTestBase {
         mvc.perform(get("/admin/health/overview").header("Authorization", admin))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.date").value(today.toString()))
-                .andExpect(jsonPath("$.metrics.length()").value(6))
+                .andExpect(jsonPath("$.metrics.length()").value(7))
                 .andExpect(jsonPath("$.metrics[?(@.key == 'checkIns')].usual").value(hasItem(25.0)))
                 .andExpect(jsonPath("$.metrics[?(@.key == 'uptimePercent')]").exists());
         // rewriting a day replaces it

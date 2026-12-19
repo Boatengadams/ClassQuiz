@@ -51,9 +51,11 @@ class HealthQueries {
     static final List<String> DEVICES = List.of("phone", "tablet", "desktop");
 
     private final JdbcTemplate jdbc;
+    private final VisitQueries visits;
 
-    HealthQueries(JdbcTemplate jdbc) {
+    HealthQueries(JdbcTemplate jdbc, VisitQueries visits) {
         this.jdbc = jdbc;
+        this.visits = visits;
     }
 
     // ---- overview -------------------------------------------------------------------------------------------
@@ -68,6 +70,8 @@ class HealthQueries {
         long[] active = eventCount(start, now, null);
         metrics.add(metric("activeAccounts", active[1], active[1], median(dailyTotals("_active", usualDays,
                 true))));
+        long[] visited = visits.started(start, now);
+        metrics.add(metric("visits", visited[0], visited[1], median(visits.totals(usualDays))));
         long[] checkIns = eventCount(start, now, List.of("student.checkin_ok"));
         metrics.add(metric("checkIns", checkIns[0], checkIns[1],
                 median(dailyTotals("student.checkin_ok", usualDays, false))));
@@ -371,7 +375,8 @@ class HealthQueries {
         long a = active == null ? 0 : active;
         List<Hour> hourly = jdbc.query("SELECT MOD(" + DAY + " + 3, 7) + 1 AS wd, "
                 + "FLOOR(MOD(UNIX_TIMESTAMP(e.at), 86400) / 3600) AS h, COUNT(*), COUNT(DISTINCT e.analytics_id) "
-                + "FROM analytics_events e WHERE " + where + " GROUP BY wd, h ORDER BY wd, h",
+                + "FROM analytics_events e WHERE " + where + " AND e.name NOT IN ('screen.view', 'ui.click') "
+                + "GROUP BY wd, h ORDER BY wd, h",
                 (rs, n) -> new Hour(rs.getInt(1), rs.getInt(2), Count.of(rs.getLong(3), rs.getLong(4))),
                 args.toArray());
         return new Devices(f.from().toString(), f.to().toString(), os, browsers, installed, Count.of(s, s),

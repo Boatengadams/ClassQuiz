@@ -64,6 +64,19 @@ public final class HealthDtos {
                           Count pushSubscribed, Count activeAccounts, List<Hour> hourly) {
     }
 
+    public record VisitScreen(String screen, Count views, Count accounts, Integer medianMs, Count endedVisits) {
+    }
+
+    public record NextScreen(String from, String to, Count count) {
+    }
+
+    public record Click(String name, Count count, Count accounts) {
+    }
+
+    public record Visits(String from, String to, Count visits, Count people, Count views, Double viewsPerVisit,
+                         List<Day> days, List<VisitScreen> screens, List<NextScreen> nextScreens, List<Click> clicks) {
+    }
+
     public record Alert(String id, String rule, String key, String message, String firstAt, String lastAt,
                         boolean active) {
     }

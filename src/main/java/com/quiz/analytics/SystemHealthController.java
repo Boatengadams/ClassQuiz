@@ -6,6 +6,7 @@ import com.quiz.analytics.HealthDtos.Difficulties;
 import com.quiz.analytics.HealthDtos.Funnels;
 import com.quiz.analytics.HealthDtos.Overview;
 import com.quiz.analytics.HealthDtos.Speed;
+import com.quiz.analytics.HealthDtos.Visits;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -24,10 +25,12 @@ import java.util.List;
 public class SystemHealthController {
 
     private final HealthQueries queries;
+    private final VisitQueries visits;
     private final Clock clock;
 
-    SystemHealthController(HealthQueries queries, Clock clock) {
+    SystemHealthController(HealthQueries queries, VisitQueries visits, Clock clock) {
         this.queries = queries;
+        this.visits = visits;
         this.clock = clock;
     }
 
@@ -71,6 +74,14 @@ public class SystemHealthController {
                            @RequestParam(required = false) String device,
                            @RequestParam(required = false) Boolean installed) {
         return queries.devices(filter(from, to, courseId, lectureSessionId, device, installed));
+    }
+
+    /** B54. No course or lecture filter: screen views carry neither. */
+    @GetMapping("/visits")
+    public Visits visits(@RequestParam(required = false) String from, @RequestParam(required = false) String to,
+                         @RequestParam(required = false) String device,
+                         @RequestParam(required = false) Boolean installed) {
+        return visits.visits(filter(from, to, null, null, device, installed), clock.instant());
     }
 
     @GetMapping("/alerts")

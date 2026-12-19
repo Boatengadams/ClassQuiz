@@ -25,8 +25,10 @@ public class DailyTotals {
 
     private final JdbcTemplate jdbc;
     private final Clock clock;
+    private final VisitQueries visits;
 
-    DailyTotals(JdbcTemplate jdbc, Clock clock) {
+    DailyTotals(JdbcTemplate jdbc, Clock clock, VisitQueries visits) {
+        this.visits = visits;
         this.jdbc = jdbc;
         this.clock = clock;
     }
@@ -64,6 +66,12 @@ public class DailyTotals {
         jdbc.update("INSERT INTO analytics_daily (day, name, code, device_class, events, accounts) "
                 + "SELECT ?, '_active', '', 'all', COUNT(*), COUNT(DISTINCT analytics_id) " + select
                 + " HAVING COUNT(*) > 0", day, from, to);
+        // B54: visits started that day, also when there were none. Not on a day without any event: as before, such a
+        // day has no totals at all and doesn't count towards the usual
+        long[] v = visits.started(from.toInstant(), to.toInstant());
+        jdbc.update("INSERT INTO analytics_daily (day, name, code, device_class, events, accounts) "
+                + "SELECT ?, '_visits', '', 'all', ?, ? FROM analytics_daily WHERE day = ? AND name = '_active'",
+                day, v[0], v[1], day);
     }
 
     /** Totals older than 400 days, and health checks and closed alerts older than 90 days. Rows deleted. */

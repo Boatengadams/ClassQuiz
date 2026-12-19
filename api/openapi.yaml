@@ -3768,7 +3768,7 @@ components:
     AnalyticsClickName:
       type: string
       description: The only buttons a `ui.click` may name (B54). Never an answer option or anything a person typed.
-      enum: [checkin.submit, checkin.location, tab.join, tab.quizzes, tab.profile, quiz.review, install.open, push.allow, profile.signout, lecture.open, lap.unlock, run.end, answers.release, quiz.create, quiz.ai_generate, register.import, report.export, attendance.manual, student.add, lecturer.invite, venue.save, course.create]
+      enum: [checkin.submit, tab.join, tab.quizzes, tab.profile, quiz.review, install.open, push.allow, profile.signout, lecture.open, lap.unlock, run.end, answers.release, quiz.create, quiz.ai_generate, register.import, report.export, attendance.manual, student.add, lecturer.invite, venue.save, course.create]
     AnalyticsDevice:
       type: object
       additionalProperties: false
@@ -3972,7 +3972,7 @@ components:
           items: { $ref: "#/components/schemas/HealthHour" }
     HealthVisitScreen:
       type: object
-      required: [screen, views, accounts, medianMs, visitsEnded]
+      required: [screen, views, accounts, medianMs, endedVisits]
       properties:
         screen: { type: string }
         views: { $ref: "#/components/schemas/HealthCount" }
@@ -3980,7 +3980,7 @@ components:
         medianMs:
           type: [integer, "null"]
           description: Typical time until the next screen of the same visit; null when fewer than 5 accounts have one.
-        visitsEnded:
+        endedVisits:
           $ref: "#/components/schemas/HealthCount"
     HealthNextScreen:
       type: object
@@ -3998,12 +3998,13 @@ components:
         accounts: { $ref: "#/components/schemas/HealthCount" }
     HealthVisits:
       type: object
-      required: [from, to, visits, people, viewsPerVisit, days, screens, nextScreens, clicks]
+      required: [from, to, visits, people, views, viewsPerVisit, days, screens, nextScreens, clicks]
       properties:
         from: { type: string, format: date }
         to: { type: string, format: date }
         visits: { $ref: "#/components/schemas/HealthCount" }
         people: { $ref: "#/components/schemas/HealthCount" }
+        views: { $ref: "#/components/schemas/HealthCount" }
         viewsPerVisit: { type: [number, "null"], description: "null without visits, or when they are hidden" }
         days:
           type: array

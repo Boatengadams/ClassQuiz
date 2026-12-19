@@ -63,8 +63,15 @@ public class AnalyticsService {
                     || at.isAfter(now.plus(FUTURE))) {
                 continue;
             }
-            rows.add(new Object[] {null, batch.sessionId(), e.name(), Timestamp.from(at), e.screen(), e.code(),
-                    e.durationMs(), id(e.courseId()), id(e.lectureSessionId()), batch.device().deviceClass(),
+            boolean view = EventNames.VIEW.equals(e.name());
+            boolean click = EventNames.CLICK.equals(e.name());
+            if (view && e.screen() == null || click && (e.code() == null || !EventNames.CLICKS.contains(e.code()))) {
+                continue;
+            }
+            boolean usage = view || click;   // B54: never tied to a course or lecture
+            rows.add(new Object[] {null, batch.sessionId(), e.name(), Timestamp.from(at), e.screen(),
+                    view ? null : e.code(), usage ? null : e.durationMs(), usage ? null : id(e.courseId()),
+                    usage ? null : id(e.lectureSessionId()), batch.device().deviceClass(),
                     batch.device().os(), batch.device().osMajor(), batch.device().browser(),
                     batch.device().browserMajor(), batch.device().installed(), batch.appVersion()});
         }
