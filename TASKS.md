@@ -1850,7 +1850,7 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - `deploy/Caddyfile` now allows Sentry like the Railway one.
 
 ## B54 – Visits, navigation and clicks for System health
-- **Agent:** not assigned · asked for by the owner on 19 Dec 2026; design approved the same day
+- **Agent:** Claude session · asked for by the owner on 19 Dec 2026; design approved the same day
 - **Design:** `docs/superpowers/specs/2026-12-19-visits-and-clicks-design.md`
 - **Plan:** `docs/superpowers/plans/2026-12-19-visits-and-clicks.md`, Task 1 (both on the `frontend` branch)
 - **Depends on:** B41, B42. **Contract first:** events `screen.view` and `ui.click`, `AnalyticsClickName`,
@@ -1864,24 +1864,13 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - Nightly `_visits` totals; the overview compares visits with the usual, ignoring days before they were recorded.
   - No migration. 90 days with 500,000 screen views answers within 500 ms, or stop and report.
   - `./mvnw clean verify` passes.
-- **Status:** todo
+- **Status:** in progress: everything but the speed target, which waits for the owner's decision
 - **Notes:**
-
-## B54 – Visits, navigation and clicks API (System health)
-- **Agent:** Claude session · **Design:** `docs/superpowers/specs/2026-12-19-visits-and-clicks-design.md` (branch
-  `frontend`), approved by the owner on 19 Dec 2026 (built into ClassQuiz, not PostHog).
-- **Depends on:** B41, B42. **Contract first**, in its own commit on `backend`. No migration.
-- **May change:** `api/openapi.yaml`, `src/main/java/com/quiz/analytics/**`, `src/test/java/com/quiz/analytics/**`,
-  this task's Status/Notes
-- **Done when:**
-  - `screen.view` and `ui.click` are accepted. A click is stored only with a name from the contract's list, a view only
-    with a screen; neither ever stores a course or lecture id.
-  - `GET /admin/health/visits` (ADMIN only; `from`, `to`, `device`, `installed`) returns visits, people, views per
-    visit, visits per day, top screens, next screens and clicks. A gap of 30 minutes starts a new visit. Every group
-    with 1–4 accounts behind it is hidden; no analytics ID is returned.
-  - The nightly totals get a `_visits` row, and the Overview a `visits` metric. The busiest-hours map leaves the two
-    new names out.
-  - 90 days of realistic data answer within 500 ms, or the task stops and reports.
-  - Tests for every rule; `./mvnw clean verify` passes.
-- **Status:** todo
-- **Notes:** –
+  - Contract `60a4b31`, then the approved plan's names (`views`, `endedVisits`) and 21 clicks (no `checkin.location`).
+  - `VisitQueries` reads the screen views once, in order, and adds them up in memory.
+  - `_visits` is also written when it is 0, but not on a day without any event (such a day has no totals today either).
+  - **Speed target missed.** 500,000 views + 100,000 other events, 2,000 accounts, on a laptop that was also busy:
+    7 days about 2 s, 31 days 3.5 to 5 s, 90 days 10 to 13 s. With an index on (name, at, analytics_id, screen, code,
+    device_class, installed): 0.5 to 1 s, 1.5 to 2 s, 5 to 6.5 s. `EXPLAIN`: without it a full scan, with it an index
+    read; both need a filesort by account. 200,000 views over 90 days without the index: about 2 s.
+  - `VisitsApiTest` (11 tests). `./mvnw clean verify`: 491 tests, 0 failures.
