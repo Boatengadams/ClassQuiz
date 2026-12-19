@@ -1714,3 +1714,99 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - Found, not changed: `PushNotifier`'s send counting has no test of its own (the push tests are outside this
     task's list); the rule itself is tested through `PushOutcomes`.
   - `SystemHealthApiTest` (14 tests). `./mvnw clean verify`: 464 tests, 0 failures.
+
+## B49 – The ranking cache must not freeze the API when a class answers at once
+- **Agent:** Claude session · **From:** the audit of 19 Dec 2026. **For the owner's review before it is built.**
+- **Depends on:** B8. **Contract:** no change.
+- **Problem (reproduced):** `RankingService.board` runs its SQL inside the cache's lock. `PlayService.answer` waits
+  for that lock while its transaction holds a database connection, and the request filling the cache waits for a
+  connection, so everything stops until Hikari's 30 s timeout. 200 students sending an answer and a ranking request
+  at once, three times, pool of 20: 922 of 1,200 requests got a 500 (Java 25) and 23 (Java 21, 4 carrier threads).
+  With the cache bypassed: 0 failures, slowest 5 s.
+- **May change:** `src/main/java/com/quiz/quiz/RankingService.java`, `src/main/java/com/quiz/quiz/PlayService.java`,
+  `src/test/java/com/quiz/quiz/**`, this task's Status/Notes
+- **Done when:**
+  - No request waits for another request's ranking while it holds a database connection: the answers are committed
+    and the connection released before the ranking is read.
+  - A new answer no longer throws the ranking away each time: under load it is rebuilt at most about once a second
+    per run. The answering student's own score in the ack still includes the answers just sent.
+  - No ranking built from uncommitted answers is ever cached.
+  - Final rankings, ties, retries and instant feedback behave as before.
+  - Tests: the burst above (200 students, pool of 20) has no 5xx and stores all 600 answers; the ack includes the
+    new answer; a rolled-back answer never shows in a ranking. `./mvnw clean verify` passes.
+- **Status:** todo (for review)
+- **Notes:** –
+
+## B50 – Importing a list with many linked students must work
+- **Agent:** Claude session · **From:** the audit of 19 Dec 2026. **For the owner's review before it is built.**
+- **Depends on:** B4, B18. **Contract first**, in its own commit on `backend`: the `rate_limited` text of the
+  register and class imports.
+- **Problem (reproduced):** every linked index in a CSV uses one of the caller's 10 attempts an hour
+  (`REF_MISMATCH`), even when its ref is right. A list with 11 linked students and correct refs gets 429 and saves
+  nothing. The contract describes this limit, so it is a change of rule, not only of code.
+- **Proposed rule:** an import uses 1 attempt, plus 1 for each **wrong** ref of a linked student. Right refs cost
+  nothing more. Adding or editing one student stays as it is (1 attempt, right or wrong).
+- **May change:** `api/openapi.yaml` (the contract commit), `src/main/java/com/quiz/course/RegisterService.java`,
+  `src/main/java/com/quiz/course/ClassService.java`, `src/test/java/com/quiz/course/**`, this task's Status/Notes
+- **Done when:**
+  - A list with 500 linked students and correct refs imports in one go, on a course register and on a class.
+  - Refs still can't be guessed: a spent limit answers 429 before any ref is checked, right or wrong; an import that
+    runs past the limit saves nothing; wrong refs are still skipped as `ref_mismatch_linked` and audited, also
+    when the import is refused.
+  - Tests for each rule, for both imports; the existing `LinkedStudentRulesTest` limits for single adds still hold.
+    `./mvnw clean verify` passes.
+- **Status:** todo (for review)
+- **Notes:**
+  - The frontend types need `pnpm gen:api` afterwards only if the contract's schemas change (text alone doesn't).
+
+## B51 – A late answer gets no credit
+- **Agent:** Claude session · **From:** the audit of 19 Dec 2026. **For the owner's review before it is built.**
+- **Depends on:** B49 (same files). **Contract first**, in its own commit on `backend`: `POST
+  /quiz-runs/{runId}/answers` says when an answer is too late.
+- **Problem (reproduced):** the server caps an answer's time at the question's seconds but never refuses credit. A
+  correct answer sent 10 minutes after a 30-second question counted as correct, with a time of 30 s. From reading
+  the code, reloading the page also gives the student a full timer again.
+- **Owner to decide:** (1) how much extra time a slow connection gets; proposed: 10 s per answer. (2) Answers
+  written in time but sent late, after a lost connection: the server can't check the phone's clock, so the proposal
+  is that they are stored without credit. This changes the app's "Your answers are safe" promise.
+- **May change:** `api/openapi.yaml` (the contract commit), `src/main/java/com/quiz/quiz/PlayService.java`,
+  `src/main/java/com/quiz/quiz/RunRepository.java`, `src/test/java/com/quiz/quiz/**`, this task's Status/Notes
+- **Done when:**
+  - An answer that arrives after its question's time plus the allowance is stored and acknowledged (so the app stops
+    resending it) but marked not correct.
+  - The limit uses the server's clock only. It allows for the questions before it in the lap and for several
+    answers sent together, so a student who uses the full time on every question loses nothing.
+  - Reloading the page gives no extra time for credit.
+  - Tests: in time, inside the allowance, just past it, 10 minutes late, a batch, a retry, and a lap played at full
+    time. `./mvnw clean verify` passes.
+- **Status:** todo (for review)
+- **Notes:**
+  - Frontend follow-up (a separate F task): the timer should continue after a reload, and the offline message must
+    match the decision above.
+
+## B52 – One signed-in, passkey-verified device per student
+- **Agent:** Claude session · **From:** the audit of 19 Dec 2026. **For the owner's review before it is built.**
+- **Depends on:** B48. It changes B48's rule "Students' Google/passkey sessions are not limited by the staff rule".
+- **Problem (reproduced):** a student has one passkey, but any number of passkey-verified sessions (six at once in
+  the test), and each can check in. A student can sign in on a friend's phone, and the friend can then check in for
+  them.
+- **Owner to decide:** when a student signs in with their passkey on another device,
+  (a) the old device is signed out (easier when a phone is lost or replaced), or
+  (b) the new sign-in is refused until the old one signs out or an admin resets it (stricter, more admin work).
+- **Contract first**, in its own commit on `backend`: the passkey sign-in and registration text, and for (b) a new
+  error code.
+- **May change:** `api/openapi.yaml` (the contract commit), `src/main/java/com/quiz/identity/**`,
+  `src/main/java/com/quiz/attendance/CheckInService.java`, `src/test/java/com/quiz/identity/**`,
+  `src/test/java/com/quiz/attendance/**`, this task's Status/Notes
+- **Done when:**
+  - At most one live passkey-verified session per student, also when two sign-ins happen at the same moment.
+    Refreshing never counts as a new sign-in.
+  - Check-in is refused at once on a device whose session has ended, not up to 15 minutes later when its access
+    token expires.
+  - A session ended by this rule is audited (actor SYSTEM, the student as target).
+  - Tests for each rule, including two sign-ins at once. `./mvnw clean verify` passes.
+- **Status:** todo (for review)
+- **Notes:**
+  - This makes sharing harder but doesn't stop it: with (a), a student could still sign in on a friend's phone just
+    before check-in. Flagging one phone used by several students would store new data about students, so it needs
+    its own decision and isn't part of this task.
