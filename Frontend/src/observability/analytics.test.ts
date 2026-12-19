@@ -10,6 +10,7 @@ import {
   screenOf,
   setUsageSharing,
   clickAttr,
+  onAppVisible,
   onTrackedClick,
   token,
   track,
@@ -161,9 +162,39 @@ describe("screens and clicks", () => {
     onTrackedClick({ target: null });
     onTrackedClick({ target: {} });
     expect(peekQueueForTests()).toHaveLength(1);
-    expect(peekQueueForTests()[0]).toMatchObject({ name: "ui.click", code: "checkin.submit" });
+    // the name and the time, and nothing about the page it was on
+    expect(peekQueueForTests()[0]).toEqual({
+      name: "ui.click",
+      code: "checkin.submit",
+      at: expect.any(String),
+    });
     expect(JSON.stringify(peekQueueForTests())).not.toMatch(/Ama|7012345/);
     expect(clickAttr("checkin.submit")).toEqual({ "data-track": "checkin.submit" });
+  });
+
+  it("counts the open screen again when someone comes back after 30 minutes", () => {
+    setUsageSharing(true);
+    trackScreen("check-in");
+    flush();
+    vi.advanceTimersByTime(30 * 60_000 - 1);
+    onAppVisible();
+    expect(peekQueueForTests()).toEqual([]);
+    vi.advanceTimersByTime(1);
+    onAppVisible();
+    onAppVisible();
+    expect(peekQueueForTests().map((e) => [e.name, e.screen])).toEqual([
+      ["screen.view", "check-in"],
+    ]);
+  });
+
+  it("counts nothing on return without sharing or a known screen", () => {
+    setUsageSharing(true);
+    onAppVisible();
+    trackScreen("check-in");
+    setUsageSharing(false);
+    vi.advanceTimersByTime(60 * 60_000);
+    onAppVisible();
+    expect(peekQueueForTests()).toEqual([]);
   });
 
   it("leaves room for funnel events", () => {

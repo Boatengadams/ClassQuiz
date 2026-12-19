@@ -41,6 +41,9 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 let sessionId = randomId();
 /** F70: the last screen recorded, so staying on a screen is one view. */
 let lastScreen: string | null = null;
+let lastScreenAt = 0;
+/** A gap this long starts a new visit (as the server counts them). */
+const VISIT_GAP_MS = 30 * 60_000;
 
 const defaultTransport: Transport = (body, token) => {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -193,8 +196,9 @@ export function track(name: AnalyticsEventName, fields: Fields = {}): boolean {
   const low = name === "screen.view" || name === "ui.click";
   if (queue.length >= (low ? LOW_PRIORITY_MAX : MAX_QUEUE)) return false;
   const event: AnalyticsEvent = { name, at: new Date().toISOString() };
-  const screen = token(fields.screen) ?? screenOf(globalThis.location?.pathname ?? "/");
-  event.screen = screen;
+  // a click is only its button's name: no page
+  if (name !== "ui.click")
+    event.screen = token(fields.screen) ?? screenOf(globalThis.location?.pathname ?? "/");
   const code = token(fields.code);
   if (code) event.code = code;
   if (fields.durationMs !== undefined && Number.isFinite(fields.durationMs))
@@ -209,7 +213,15 @@ export function track(name: AnalyticsEventName, fields: Fields = {}): boolean {
 
 /** F70: the signed-in person's screen changed. `screen` is a fixed name, never anything they typed. */
 export function trackScreen(screen: string): void {
-  if (screen !== lastScreen && track("screen.view", { screen })) lastScreen = screen;
+  if (screen === lastScreen || !track("screen.view", { screen })) return;
+  lastScreen = screen;
+  lastScreenAt = Date.now();
+}
+
+/** F70: back in an app that stayed open for 30 minutes or more: the open screen counts again, as a new visit. */
+export function onAppVisible(): void {
+  if (lastScreen === null || Date.now() - lastScreenAt < VISIT_GAP_MS) return;
+  if (track("screen.view", { screen: lastScreen })) lastScreenAt = Date.now();
 }
 
 /** F70: marks a button whose use is counted. Never put it on an answer option. */
@@ -247,10 +259,11 @@ let started = false;
 export function startAnalytics() {
   if (started || typeof window === "undefined") return;
   started = true;
-  const hidden = () => {
+  const visibility = () => {
     if (document.visibilityState === "hidden") flush();
+    else onAppVisible();
   };
-  document.addEventListener("visibilitychange", hidden);
+  document.addEventListener("visibilitychange", visibility);
   window.addEventListener("pagehide", flush);
   document.addEventListener("click", onTrackedClick, true);
   void import("web-vitals")

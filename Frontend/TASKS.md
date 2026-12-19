@@ -1932,6 +1932,8 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - `pnpm test` 357 passed, `tsc --noEmit` clean, `pnpm build` passes. Browser check at 360 px with a made-up API:
     nothing sent before the notice is answered; a tapped answer and the question text are never sent; an opted-out
     student sees no notice, and turning the switch on stores `2026-12-clicks`. Not checked against the real backend.
+  - After a fresh review (19 Dec 2026): a click no longer carries the page it was on, and coming back to an app left
+    open for 30 minutes or more counts the open screen again (installed apps stay open for days, so visits were missed).
 
 ## F71 – Visits tab in System health
 - **Agent:** Claude session · **Design and plan:** as F70, Task 3
