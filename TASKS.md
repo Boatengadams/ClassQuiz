@@ -1868,9 +1868,17 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
 - **Notes:**
   - Contract `60a4b31`, then the approved plan's names (`views`, `endedVisits`) and 21 clicks (no `checkin.location`).
   - `VisitQueries` reads the screen views once, in order, and adds them up in memory.
-  - `_visits` is also written when it is 0, but not on a day without any event (such a day has no totals today either).
+  - `_visits` is also written when it is 0, but not before the first recorded view, nor on a day without any event.
   - **Speed target missed.** 500,000 views + 100,000 other events, 2,000 accounts, on a laptop that was also busy:
     7 days about 2 s, 31 days 3.5 to 5 s, 90 days 10 to 13 s. With an index on (name, at, analytics_id, screen, code,
     device_class, installed): 0.5 to 1 s, 1.5 to 2 s, 5 to 6.5 s. `EXPLAIN`: without it a full scan, with it an index
     read; both need a filesort by account. 200,000 views over 90 days without the index: about 2 s.
+  - Review by the other session, fixed in `4996a69`: the points above on `_visits`; rows are streamed; the Overview
+    hides the same groups as Visits; clicks keep no screen; only the 30 names of `AnalyticsScreenName` are stored (a new
+    screen must be added to the contract and `EventNames`); a visit begun before the range doesn't count in its
+    screens per visit or endings.
+  - Timed again after that, computer still busy: 500,000 views: 7 days 1 to 2 s, 31 days 3.5 to 5.5 s, 90 days 4 to
+    12 s (once 75 s). 200,000 views: 0.4 to 0.8 s, 1 to 2 s, 2 to 3 s.
+  - **Waiting for the owner:** keep 90 days with 5-minute reuse and one query at a time; and rounding, because a hidden
+    group can be worked out by subtracting filters or dates (B42's views too).
   - `VisitsApiTest` (11 tests). `./mvnw clean verify`: 491 tests, 0 failures.
