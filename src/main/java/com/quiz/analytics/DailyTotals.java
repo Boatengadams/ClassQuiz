@@ -66,8 +66,13 @@ public class DailyTotals {
         jdbc.update("INSERT INTO analytics_daily (day, name, code, device_class, events, accounts) "
                 + "SELECT ?, '_active', '', 'all', COUNT(*), COUNT(DISTINCT analytics_id) " + select
                 + " HAVING COUNT(*) > 0", day, from, to);
-        // B54: visits started that day, also when there were none. Not on a day without any event: as before, such a
-        // day has no totals at all and doesn't count towards the usual
+        // B54: visits started that day, also when there were none. Not before the first recorded view: those days
+        // would make the usual 0. Not on a day without any event either: it has no totals at all, as before
+        Boolean recorded = jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM analytics_events "
+                + "WHERE name = 'screen.view' AND at < ?)", Boolean.class, to);
+        if (!Boolean.TRUE.equals(recorded)) {
+            return;
+        }
         long[] v = visits.started(from.toInstant(), to.toInstant());
         jdbc.update("INSERT INTO analytics_daily (day, name, code, device_class, events, accounts) "
                 + "SELECT ?, '_visits', '', 'all', ?, ? FROM analytics_daily WHERE day = ? AND name = '_active'",

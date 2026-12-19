@@ -16,6 +16,15 @@ final class EventNames {
     static final String VIEW = "screen.view";
     static final String CLICK = "ui.click";
 
+    /** B54: the only screens a view may name (AnalyticsScreenName), so nobody can store a made-up one. */
+    static final Set<String> SCREENS = Set.of(
+            "check-in", "checked-in", "quiz/question", "quiz/ranking", "quiz/waiting", "quiz/results",
+            "quiz/review", "profile", "my-quizzes", "lecturer/quizzes", "lecturer/quizzes/id", "lecturer/sessions",
+            "lecturer/reports", "lecturer/courses", "lecturer/courses/id", "lecturer/classes",
+            "lecturer/classes/id", "lecturer/assistants", "admin/venues", "admin/invites", "admin/courses",
+            "admin/courses/id", "admin/students", "admin/students/id", "admin/lectures", "admin/lecturers",
+            "admin/assistants", "admin/classes", "admin/classes/id", "admin/health");
+
     /** B54: the only buttons a click may name (AnalyticsClickName). Never anything typed, chosen or marked. */
     static final Set<String> CLICKS = Set.of(
             "checkin.submit", "tab.join", "tab.quizzes", "tab.profile", "quiz.review",

@@ -6,9 +6,11 @@ import com.quiz.analytics.HealthDtos.Day;
 import com.quiz.analytics.HealthDtos.NextScreen;
 import com.quiz.analytics.HealthDtos.VisitScreen;
 import com.quiz.analytics.HealthDtos.Visits;
+import org.springframework.jdbc.core.ArgumentPreparedStatementSetter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
+import java.sql.PreparedStatement;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -32,6 +34,7 @@ class VisitQueries {
 
     static final Duration GAP = Duration.ofMinutes(30);
     static final int TOP = 20;
+    private static final int FETCH = 1_000;
 
     private final JdbcTemplate jdbc;
 
@@ -100,6 +103,9 @@ class VisitQueries {
         private final long now;
         private final Tally all = new Tally();
         private final Tally started = new Tally();
+        /** Views of the visits that started in the range: one that began before it belongs to an earlier day. */
+        private final Tally ownViews = new Tally();
+        private boolean own;
         private final Map<Long, Tally> days = new HashMap<>();
         private final Map<String, ScreenTally> screens = new HashMap<>();
         private final Map<Pair, Tally> next = new HashMap<>();
@@ -112,11 +118,18 @@ class VisitQueries {
 
         /** {@code before} and {@code after} are the same account's views around this one, or null. */
         void add(View before, View view, View after) {
+            boolean starts = before == null || view.at - before.at >= GAP.toMillis();
+            if (starts) {
+                own = view.at >= from;
+            }
             if (view.at < from || view.at >= to) {
                 return;   // only read to see the gaps at the edges
             }
             all.add(view.account);
-            if (before == null || view.at - before.at >= GAP.toMillis()) {
+            if (own) {
+                ownViews.add(view.account);
+            }
+            if (starts) {
                 started.add(view.account);
                 days.computeIfAbsent(Math.floorDiv(view.at, 86_400_000L), d -> new Tally()).add(view.account);
             }
@@ -127,7 +140,7 @@ class VisitQueries {
                 if (!after.screen.equals(view.screen)) {   // the same screen again is a reload
                     next.computeIfAbsent(new Pair(view.screen, after.screen), p -> new Tally()).add(view.account);
                 }
-            } else if (now - view.at >= GAP.toMillis()) {   // else the visit may still be going on
+            } else if (own && now - view.at >= GAP.toMillis()) {   // else the visit may still be going on
                 screen.ended.add(view.account);
             }
         }
@@ -147,10 +160,16 @@ class VisitQueries {
         }
         Summary out = new Summary(from, to, now);
         View[] last = new View[2];   // the two views before the row being read
-        jdbc.query(sql + " ORDER BY e.analytics_id, e.at, e.id", rs -> {
+        String ordered = sql + " ORDER BY e.analytics_id, e.at, e.id";
+        jdbc.query(con -> {
+            PreparedStatement ps = con.prepareStatement(ordered);
+            ps.setFetchSize(FETCH);   // without it the driver keeps every row in memory first
+            new ArgumentPreparedStatementSetter(args.toArray()).setValues(ps);
+            return ps;
+        }, rs -> {
             View row = new View(rs.getString(1), rs.getString(2), rs.getTimestamp(3).getTime());
             step(out, last, row);
-        }, args.toArray());
+        });
         step(out, last, null);
         return out;
     }
@@ -166,10 +185,10 @@ class VisitQueries {
         last[1] = row;
     }
 
-    /** {visits started, people} between two instants, on every device. */
+    /** {visits started, accounts that started one} between two instants, on every device. */
     long[] started(Instant from, Instant to) {
         Summary s = summary(from, to, null, null, to);
-        return new long[] {s.started.count, s.all.accounts};
+        return new long[] {s.started.count, s.started.accounts};
     }
 
     /** The stored visits of each day that has them. */
@@ -188,7 +207,7 @@ class VisitQueries {
         Count visits = s.started.shown();
         Count people = s.all.people();
         Double perVisit = visits.fewerThan5() || people.fewerThan5() || s.started.count == 0 ? null
-                : Math.round(10.0 * s.all.count / s.started.count) / 10.0;
+                : Math.round(10.0 * s.ownViews.count / s.started.count) / 10.0;
 
         List<Day> days = new ArrayList<>();
         for (LocalDate d = f.from(); !d.isAfter(f.to()); d = d.plusDays(1)) {

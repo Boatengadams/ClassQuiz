@@ -111,6 +111,7 @@ class VisitsApiTest extends MariaDbTestBase {
         Map<String, Object> batch = Map.of("sessionId", "session-b54", "appVersion", "1.0", "device",
                 Map.of("class", "phone", "os", "android", "browser", "chrome", "installed", false), "events",
                 List.of(sent("screen.view", "lecturer/courses/id", "answer_b"), sent("screen.view", null, null),
+                        sent("screen.view", "pg1234567", null), sent("screen.view", "lecturer/courses/12", null),
                         sent("ui.click", "quiz/question", "lap.unlock"), sent("ui.click", "quiz/question", "answer_b"),
                         sent("ui.click", "quiz/question", null)));
         mvc.perform(post("/analytics/events").header("Authorization", lecturer)
@@ -120,18 +121,22 @@ class VisitsApiTest extends MariaDbTestBase {
                 + "duration_ms FROM analytics_events WHERE name IN ('screen.view', 'ui.click') ORDER BY name");
         assertThat(rows).hasSize(2);
         assertThat(rows.get(0)).containsEntry("screen", "lecturer/courses/id").containsEntry("code", null);
-        assertThat(rows.get(1)).containsEntry("code", "lap.unlock");
+        assertThat(rows.get(1)).containsEntry("code", "lap.unlock").containsEntry("screen", null);
         assertThat(rows).allSatisfy(r -> assertThat(r).containsEntry("course_id", null)
                 .containsEntry("lecture_session_id", null).containsEntry("duration_ms", null));
     }
 
     @Test
-    void theClickListIsTheContracts() throws Exception {
+    void theClickAndScreenListsAreTheContracts() throws Exception {
+        assertThat(EventNames.CLICKS).containsExactlyInAnyOrder(contractList("AnalyticsClickName"));
+        assertThat(EventNames.SCREENS).containsExactlyInAnyOrder(contractList("AnalyticsScreenName"));
+    }
+
+    private static String[] contractList(String schema) throws Exception {
         String yaml = java.nio.file.Files.readString(java.nio.file.Path.of("api/openapi.yaml"));
-        String list = yaml.substring(yaml.indexOf("    AnalyticsClickName:"));
+        String list = yaml.substring(yaml.indexOf("    " + schema + ":"));
         list = list.substring(list.indexOf("enum: [") + 7);
-        list = list.substring(0, list.indexOf(']'));
-        assertThat(EventNames.CLICKS).containsExactlyInAnyOrder(list.split(", "));
+        return list.substring(0, list.indexOf(']')).split(", ");
     }
 
     // ---- visits -----------------------------------------------------------------------------------------------
@@ -187,7 +192,15 @@ class VisitsApiTest extends MariaDbTestBase {
         assertThat(both.get("visits").get("value").asInt()).isEqualTo(5);
         assertThat(both.get("days").get(0).get("events").get("value").asInt()).isEqualTo(5);
         assertThat(both.get("days").get(1).get("events").get("value").asInt()).isZero();
-        assertThat(visits("?from=" + next + "&to=" + next).get("visits").get("value").asInt()).isZero();
+        // the second day alone has the views, but neither the visit nor its end
+        JsonNode second = visits("?from=" + next + "&to=" + next);
+        assertThat(second.get("visits").get("value").asInt()).isZero();
+        assertThat(second.get("views").get("value").asInt()).isEqualTo(5);
+        assertThat(second.get("viewsPerVisit").isNull()).isTrue();
+        assertThat(second.get("screens").get(0).get("endedVisits").get("value").asInt()).isZero();
+        totals.write(next);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM analytics_daily WHERE day = ? AND name = '_visits' "
+                + "AND events = 0 AND accounts = 0", Integer.class, next)).isOne();
         // the first day alone knows that the visit went on
         JsonNode first = visits(onDay()).get("screens").get(0);
         assertThat(first.get("endedVisits").get("value").asInt()).isZero();
@@ -280,7 +293,8 @@ class VisitsApiTest extends MariaDbTestBase {
         totals.write(day);
         assertThat(jdbc.queryForMap("SELECT events, accounts FROM analytics_daily WHERE day = ? AND name = '_visits'",
                 day)).containsEntry("events", 12).containsEntry("accounts", 6);
-        // a day with events but no visits counts as 0; one written before visits were recorded has no row: left out
+        // a day with events but no visits counts as 0; a day before the first recorded view has no row: left out
+        view(newId(), today.minusDays(15).atTime(9, 0).toInstant(ZoneOffset.UTC), "check-in");
         LocalDate none = today.minusDays(14);
         LocalDate before = today.minusDays(21);
         for (LocalDate d : List.of(none, before)) {
@@ -289,7 +303,8 @@ class VisitsApiTest extends MariaDbTestBase {
         }
         assertThat(jdbc.queryForObject("SELECT events FROM analytics_daily WHERE day = ? AND name = '_visits'",
                 Integer.class, none)).isZero();
-        jdbc.update("DELETE FROM analytics_daily WHERE day = ? AND name = '_visits'", before);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM analytics_daily WHERE day = ? AND name = '_visits'",
+                Integer.class, before)).isZero();
         mvc.perform(get("/admin/health/overview").header("Authorization", admin))
                 .andExpect(jsonPath("$.metrics[?(@.key == 'visits')].usual").value(hasItem(6.0)))
                 .andExpect(jsonPath("$.metrics[?(@.key == 'visits')].today").value(hasItem(6.0)));
