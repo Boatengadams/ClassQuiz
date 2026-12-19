@@ -14,7 +14,7 @@ object storage credentials and bucket; do not put them in this repository.
 | `DB_NAME` | Production database name |
 | `DB_USER` | Backup database user with dump permissions |
 | `DB_PASSWORD` | Backup database password |
-| `BACKUP_AGE_RECIPIENT` | Public `age` recipient; keep the matching private key outside Railway |
+| `BACKUP_AGE_RECIPIENT` | Public `age` recipient; keep the matching private key outside Railway. Use a classic key (`age-keygen -pq=false`): this image can't use `age1pq...` |
 | `RCLONE_CONFIG_REMOTE_TYPE` | `s3` |
 | `RCLONE_CONFIG_REMOTE_PROVIDER` | Provider name supported by rclone |
 | `RCLONE_CONFIG_REMOTE_ENDPOINT` | S3 compatible endpoint URL |
