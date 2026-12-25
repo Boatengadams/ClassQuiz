@@ -1508,3 +1508,19 @@
     box-shadow: var(--glass-edge), var(--shadow-glass);
   }
 }
+
+/* F76: on phones the pinned header (logo, Change password, the usage switch, Sign out) took about a quarter of the
+   screen. Below 640 px it scrolls away with the page and its rows sit closer; the controls keep 44 px. */
+@media (max-width: 639px) {
+  .admin-header {
+    position: static;
+    row-gap: var(--space-1);
+    padding-block: var(--space-2);
+  }
+
+  .admin-account {
+    flex: 1 1 100%;
+    justify-content: space-between;
+    gap: 0 var(--space-2);
+  }
+}

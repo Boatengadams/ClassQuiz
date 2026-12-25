@@ -2056,3 +2056,20 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - Seen, not changed: on phones the admin header (logo, Change password, Share usage data, Sign out) stays pinned
     and takes about a quarter of the screen while scrolling. That is layout, not this redesign.
   - `pnpm test` 363 passed, `tsc --noEmit` clean, `pnpm build` passes.
+
+## F76 – A slimmer admin header on phones
+- **Agent:** Claude session · **Found in:** F75's admin check at 360 px.
+- **Depends on:** F33, F62.
+- **May change:** `src/admin/admin.css` (the admin header below 640 px), this task's Status/Notes
+- **Done when:**
+  - Below 640 px the admin header no longer stays pinned while scrolling and takes less height; the logo, Change
+    password, Share usage data and Sign out stay reachable at 44 px; 640 px and up is unchanged.
+  - No horizontal scroll at 360 px; `pnpm test`, `tsc --noEmit` and `pnpm build` pass.
+- **Status:** done
+- **Notes:**
+  - Below 640 px the header is `position: static` (it scrolls away with the page) with tighter rows: 181 px → 153 px
+    at 360 px. The buttons and the brand link keep their 44 px / 40 px; no horizontal scroll. At 1280 px it is still
+    sticky and 73 px tall.
+  - Seen, not changed: between 640 px and about 900 px the account controls still wrap onto extra rows and the header
+    stays pinned (185 px tall at 703 px wide).
+  - `pnpm test` 363 passed, `tsc --noEmit` clean, `pnpm build` passes.
