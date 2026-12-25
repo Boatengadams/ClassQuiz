@@ -1882,3 +1882,108 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - **Waiting for the owner:** keep 90 days with 5-minute reuse and one query at a time; and rounding, because a hidden
     group can be worked out by subtracting filters or dates (B42's views too).
   - `VisitsApiTest` (11 tests). `./mvnw clean verify`: 491 tests, 0 failures.
+
+<!-- Proposed 25 Dec 2026 from the system review (frontend + backend). None starts until the owner names it. -->
+
+## B55 – Rotating check-in code, interval set by the lecturer
+- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed
+- **Problem:** one code is valid for the whole check-in window, so it can be forwarded to someone on another floor
+  of the same building, where GPS gives the same reading.
+- **Contract first:** opening a lecture takes `codeRotateSeconds` (lecturer's choice, bounded by admin settings, e.g.
+  15–120; null keeps today's fixed code); the lecturer's live stream carries the current code and when it changes.
+- **May change:** `api/openapi.yaml` (contract commit), `src/main/java/com/quiz/attendance/**`, the next free migration,
+  `src/test/java/com/quiz/attendance/**`, this task's Status/Notes
+- **Done when:** the server derives each code from a per-session secret and the time slot (nothing stored per code);
+  check-in accepts the current and the previous code only; a wrong or expired code counts as an attempt as today;
+  tests for rotation, the previous-code grace, expiry and the fixed-code fallback. `./mvnw clean verify` passes.
+
+## B56 – Start-quiz step and lecturer-controlled laps
+- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed
+- **Problem:** lap 1 opens the moment each student checks in, so early arrivals play while others are still checking in.
+- **Contract first:** a run starts `waiting`; `POST /quiz-runs/{id}/start` (lecturer or TA of the course) opens lap 1
+  for everyone at once. Quiz setting `lapMode: auto | lecturer` (default `auto`, today's `RunAutopilot` behaviour).
+- **May change:** `api/openapi.yaml` (contract commit), `src/main/java/com/quiz/quiz/**`, the next free migration,
+  `src/test/java/com/quiz/quiz/**`, this task's Status/Notes
+- **Done when:** checked-in students get `waiting` until start; `lecturer` mode never opens a lap on its own (idle end
+  still applies); start and every unlock are audited; served time counts from the start, not from check-in; tests.
+
+## B57 – Locked preload: encrypted lap bundles, keys on unlock
+- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed — needs the owner to
+  re-open the dropped "encrypted laps" decision (no unlock/fallback codes, no placeholder keys)
+- **Depends on:** B51, B56.
+- **Idea:** after a correct lecturer code, the student downloads one encrypted bundle per lap (their own order, no
+  answers); each lap's key goes only to checked-in students, only when that lap opens, over the event stream.
+- **May change:** `api/openapi.yaml` (contract commit), `src/main/java/com/quiz/quiz/**`,
+  `src/main/java/com/quiz/attendance/CheckInService.java`, `src/test/java/com/quiz/**`, this task's Status/Notes
+- **Done when:** keys are per run, per student, per lap and never logged; a student who isn't checked in never gets a
+  key; bundles never contain the correct option; answer timing still counts from the lap opening on the server;
+  tests for each rule.
+
+## B58 – The correct answer in the answer reply (when the quiz allows it)
+- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed — changes the rule
+  "the correct option is never included in any student response"; owner to confirm option (a) of the review
+- **May change:** `api/openapi.yaml` (contract commit), `src/main/java/com/quiz/quiz/**`,
+  `src/test/java/com/quiz/quiz/**`, this task's Status/Notes
+- **Done when:** with `instantFeedback` on, each stored answer's ack carries `correct` and `correctOption`; never before
+  the answer is stored; never for questions not yet answered; tests.
+
+## B59 – Live option counts per question on the lecturer stream
+- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed
+- **May change:** `api/openapi.yaml` (contract commit), `src/main/java/com/quiz/quiz/**`,
+  `src/main/java/com/quiz/attendance/LectureLiveService.java`, `src/test/java/com/quiz/**`, this task's Status/Notes
+- **Done when:** the lecturer's and TA's live stream carries, per question of the open lap, counts for A–D, timed out,
+  correct share and median time, updated at most once a second; no student names; tests, including load (B49 style).
+
+## B60 – AI coach per question and per quiz
+- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed
+- **Depends on:** B59.
+- **May change:** `api/openapi.yaml` (contract commit), `src/main/java/com/quiz/ai/**`, `src/main/java/com/quiz/quiz/**`,
+  the next free migration, `src/test/java/com/quiz/ai/**`, this task's Status/Notes
+- **Done when:** a quiz setting chosen at creation turns the coach on (after each question, after the quiz, or both);
+  after a question closes it sends the question, options, correct option, counts, times and the class's programme
+  (never student data) to Claude Haiku and returns a short note: the likely confusion and a real-life example for that
+  programme; each call counts toward the lecturer's monthly cap and stops at the cap; tests with a stub generator.
+
+## B61 – Phone-change requests
+- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed
+- **Depends on:** B52 (option b: a second phone is refused).
+- **May change:** `api/openapi.yaml` (contract commit), `src/main/java/com/quiz/identity/**`, the next free migration,
+  `src/test/java/com/quiz/identity/**`, this task's Status/Notes
+- **Done when:** a student signed in with Google on a refused phone can file one open request with a reason; an admin,
+  or a lecturer or TA of one of the student's courses, approves or refuses with a reason; approval removes the old
+  passkey, revokes every refresh token and push subscription, and lets the new phone register; refused while a lecture
+  the student is enrolled in has check-in open; every step audited; tests for each role and rule.
+
+## B62 – Admin activity log and live monitor API
+- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed
+- **May change:** `api/openapi.yaml` (contract commit), `src/main/java/com/quiz/common/AuditService.java`, a new
+  `src/main/java/com/quiz/analytics/` controller and repository, `src/test/java/com/quiz/**`, this task's Status/Notes
+- **Done when:** `GET /admin/activity` (admin only) pages the audit table with filters (actor type and id, action,
+  target, date range) and resolves names; `GET /admin/live` lists open lectures and live quizzes with headcount,
+  flags, refusals and playing counts; reading the log is itself audited; tests.
+
+## B63 – Admin-editable settings and limits
+- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed
+- **May change:** `api/openapi.yaml` (contract commit), the next free migration, `src/main/java/com/quiz/**` where a
+  constant becomes a setting, `src/test/java/com/quiz/**`, this task's Status/Notes
+- **Done when:** check-in max accuracy, flag accuracy, attempts, last-minute window, default window, rotating-code
+  bounds, lap grace, idle end and the AI monthly cap are read from a settings table (defaults = today's values),
+  cached, changed only by an admin with a reason, audited with old and new values; tests.
+
+## B64 – Usage and attendance trend reports
+- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed
+- **Depends on:** B54.
+- **May change:** `api/openapi.yaml` (contract commit), `src/main/java/com/quiz/reporting/**`,
+  `src/test/java/com/quiz/reporting/**`, this task's Status/Notes
+- **Done when:** admin-only attendance and quiz-participation trends per course, lecturer and term, with CSV export
+  (cells neutralised as today); small groups hidden the way B54 decides; tests.
+
+## B65 – TA: phone approvals, live board, export switch
+- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed
+- **Depends on:** B59, B61.
+- **May change:** `api/openapi.yaml` (contract commit), `src/main/java/com/quiz/identity/AssistantService.java`,
+  `src/main/java/com/quiz/course/CourseAccess.java`, `src/main/java/com/quiz/reporting/**`, the next free migration,
+  `src/test/java/com/quiz/**`, this task's Status/Notes
+- **Done when:** a TA approves phone changes only for students on their ticked courses; sees the live board; exports
+  only when their lecturer has switched `mayExport` on for them; AI questions a TA generates stay drafts until the
+  lecturer approves; tests for each.
