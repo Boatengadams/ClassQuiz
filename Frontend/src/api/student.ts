@@ -37,13 +37,21 @@ export const USAGE_PARAGRAPH =
   "turn this off in Profile under Share usage data.";
 
 let studentToken: string | null = null;
+/** F82: whose token `studentToken` is, so nothing queued for one student is ever sent as another. */
+let tokenStudentId: string | null = null;
 
 export const studentTokens = {
   get: () => studentToken,
+  /** The signed-in student's ID, or null when signed out. */
+  studentId: () => tokenStudentId,
   clear: () => {
     studentToken = null;
+    tokenStudentId = null;
   },
 };
+
+/** The refresh gave a token for a different student than this tab was using (someone else signed in). */
+export const STUDENT_CHANGED = "student_changed";
 
 let studentHapticsOn = true;
 
@@ -71,6 +79,7 @@ function signedIn(result: AuthResponse): StudentUser {
   const user = asStudent(result.user);
   if (!user) throw new ApiError("This account is not a student account.", 403, "not_a_student");
   studentToken = result.token;
+  tokenStudentId = user.id;
   return user;
 }
 
@@ -97,6 +106,7 @@ export async function restoreStudent(): Promise<StudentUser | null> {
     const user = asStudent(result.user);
     if (!user) return null;
     studentToken = result.token;
+    tokenStudentId = user.id;
     return user;
   } catch (error) {
     if (error instanceof ApiError && error.code !== "NETWORK_ERROR") return null;
@@ -120,11 +130,17 @@ export async function studentRequest<T>(path: string, init: RequestInit = {}): P
     if (studentToken) headers.set("Authorization", `Bearer ${studentToken}`);
     return request<T>(path, { ...init, headers }, "none");
   };
+  const before = tokenStudentId;
   try {
     return await call();
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 401) throw error;
-    if (!(await restoreStudent())) throw error;
+    const user = await restoreStudent();
+    if (!user) throw error;
+    // F82: another student signed in on this phone meanwhile: never repeat this tab's call as them
+    if (before !== null && user.id !== before) {
+      throw new ApiError("Someone else signed in on this phone.", 401, STUDENT_CHANGED);
+    }
     return call();
   }
 }
@@ -233,12 +249,21 @@ export function deviceErrorMessage(error: unknown): string {
 /** Ends the student's session on the server and forgets the token. */
 export async function signOutStudent(): Promise<void> {
   studentToken = null;
-  // F82: unsent quiz answers belong to this student; the next person on this phone never sees them
-  await answerStore().clearAll();
+  tokenStudentId = null;
   setUsageSharing(null);
-  await request<void>(endpoints.logout, { method: "POST" }, "none").catch((error: unknown) => {
-    if (!(error instanceof ApiError)) throw error;
-  });
+  // F82: unsent quiz answers belong to this student, so the next person on this phone never sees them. Clearing them
+  // never holds up the sign-out itself: both start at once, and the clear gets at most 1.5 s.
+  const clearing = Promise.race([
+    answerStore().clearAll(),
+    new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+  ]);
+  const logout = request<void>(endpoints.logout, { method: "POST" }, "none").catch(
+    (error: unknown) => {
+      if (!(error instanceof ApiError)) throw error;
+    },
+  );
+  const [, loggedOut] = await Promise.allSettled([clearing, logout]);
+  if (loggedOut.status === "rejected") throw loggedOut.reason;
 }
 
 /** A message for a linking error, by the contract's code. */

@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { ApiError } from "./client";
+import { STUDENT_CHANGED, studentTokens } from "./student";
 import { indexedDbStore, memoryOnlyStore, type AnswerStore, type Owner } from "./answerStore";
 import { AnswerQueue, flushAnswers } from "./play";
 import type { AnswerAck, AnswerItem } from "./types";
@@ -131,5 +133,19 @@ describe("F82: unsent answers kept on the device", () => {
     await store.put(ama, { questionId: "q1", option: "A" });
     expect(store.persistent).toBe(false);
     expect(await store.load(ama)).toEqual([]);
+  });
+
+  it("never sends one student's answers while another is signed in", async () => {
+    const queue = new AnswerQueue(mapStore(), ama);
+    queue.add({ questionId: "q1", option: "A" });
+    const spy = vi.spyOn(studentTokens, "studentId").mockReturnValue("s2");
+    const send = vi.fn(async () => ack(["q1"]));
+    await expect(flushAnswers("r1", queue, send)).rejects.toMatchObject({ code: STUDENT_CHANGED });
+    expect(send).not.toHaveBeenCalled();
+    spy.mockReturnValue("s1");
+    await flushAnswers("r1", queue, send);
+    expect(send).toHaveBeenCalledOnce();
+    spy.mockRestore();
+    expect(new ApiError("x", 401, STUDENT_CHANGED).status).toBe(401);
   });
 });

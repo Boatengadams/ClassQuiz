@@ -11,7 +11,10 @@ import {
   saveHaptics,
   settingsErrorMessage,
   signInWithPasskey,
+  signOutStudent,
+  STUDENT_CHANGED,
   studentHaptics,
+  studentRequest,
   studentTokens,
   type WebAuthn,
 } from "./student";
@@ -217,5 +220,45 @@ describe("removing my device (F63)", () => {
     );
     expect(deviceErrorMessage(new ApiError("", 429, "rate_limited"))).toContain("Too many tries");
     expect(deviceErrorMessage(new Error("x"))).toBe("Something went wrong. Try again.");
+  });
+});
+
+describe("F82: one student per token", () => {
+  it("remembers whose token it is and forgets on sign-out", async () => {
+    mockFetch([{ status: 200, body: studentAuth() }, { status: 204 }]);
+    await restoreStudent();
+    expect(studentTokens.studentId()).toBe("7");
+    await signOutStudent();
+    expect(studentTokens.studentId()).toBeNull();
+  });
+
+  it("never repeats a call as a different student after a refresh", async () => {
+    const calls = mockFetch([
+      { status: 200, body: studentAuth() },
+      { status: 401, body: { message: "expired", code: "unauthenticated" } },
+      { status: 200, body: studentAuth({ id: "8", name: "Kofi" }) },
+      { status: 200, body: { ok: true } },
+    ]);
+    await restoreStudent();
+    await expect(studentRequest("/quiz-runs/1/answers", { method: "POST" })).rejects.toMatchObject({
+      code: STUDENT_CHANGED,
+    });
+    // the refresh happened, but the answers call was not sent again
+    expect(calls.map((c) => c.url.replace(/^.*\/api/, ""))).toEqual([
+      "/auth/refresh",
+      "/quiz-runs/1/answers",
+      "/auth/refresh",
+    ]);
+  });
+
+  it("repeats the call once when the refresh gives the same student", async () => {
+    mockFetch([
+      { status: 200, body: studentAuth() },
+      { status: 401, body: { message: "expired", code: "unauthenticated" } },
+      { status: 200, body: studentAuth({ token: "access-2" }) },
+      { status: 200, body: { ok: true } },
+    ]);
+    await restoreStudent();
+    await expect(studentRequest<{ ok: boolean }>("/x")).resolves.toEqual({ ok: true });
   });
 });

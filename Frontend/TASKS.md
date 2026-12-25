@@ -2180,9 +2180,13 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - Security review fix: records are keyed by the signed-in student (`student:run:question`); a quiz loads only its
     own student's and deletes everyone else's before it starts, so on a shared phone nobody resends another
     student's answers; sign-out waits for the clear; the database moved to version 2 and dropped version 1's rows.
+  - Second security review fix: the tab remembers whose token it holds; a refresh that returns a different student
+    never repeats the call (`student_changed`), and queued answers are only sent while their own student is signed
+    in. Sign-out tells the server first and gives the clear at most 1.5 s; a blocked database upgrade works without
+    storage instead of waiting.
   - Still open (B51's frontend half): the question timer restarts after a reload; the server will stop crediting late
     answers once B51 lands.
-  - `pnpm test` 371 passed (8 new), `tsc --noEmit` clean, `pnpm build` passes.
+  - `pnpm test` 375 passed (12 new), `tsc --noEmit` clean, `pnpm build` passes.
 
 ## F83 – A lighter first visit on 3G
 - **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed

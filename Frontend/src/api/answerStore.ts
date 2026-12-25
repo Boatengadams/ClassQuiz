@@ -68,7 +68,14 @@ async function open(factory: IDBFactory): Promise<IDBDatabase | null> {
       const store = req.result.createObjectStore(STORE, { keyPath: "key" });
       store.createIndex("owner", "owner");
     };
-    return await request(req);
+    // another tab still holds the old version open: work without storage rather than wait for it
+    const blocked = new Promise<null>((resolve) => {
+      req.onblocked = () => resolve(null);
+    });
+    const handle = await Promise.race([request(req), blocked]);
+    // a newer version opening in another tab never waits on this one
+    if (handle) handle.onversionchange = () => handle.close();
+    return handle;
   } catch {
     return null;
   }

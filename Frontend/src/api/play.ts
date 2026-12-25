@@ -1,7 +1,7 @@
 import { memoryOnlyStore, type AnswerStore, type Owner } from "./answerStore";
 import { ApiError, apiBase } from "./client";
 import { endpoints } from "./endpoints";
-import { studentRequest } from "./student";
+import { STUDENT_CHANGED, studentRequest, studentTokens } from "./student";
 import type {
   AnswerAck,
   AnswerItem,
@@ -143,6 +143,11 @@ export class AnswerQueue {
     this.store = owner.studentId ? store : memoryOnlyStore;
   }
 
+  /** The student these answers belong to ("" when none was given). */
+  get studentId(): string {
+    return this.owner.studentId;
+  }
+
   /** True when queued answers survive a reload on this device. */
   get persistent(): boolean {
     return this.store.persistent;
@@ -196,6 +201,11 @@ export async function flushAnswers(
 ): Promise<AnswerAck | null> {
   const batch = queue.pending();
   if (!batch.length) return null;
+  // F82: answers are only ever sent as the student who gave them
+  const owner = queue.studentId;
+  if (owner && studentTokens.studentId() !== null && studentTokens.studentId() !== owner) {
+    throw new ApiError("Someone else signed in on this phone.", 401, STUDENT_CHANGED);
+  }
   try {
     const ack = await send(runId, batch);
     queue.remove(ack.acknowledged);
@@ -238,6 +248,13 @@ export type PlayProblem = {
 export function playProblem(error: unknown): PlayProblem {
   const code = error instanceof ApiError ? error.code : undefined;
   switch (code) {
+    case STUDENT_CHANGED:
+      return {
+        title: "Someone else signed in",
+        message:
+          "Another student signed in on this phone, so this quiz stopped. Your sent answers are counted. Sign in again to carry on.",
+        next: "check-in",
+      };
     case "not_checked_in":
       return {
         title: "You're not checked in",

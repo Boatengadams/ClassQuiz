@@ -38,6 +38,7 @@ import {
 import { ApiError } from "./api/client";
 import { useResendOnReconnect } from "./offline/reconnect";
 import { answerStore } from "./api/answerStore";
+import { STUDENT_CHANGED } from "./api/student";
 import type {
   AnalyticsScreenName,
   PlayReviewQuestion,
@@ -375,7 +376,12 @@ export default function QuizPlayFlow({
         return true;
       } catch (error) {
         const code = error instanceof ApiError ? error.code : undefined;
-        if (code === "run_ended" || code === "not_checked_in" || code === "run_not_found") {
+        if (
+          code === "run_ended" ||
+          code === "not_checked_in" ||
+          code === "run_not_found" ||
+          code === STUDENT_CHANGED
+        ) {
           // these answers can never be stored now
           queue.current.remove(queue.current.pending().map((i) => i.questionId));
           setSync("saved");
