@@ -120,6 +120,27 @@ export default defineConfig({
         navigateFallback: "/index.html",
         navigateFallbackDenylist: [/^\/api\//],
         globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
+        // F83: a student's first visit precaches only what students use. The lecturer, admin and sign-up areas are
+        // cached the first time they are opened (runtimeCaching below). A new chunk not listed here is precached,
+        // so leaving one off this list costs bytes, never a broken student screen.
+        globIgnores: [
+          "**/node_modules/**",
+          "**/assets/{AdminApp,AdminAssistants,AdminCourses,AdminInvites,AdminLecturers,AdminLectures}-*",
+          "**/assets/{AdminStudents,AdminVenues,admin,adminRoutes,assistants,ClassesArea,classes}-*",
+          "**/assets/{CourseOnline,CourseScreen,courses,lecture,LecturerApp,lecturer,LectureRoomCard}-*",
+          "**/assets/{RegisterImportDialog,SignUpScreen,StudentDetail,SystemHealth,venueApi,VenueMap}-*",
+        ],
+        runtimeCaching: [
+          {
+            // hashed build files never change, so the first copy is good until the next release
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith("/assets/"),
+            handler: "CacheFirst",
+            options: {
+              cacheName: "classquiz-staff-assets",
+              expiration: { maxEntries: 80, purgeOnQuotaError: true },
+            },
+          },
+        ],
         skipWaiting: false,
         clientsClaim: false,
       },

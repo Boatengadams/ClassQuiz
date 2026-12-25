@@ -6,12 +6,42 @@ import { SkeletonList } from "./components/Skeleton";
 import { ToastHost } from "./components/Toast";
 import UpdateBar, { startUpdateChecks } from "./components/UpdateBar";
 import { refreshSession } from "./api/client";
-import { initSentry } from "./observability/sentry";
 import { checksStart, resolveStart, runningInstalled } from "./startRoute";
 import "./index.css";
 
-initSentry();
+startSentryLater();
 startUpdateChecks();
+
+/**
+ * F83: error reporting is a separate download that starts after the first screen, so it never delays a student on 3G.
+ * Errors before then are kept (at most 20) and sent once Sentry is up.
+ */
+function startSentryLater() {
+  const dsn: string | undefined = import.meta.env.VITE_SENTRY_DSN;
+  if (!dsn) return;
+  const early: unknown[] = [];
+  const keep = (error: unknown) => {
+    if (early.length < 20) early.push(error);
+  };
+  const onError = (event: ErrorEvent) => keep(event.error ?? event.message);
+  const onRejection = (event: PromiseRejectionEvent) => keep(event.reason);
+  window.addEventListener("error", onError);
+  window.addEventListener("unhandledrejection", onRejection);
+  const load = () => {
+    void import("./observability/sentry").then(({ initSentry, captureEarly }) => {
+      window.removeEventListener("error", onError);
+      window.removeEventListener("unhandledrejection", onRejection);
+      if (initSentry(dsn)) captureEarly(early);
+    });
+  };
+  const later = () => {
+    if (typeof window.requestIdleCallback === "function")
+      window.requestIdleCallback(load, { timeout: 4000 });
+    else setTimeout(load, 1500);
+  };
+  if (document.readyState === "complete") later();
+  else window.addEventListener("load", later, { once: true });
+}
 
 const prototypeBuild = import.meta.env.VITE_PROTOTYPE === "true";
 const DesignSystem = prototypeBuild ? lazy(() => import("./App")) : null;

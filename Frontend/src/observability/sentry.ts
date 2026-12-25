@@ -76,3 +76,8 @@ export function initSentry(dsn: string = import.meta.env.VITE_SENTRY_DSN): boole
   });
   return true;
 }
+
+/** F83: errors that happened before Sentry loaded, sent once it has started. */
+export function captureEarly(errors: readonly unknown[]): void {
+  for (const error of errors) Sentry.captureException(error);
+}

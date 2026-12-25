@@ -2189,7 +2189,7 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - `pnpm test` 375 passed (12 new), `tsc --noEmit` clean, `pnpm build` passes.
 
 ## F83 – A lighter first visit on 3G
-- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed
+- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** done
 - **Problem:** the service worker precaches 60 files (about 1.1 MB) including the lecturer and admin areas; Sentry is
   in the first file every student downloads.
 - **May change:** `vite.config.ts` (PWA precache and runtime caching), `src/observability/sentry.ts`, `src/main.tsx`
@@ -2197,6 +2197,14 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
 - **Done when:** precache holds only the student flow (lecturer/admin cached when first opened); Sentry loads after the
   first screen and still reports early errors; the student entry stays under 150 kB gzipped JS; build sizes before and
   after in Notes.
+- **Notes:**
+  - Precache: 60 entries / 1,144 KiB → 33 entries / 741 KiB. `globIgnores` leaves out the lecturer, admin and sign-up
+    chunks by name; they are cached on first use (`CacheFirst`, `classquiz-staff-assets`, 80 entries). A new chunk
+    not on the list is still precached, so the list can only cost bytes, never break the student flow.
+  - Sentry starts after `load` (idle callback, 4 s cap) as its own chunk; errors before then (up to 20) are kept and
+    sent once it starts. Main `index` chunk: 56.15 → 25.25 kB gzipped. Without `VITE_SENTRY_DSN` the build drops it.
+  - Student entry JS now about 45 kB gzipped (index 25.3, StudentEntryFlow 14.0, play 2.4, checkin 2.1, SignIn 3.7).
+  - `pnpm test` 375 passed, `tsc --noEmit` clean, `pnpm build` passes.
 
 ## F84 – Rotating check-in code on screen
 - **Agent:** Claude session · **Depends on:** B55 · **Status:** proposed
