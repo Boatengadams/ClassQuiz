@@ -2016,3 +2016,21 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - Seen, not changed: on phones the lecturer bottom tab bar stays above a dialog's dim layer (its own z-index).
     The quiz editor, live lecture and admin students/lecturers pages were not opened (no sample data for them).
   - `pnpm test` 363 passed, `tsc --noEmit` clean, `pnpm build` passes.
+
+## F74 – Dialogs cover the lecturer's bottom tab bar
+- **Agent:** Claude session · **Found in:** F73's lecturer check.
+- **Depends on:** F73.
+- **May change:** `src/index.css` (the dialog layer's z-index and its comment), this task's Status/Notes
+- **Done when:**
+  - With a dialog or sheet open on a phone, the lecturer bottom tab bar (and the tablet rail) sit under the dim
+    layer like the rest of the page; toasts and the update bar still show above dialogs.
+  - `pnpm test`, `tsc --noEmit` and `pnpm build` pass; checked in the browser at 360 px.
+- **Status:** done
+- **Notes:**
+  - `.overlay` went from z-index 20 to 40: above the fixed bars (30), below the update bar (55) and toasts (60). The
+    student flow keeps F38's rule (its tab bar steps away while a dialog is open), because its dialogs sit inside the
+    page column's own stacking layer.
+  - Checked at 360 px with a made-up API: the Delete dialog on Quizzes dims the bottom tab bar, and a tap there lands
+    on the dim layer. Not checked: the editor's full-screen question form (z-index 45) with a dialog opened from
+    outside it.
+  - `pnpm test` 363 passed, `tsc --noEmit` clean, `pnpm build` passes.

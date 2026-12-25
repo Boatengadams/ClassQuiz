@@ -650,9 +650,11 @@ input::selection, textarea::selection { color: var(--color-on-primary); backgrou
 .toast small { color: var(--color-text-muted); font: var(--type-caption); }
 .toast button { display: grid; place-items: center; width: var(--touch-target); height: var(--touch-target); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text-muted); }
 
+/* The dim layer of dialogs and sheets sits above the fixed bars (tab bars and rails: 30) and below the update bar
+   (55) and toasts (60), so nothing of the page shows bright over a dialog (F74). */
 .overlay {
   position: fixed;
-  z-index: 20;
+  z-index: 40;
   inset: 0;
   display: grid;
   place-items: center;
