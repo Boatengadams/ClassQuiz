@@ -2231,5 +2231,5 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
 ## F90 – Admin activity log, live monitor and settings
 - **Agent:** Claude session · **Depends on:** B62, B63 · **Status:** proposed
 - **May change:** `src/admin/**`, `src/api/types.ts` (generated), this task's Status/Notes
-- **Done when:** an Activity tab (filters, paging, CSV), a Live tab (open lectures and quizzes, refreshed by SSE or
-  every 15 s until SSE exists), and a Settings tab (each change asks for a reason and shows old → new) at 360 px and up.
+- **Done when:** an Activity tab (filters, paging, CSV), a Live tab (open lectures and quizzes, kept current over SSE,
+  never polling), and a Settings tab (each change asks for a reason and shows old → new) at 360 px and up.
