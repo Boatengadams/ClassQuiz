@@ -2108,3 +2108,17 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     toggle's `strong`), so the full question can't be read in the review. At 1280 px the student action bar (for
     example "Allow location to check in") spans the full window while the form is 820 px wide.
   - `pnpm test` 363 passed, `tsc --noEmit` clean, `pnpm build` passes.
+
+## F79 – The full question in an opened review card
+- **Agent:** Claude session · **Found in:** F78's results check.
+- **Depends on:** F78.
+- **May change:** `src/student-results.css` (the review card's question text), this task's Status/Notes
+- **Done when:**
+  - An opened answer review card shows the whole question; a closed card still shows two lines.
+  - `pnpm test`, `tsc --noEmit` and `pnpm build` pass; checked at 360 px and 1280 px.
+- **Status:** done
+- **Notes:**
+  - The two-line clamp now applies only while a card is closed (`aria-expanded="true"` lifts it). At 360 px the opened
+    question shows all three lines and the closed ones keep their preview; at 1280 px nothing is cut off and nothing
+    scrolls sideways.
+  - `pnpm test` 363 passed, `tsc --noEmit` clean, `pnpm build` passes.

@@ -783,3 +783,10 @@
 .review-card-toggle {
   background: transparent;
 }
+
+/* F79: a closed card keeps its two-line preview; an opened one shows the whole question. */
+.review-card-toggle[aria-expanded="true"] strong {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+}
