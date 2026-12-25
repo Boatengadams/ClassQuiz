@@ -1484,3 +1484,9 @@
     display: none;
   }
 }
+
+/* F73: at 360 px the tabs shrank below their labels and the words ran into each other. Each tab keeps its width
+   and the row scrolls sideways (it already has overflow-x: auto). */
+.admin-nav a {
+  flex: none;
+}
