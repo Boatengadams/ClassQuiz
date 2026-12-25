@@ -1524,3 +1524,26 @@
     gap: 0 var(--space-2);
   }
 }
+
+/* F77: from 640 to 1279 px the usage switch's hint line (and, below 1024 px, the admin's name) pushed the header onto
+   extra rows (185 px at 703 px, 129 px at 1024 px). Both are already hidden on phones; hiding them here too keeps
+   the header on one row. */
+@media (min-width: 640px) and (max-width: 1279px) {
+  .admin-account .profile-setting__hint {
+    display: none;
+  }
+
+  .admin-brand strong {
+    white-space: nowrap;
+  }
+
+  .admin-account {
+    gap: 0 var(--space-2);
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .admin-user {
+    display: none;
+  }
+}

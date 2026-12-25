@@ -2073,3 +2073,20 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - Seen, not changed: between 640 px and about 900 px the account controls still wrap onto extra rows and the header
     stays pinned (185 px tall at 703 px wide).
   - `pnpm test` 363 passed, `tsc --noEmit` clean, `pnpm build` passes.
+
+## F77 – The admin header on one row at tablet widths
+- **Agent:** Claude session · **Found in:** F76's check at 703 px.
+- **Depends on:** F62, F76.
+- **May change:** `src/admin/admin.css` (the admin header from 640 to 1279 px), this task's Status/Notes
+- **Done when:**
+  - From 640 to 1279 px the admin header fits on one row (logo, Change password, Share usage data, Sign out) instead
+    of two or three; controls keep 44 px; below 640 px nothing changes.
+  - No horizontal scroll; `pnpm test`, `tsc --noEmit` and `pnpm build` pass.
+- **Status:** done
+- **Notes:**
+  - The switch's hint line (already hidden on phones) pushed the row over. It is hidden up to 1279 px; the admin's
+    name (also hidden on phones) is hidden from 640 to 1023 px; "Class Quiz" no longer wraps. The hint sits inside
+    the switch's label, so at these widths screen readers hear "Share usage data" without it, as on phones.
+  - Header height: 73 px on one row at 640, 703, 800, 1024, 1279 and 1280 px (was 185 px at 703 px and 129 px at
+    1024 px). 360 px is F76's 153 px, unchanged. No horizontal scroll at any of these widths.
+  - `pnpm test` 363 passed, `tsc --noEmit` clean, `pnpm build` passes.
