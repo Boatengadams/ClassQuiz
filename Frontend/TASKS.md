@@ -2014,7 +2014,10 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     labels and the words ran together. They keep their width and the row scrolls.
   - A dialog opened from a quiz card (Delete) covers the cards as it should with the frost layer in place.
   - Seen, not changed: on phones the lecturer bottom tab bar stays above a dialog's dim layer (its own z-index).
-    The quiz editor, live lecture and admin students/lecturers pages were not opened (no sample data for them).
+    Later the same day (after F74), the quiz editor (settings, question list, form; the full-screen form at 360 px)
+    and the live lecture (code card, headcount, manual check-in, quiz controls, room counts, flagged list, the End
+    lecture dialog) were checked at 1280 px and 360 px with sample data: nothing to fix. The admin students and
+    lecturers pages and the live room map were not opened.
   - `pnpm test` 363 passed, `tsc --noEmit` clean, `pnpm build` passes.
 
 ## F74 – Dialogs cover the lecturer's bottom tab bar
