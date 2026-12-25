@@ -2122,3 +2122,18 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     question shows all three lines and the closed ones keep their preview; at 1280 px nothing is cut off and nothing
     scrolls sideways.
   - `pnpm test` 363 passed, `tsc --noEmit` clean, `pnpm build` passes.
+
+## F80 – No empty "Install ClassQuiz" heading on Profile
+- **Agent:** Claude session · **Found in:** the student Profile and My quizzes check after F79.
+- **Depends on:** none.
+- **May change:** `src/student-flow.css` (profile sections with nothing under their heading), this task's Status/Notes
+- **Done when:**
+  - A Profile section whose content renders nothing (the install invite when the app is installed or the browser
+    can't install it) is hidden, heading included; it shows again if its content appears later.
+  - `pnpm test`, `tsc --noEmit` and `pnpm build` pass; checked at 360 px.
+- **Status:** done
+- **Notes:**
+  - CSS only: `.profile-section:has(> h2:only-child)` is hidden. At 360 px in a browser that can't install, "Install
+    ClassQuiz" is gone and the other four sections show; adding content to the section showed it again at once, so a
+    later install prompt still appears. Browsers without `:has()` show the heading as before.
+  - `pnpm test` 363 passed, `tsc --noEmit` clean, `pnpm build` passes.

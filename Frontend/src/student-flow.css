@@ -1383,3 +1383,9 @@ body:has([aria-modal="true"]) .student-tabbar {
   color: var(--color-text-muted);
   font: var(--type-caption);
 }
+
+/* F80: a Profile section whose content rendered nothing (the install invite once the app is installed, or where the
+   browser can't install it) left its heading alone. Hide it; it comes back by itself if the content appears. */
+.profile-section:has(> h2:only-child) {
+  display: none;
+}
