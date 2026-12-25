@@ -698,3 +698,66 @@
     backdrop-filter: none;
   }
 }
+
+/* ── F72: the quiz in the frosted glass of the page surfaces (tokens in index.css) ── */
+.quiz-header,
+.answer-option-wrapper .option-button,
+.next-lap-screen,
+.waiting-progress {
+  border: 1px solid var(--glass-border);
+  border-top-color: var(--glass-rim);
+  background: var(--glass-sheen), var(--glass-fill);
+  box-shadow: var(--glass-edge), var(--shadow-glow);
+}
+
+/* The header stays pinned over the scrolling question, so it takes the stronger fill and its own frost. */
+.quiz-header {
+  background: var(--glass-sheen), var(--glass-fill-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+/* The answers and the between-laps panels frost through a layer under their fill, like the cards. */
+.answer-option-wrapper .option-button,
+.next-lap-screen,
+.waiting-progress {
+  position: relative;
+}
+.answer-option-wrapper .option-button::before,
+.next-lap-screen::before,
+.waiting-progress::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  pointer-events: none;
+  content: "";
+}
+
+.answer-option-wrapper .option-button {
+  border-radius: var(--radius-md);
+}
+
+.answer-option-wrapper.is-selected .option-button {
+  border-color: var(--color-primary);
+  background: var(--color-primary-light);
+  box-shadow:
+    var(--glass-edge),
+    0 12px 28px color-mix(in srgb, var(--color-primary) 24%, transparent);
+}
+
+.question-card {
+  border-radius: var(--radius-lg);
+  box-shadow:
+    var(--glass-edge),
+    0 24px 60px -18px color-mix(in srgb, var(--color-primary-strong) 55%, transparent);
+}
+
+.waiting-room__hourglass {
+  border-color: var(--glass-border);
+  border-top-color: var(--glass-rim);
+  background: var(--glass-sheen), var(--glass-fill);
+  box-shadow: var(--glass-edge), var(--shadow-glow);
+}

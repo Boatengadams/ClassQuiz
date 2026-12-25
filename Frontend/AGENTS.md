@@ -50,13 +50,16 @@ Never put a secret in any `VITE_*` variable, because these are compiled into the
 
 Tokens and base component styles live in `src/index.css` (F1b). New CSS uses the tokens, never raw values.
 
-- **Colour (F35, 8 Dec 2026):** deep navy (`--color-background #11162a`, `--color-surface`) with sky blue.
+- **Colour (F35, 8 Dec 2026; F72):** deep royal navy (`--color-background #030b33`, `--color-surface`) with sky blue.
   `--color-primary #38bdf8` is the accent (text, borders, focus, small fills with `--color-on-primary` text);
   primary buttons use `--gradient-primary` (`#0369a1 → #1d4ed8`) with white text. Dark is the default.
   `[data-theme="light"]` holds the light values and is opt-in.
-- **Glass:** `--glass-fill` on page-level cards (no blur); `--glass-fill-strong` + `backdrop-filter`
-  (`--blur-md/lg`) only on floating layers (dialogs, sheets, toasts, bottom bars). Never glass on glass: nested
-  panels use `--color-surface`. A still ambient light sits behind the page (`body::before`). Reduced
+- **Glass (F72):** page-level cards are frosted glass: `--glass-sheen` over `--glass-fill`, a `--glass-rim` top
+  edge, `--glass-edge` + `--shadow-glass`, and the blur (`--glass-blur`) on the surface's `::before`, never on the
+  surface itself (that would trap fixed dialogs rendered inside it). The shared surface list is in `index.css`.
+  `--glass-fill-strong` + `backdrop-filter` stays on floating layers (dialogs, sheets, toasts, bars). Never glass
+  on glass: nested panels use `--color-surface`. A still backdrop sits behind the page (`body::before`: a line
+  grid and royal-blue light, `--backdrop-grid/light`); `body` stays transparent so it shows. Reduced
   transparency and more contrast turn glass solid.
 - **Space** `--space-1…7` = 4/8/12/16/24/32/48. **Radius** `--radius-sm/md/lg/full`: controls < cards < dialogs.
   **Shadow** `--shadow-sm` cards, `--shadow-md` raised/hover, `--shadow-lg` dialogs and toasts, `--shadow-glow`

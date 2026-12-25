@@ -1956,3 +1956,33 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     `endedVisits` and added `views`.
   - `pnpm test` 361 passed, `tsc --noEmit` clean, `pnpm build` passes. Browser check at 360 px with a made-up API: data,
     hidden groups, empty, failed and offline. Not checked against the real backend.
+
+## F72 – Portfolio-style background, glass and cards across the app
+- **Agent:** Claude session · **Design:** the visual treatment of the user's portfolio (`NMJ/jaymens_portfolio`):
+  deep navy gradient with a faint line grid and royal-blue glows, blurred blue-tinted glass with a light rim, an inner
+  cyan glow and a deep shadow, larger card corners. Look only: no content, text or branding is copied.
+- **Depends on:** F31, F35.
+- **May change:** `src/index.css` (background, glass and card tokens, body backdrop, shared surface rules),
+  `src/quiz-play.css`, `src/student-flow.css`, `src/student-results.css`, `src/lecturer.css`, `src/admin/admin.css`,
+  the Design system → Glass lines in `AGENTS.md`, this task's Status/Notes
+- **Done when:**
+  - Every screen shows the new background; page-level cards, the quiz question card and the answer options use the new
+    glass; floating layers (dialogs, sheets, toasts, bars) keep their stronger fill. Never glass on glass.
+  - Text passes WCAG AA on the new surfaces; nothing moves under `prefers-reduced-motion`; reduced transparency and
+    more contrast turn the glass solid; 360 px with no horizontal scroll; the opt-in light theme still reads well.
+  - `pnpm test`, `tsc --noEmit` and `pnpm build` pass; before/after screenshots shown.
+- **Status:** done
+- **Notes:**
+  - Done with tokens and the shared surface rule in `index.css` plus the quiz block in `quiz-play.css`. `lecturer.css`,
+    `admin.css`, `student-flow.css` and `student-results.css` needed no change: their shells were already transparent.
+  - Found and fixed: `body` painted a solid background over `body::before`, so the F31 ambient light never showed.
+    `body` is now transparent; the colour stays on `html`.
+  - The blur sits on each surface's `::before` (only `::after` was in use on them) so dialogs rendered inside a card
+    still cover the screen. The glass tint is 55 % (the portfolio's is 42 %) so primary and error text keep 4.5:1
+    over the brightest glow. Card corners grew: `--radius-md` 20 px, `--radius-lg` 28 px.
+  - `quiz-play.css` was not run through oxfmt as a whole (it would reformat older rules); only the new block is
+    formatted. `index.css` keeps its dense style.
+  - Checked in the browser with a made-up API: quiz question, waiting room, join and lecturer sign-in at 390 px and
+    1280 px, light theme, 360 px with no horizontal scroll. Not checked: lecturer/admin pages behind sign-in, open
+    dialogs inside cards, and low-end phone performance with many blurred cards in long lists.
+  - `pnpm test` 363 passed, `tsc --noEmit` clean, `pnpm build` passes.
