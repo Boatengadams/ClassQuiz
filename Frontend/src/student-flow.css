@@ -1389,3 +1389,32 @@ body:has([aria-modal="true"]) .student-tabbar {
 .profile-section:has(> h2:only-child) {
   display: none;
 }
+
+/* F81: the student's page-level panels in the full glass (F72), like the cards in index.css. They had the tint alone
+   (F33) or solid --color-surface. `body` + one class beats the F33 list above (its `.signin-ready dl` makes it class
+   + element) but not the hover and focus rules (two classes), so those still show. Settings rows only inside Profile
+   sections: the admin header's usage switch shares the class and already sits on glass. */
+body .screen-heading,
+body .signin-notice,
+body .profile-item,
+body :where(.profile-section) .profile-setting {
+  position: relative;
+  border: 1px solid var(--glass-border);
+  border-top-color: var(--glass-rim);
+  background: var(--glass-sheen), var(--glass-fill);
+  box-shadow: var(--glass-edge), var(--shadow-glass);
+}
+
+body .screen-heading::before,
+body .signin-notice::before,
+body .profile-item::before,
+body :where(.profile-section) .profile-setting::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  pointer-events: none;
+  content: "";
+}

@@ -2137,3 +2137,25 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     ClassQuiz" is gone and the other four sections show; adding content to the section showed it again at once, so a
     later install prompt still appears. Browsers without `:has()` show the heading as before.
   - `pnpm test` 363 passed, `tsc --noEmit` clean, `pnpm build` passes.
+
+## F81 – Student sign-in, link and profile surfaces in the full glass
+- **Agent:** Claude session · **Found in:** the student sign-in and link account check after F80.
+- **Depends on:** F72.
+- **May change:** `src/student-flow.css` (the student heading panel, consent notice, profile rows and settings), this
+  task's Status/Notes
+- **Done when:**
+  - The heading panel on the sign-in, link and passkey screens, the link form's "What ClassQuiz keeps about you"
+    notice, and the Profile / My quizzes rows and settings use the full page glass (sheen, rim, edge, shadow, frost)
+    instead of the tint alone or solid `--color-surface`; hover, focus and the running-quiz highlight still show;
+    the admin header's usage switch is unchanged (never glass on glass); text keeps AA contrast.
+  - `pnpm test`, `tsc --noEmit` and `pnpm build` pass; checked at 360 px and 1280 px.
+- **Status:** done
+- **Notes:**
+  - Checked with a made-up API: sign-in ("Sign in for class"), link (form and the consent notice) and passkey ("Make this
+    phone yours") at 360 px and a wide pane; Profile and My quizzes at 360 px. The heading panel and Profile rows had
+    the F33 tint alone; the consent notice and settings rows were solid `--color-surface`. All now carry the F72 glass
+    and frost, in a `body`-prefixed block at the end of `student-flow.css` (a plain class lost to F33's list, whose
+    `.signin-ready dl` makes it class + element).
+  - A quiz card's hover border (sky blue) still shows; the admin header's usage switch has no glass (checked at
+    1280 px, header still 73 px). No horizontal scroll.
+  - `pnpm test` 363 passed, `tsc --noEmit` clean, `pnpm build` passes.
