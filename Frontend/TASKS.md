@@ -2177,9 +2177,12 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     nothing is kept and the offline screen says "Keep this page open" instead of promising storage.
   - After a reload the kept answers are resent first and count as answered, so the quiz resumes at the next question
     (checked in the browser: answered q1 while sending failed, reloaded, resumed at question 2, q1 resent).
+  - Security review fix: records are keyed by the signed-in student (`student:run:question`); a quiz loads only its
+    own student's and deletes everyone else's before it starts, so on a shared phone nobody resends another
+    student's answers; sign-out waits for the clear; the database moved to version 2 and dropped version 1's rows.
   - Still open (B51's frontend half): the question timer restarts after a reload; the server will stop crediting late
     answers once B51 lands.
-  - `pnpm test` 369 passed (6 new), `tsc --noEmit` clean, `pnpm build` passes.
+  - `pnpm test` 371 passed (8 new), `tsc --noEmit` clean, `pnpm build` passes.
 
 ## F83 – A lighter first visit on 3G
 - **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed

@@ -294,11 +294,14 @@ const SCREEN_VIEWS: Partial<Record<Screen["name"], AnalyticsScreenName>> = {
  */
 export default function QuizPlayFlow({
   runId,
+  studentId,
   offline,
   onDone,
   onCheckIn,
 }: {
   runId: string;
+  /** F82: whose unsent answers this device may keep and resend; empty keeps nothing. */
+  studentId: string;
   offline: boolean;
   onDone: () => void;
   onCheckIn: () => void;
@@ -321,7 +324,7 @@ export default function QuizPlayFlow({
   }, [screen.name]);
 
   // F82: unsent answers are also kept on the device (IndexedDB), so a reload can still send them
-  const queue = useRef(new AnswerQueue(answerStore(), runId));
+  const queue = useRef(new AnswerQueue(answerStore(), { studentId, runId }));
   const flushing = useRef<Promise<boolean> | null>(null);
   const resendTimer = useRef<number | null>(null);
   const screenRef = useRef(screen);
@@ -524,9 +527,9 @@ export default function QuizPlayFlow({
   // F82: once every answer is stored and the results show, nothing of this run stays on the device
   useEffect(() => {
     if (screen.name === "results" && sync === "saved" && !queue.current.size) {
-      void answerStore().clearRun(runId);
+      void answerStore().clearRun({ studentId, runId });
     }
-  }, [screen.name, sync, runId]);
+  }, [screen.name, sync, runId, studentId]);
 
   // the results: loaded on arrival, and again when the run ends or answers are released
   useEffect(() => {

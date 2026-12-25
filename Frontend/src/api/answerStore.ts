@@ -2,33 +2,43 @@ import type { AnswerItem } from "./types";
 
 /**
  * F82: where unsent quiz answers wait, so a reload, a closed tab or the phone closing the app doesn't lose them.
- * One record per answer, keyed by run and question; removed as soon as the server acknowledges it. IndexedDB only
- * (never localStorage). When IndexedDB is missing or refuses, every call quietly does nothing and `persistent`
- * says so, so the screen doesn't promise storage it doesn't have.
+ * One record per answer, keyed by the signed-in student, the run and the question, and removed as soon as the server
+ * acknowledges it. Records belong to one student: a quiz only ever loads its own student's, and every other student's
+ * are deleted before it starts, so on a shared phone nobody can send someone else's answers. IndexedDB only (never
+ * localStorage). When IndexedDB is missing or refuses, every call quietly does nothing and `persistent` says so, so
+ * the screen doesn't promise storage it doesn't have.
  */
 export interface AnswerStore {
   /** False when answers can't be kept (no IndexedDB, or it refused); known for sure after the first call. */
   readonly persistent: boolean;
-  put(runId: string, item: AnswerItem): Promise<void>;
-  remove(runId: string, questionIds: readonly string[]): Promise<void>;
-  load(runId: string): Promise<AnswerItem[]>;
-  clearRun(runId: string): Promise<void>;
+  put(owner: Owner, item: AnswerItem): Promise<void>;
+  remove(owner: Owner, questionIds: readonly string[]): Promise<void>;
+  load(owner: Owner): Promise<AnswerItem[]>;
+  /** Deletes every record that isn't this student's. */
+  keepOnly(studentId: string): Promise<void>;
+  clearRun(owner: Owner): Promise<void>;
   clearAll(): Promise<void>;
 }
 
-type Row = { key: string; runId: string; at: number; item: AnswerItem };
+/** Whose answers, in which run. */
+export type Owner = { studentId: string; runId: string };
+
+type Row = { key: string; owner: string; studentId: string; at: number; item: AnswerItem };
 
 const DB_NAME = "classquiz-answers";
+const DB_VERSION = 2;
 const STORE = "answers";
 
-const keyOf = (runId: string, questionId: string) => `${runId}:${questionId}`;
+const ownerKey = (o: Owner) => `${o.studentId}:${o.runId}`;
+const keyOf = (o: Owner, questionId: string) => `${ownerKey(o)}:${questionId}`;
 
-/** A store that keeps nothing: used where IndexedDB isn't available, and in tests. */
+/** A store that keeps nothing: used where IndexedDB isn't available, without a signed-in student, and in tests. */
 export const memoryOnlyStore: AnswerStore = {
   persistent: false,
   put: async () => {},
   remove: async () => {},
   load: async () => [],
+  keepOnly: async () => {},
   clearRun: async () => {},
   clearAll: async () => {},
 };
@@ -51,10 +61,12 @@ function done(tx: IDBTransaction): Promise<void> {
 /** Opens the answers database, or null when the browser has no IndexedDB or refuses it (private modes). */
 async function open(factory: IDBFactory): Promise<IDBDatabase | null> {
   try {
-    const req = factory.open(DB_NAME, 1);
+    const req = factory.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
+      // version 1 rows had no student: drop them rather than guess whose they were
+      if (req.result.objectStoreNames.contains(STORE)) req.result.deleteObjectStore(STORE);
       const store = req.result.createObjectStore(STORE, { keyPath: "key" });
-      store.createIndex("runId", "runId");
+      store.createIndex("owner", "owner");
     };
     return await request(req);
   } catch {
@@ -79,7 +91,7 @@ export function indexedDbStore(
     mode: IDBTransactionMode,
     work: (store: IDBObjectStore) => Promise<T>,
     fallback: T,
-  ) {
+  ): Promise<T> {
     try {
       const handle = await database();
       if (!handle) return fallback;
@@ -92,47 +104,64 @@ export function indexedDbStore(
     }
   }
 
-  async function runIds(store: IDBObjectStore, runId: string): Promise<IDBValidKey[]> {
-    return request(store.index("runId").getAllKeys(runId));
-  }
-
   return {
     get persistent() {
       return usable;
     },
-    put: (runId, item) =>
+    put: (owner, item) =>
       run(
         "readwrite",
         async (store) => {
-          const row: Row = { key: keyOf(runId, item.questionId), runId, at: Date.now(), item };
+          const row: Row = {
+            key: keyOf(owner, item.questionId),
+            owner: ownerKey(owner),
+            studentId: owner.studentId,
+            at: Date.now(),
+            item,
+          };
           // an answer is stored once: a repeat of the same question keeps the first
           const existing = await request(store.get(row.key));
           if (!existing) await request(store.put(row));
         },
         undefined,
       ),
-    remove: (runId, questionIds) =>
+    remove: (owner, questionIds) =>
       run(
         "readwrite",
         async (store) => {
-          for (const id of questionIds) await request(store.delete(keyOf(runId, id)));
+          for (const id of questionIds) await request(store.delete(keyOf(owner, id)));
         },
         undefined,
       ),
-    load: (runId) =>
+    load: (owner) =>
       run(
         "readonly",
         async (store) => {
-          const rows = (await request(store.index("runId").getAll(runId))) as Row[];
-          return rows.sort((a, b) => a.at - b.at).map((row) => row.item);
+          const rows = (await request(store.index("owner").getAll(ownerKey(owner)))) as Row[];
+          return rows
+            .filter((row) => row.studentId === owner.studentId)
+            .sort((a, b) => a.at - b.at)
+            .map((row) => row.item);
         },
         [] as AnswerItem[],
       ),
-    clearRun: (runId) =>
+    keepOnly: (studentId) =>
       run(
         "readwrite",
         async (store) => {
-          for (const key of await runIds(store, runId)) await request(store.delete(key));
+          const rows = (await request(store.getAll())) as Row[];
+          for (const row of rows) {
+            if (row.studentId !== studentId) await request(store.delete(row.key));
+          }
+        },
+        undefined,
+      ),
+    clearRun: (owner) =>
+      run(
+        "readwrite",
+        async (store) => {
+          const keys = await request(store.index("owner").getAllKeys(ownerKey(owner)));
+          for (const key of keys) await request(store.delete(key));
         },
         undefined,
       ),

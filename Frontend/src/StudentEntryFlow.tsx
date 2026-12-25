@@ -222,6 +222,7 @@ export default function StudentEntryFlow() {
       return (
         <QuizPlayFlow
           runId={screen.runId}
+          studentId={user?.id ?? ""}
           offline={offline}
           onDone={() => setScreen({ name: "check-in" })}
           onCheckIn={() => setScreen({ name: "check-in" })}

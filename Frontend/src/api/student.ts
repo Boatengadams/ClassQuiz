@@ -234,7 +234,7 @@ export function deviceErrorMessage(error: unknown): string {
 export async function signOutStudent(): Promise<void> {
   studentToken = null;
   // F82: unsent quiz answers belong to this student; the next person on this phone never sees them
-  void answerStore().clearAll();
+  await answerStore().clearAll();
   setUsageSharing(null);
   await request<void>(endpoints.logout, { method: "POST" }, "none").catch((error: unknown) => {
     if (!(error instanceof ApiError)) throw error;

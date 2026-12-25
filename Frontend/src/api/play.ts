@@ -1,4 +1,4 @@
-import { memoryOnlyStore, type AnswerStore } from "./answerStore";
+import { memoryOnlyStore, type AnswerStore, type Owner } from "./answerStore";
 import { ApiError, apiBase } from "./client";
 import { endpoints } from "./endpoints";
 import { studentRequest } from "./student";
@@ -130,15 +130,18 @@ export function pickCelebration(random: () => number = Math.random): Celebration
 /**
  * Answers not yet acknowledged, in the order given. A failed send keeps them; the next send repeats them (the server
  * stores each answer once, so a repeat never counts twice). F82: with a store, each answer is also kept on the device
- * until it is acknowledged, so a reload can send it (`restore`).
+ * until it is acknowledged, so a reload can send it (`restore`). Without a signed-in student nothing is kept.
  */
 export class AnswerQueue {
   private items: AnswerItem[] = [];
+  private readonly store: AnswerStore;
 
   constructor(
-    private readonly store: AnswerStore = memoryOnlyStore,
-    private readonly runId = "",
-  ) {}
+    store: AnswerStore = memoryOnlyStore,
+    private readonly owner: Owner = { studentId: "", runId: "" },
+  ) {
+    this.store = owner.studentId ? store : memoryOnlyStore;
+  }
 
   /** True when queued answers survive a reload on this device. */
   get persistent(): boolean {
@@ -148,12 +151,14 @@ export class AnswerQueue {
   add(item: AnswerItem): void {
     if (this.items.some((i) => i.questionId === item.questionId)) return;
     this.items.push(item);
-    void this.store.put(this.runId, item);
+    void this.store.put(this.owner, item);
   }
 
   /** F82: puts back the answers a reload left unsent, ahead of anything new. Returns their question IDs. */
   async restore(): Promise<string[]> {
-    const kept = await this.store.load(this.runId);
+    // anyone else's answers left on this phone are deleted, never sent as this student's
+    await this.store.keepOnly(this.owner.studentId);
+    const kept = await this.store.load(this.owner);
     const fresh = kept.filter((k) => !this.items.some((i) => i.questionId === k.questionId));
     this.items = [...fresh, ...this.items];
     return fresh.map((i) => i.questionId);
@@ -176,7 +181,7 @@ export class AnswerQueue {
   remove(questionIds: readonly string[]): void {
     const done = new Set(questionIds);
     this.items = this.items.filter((i) => !done.has(i.questionId));
-    void this.store.remove(this.runId, questionIds);
+    void this.store.remove(this.owner, questionIds);
   }
 }
 
