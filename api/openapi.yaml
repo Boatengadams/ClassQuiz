@@ -2856,6 +2856,12 @@ paths:
         accepted. Time is measured on the server from the later of the lap's release and when this student was
         first served the lap; `elapsedMs` may only make it shorter. An answer under 300 ms gets no credit.
         Answers are accepted for 15 s after the run ends.
+
+        B51, late answers: the question at position p of this student's lap must arrive, on the server's clock,
+        within the lap's start (when this student was first served it) plus the seconds of questions 1..p plus
+        10 s per answer (p × 10 s) for slow connections. A later answer is stored and acknowledged, so the app
+        stops resending it, but it is never counted correct, and with instant feedback its result says
+        `correct: false`. Reloading the page doesn't move the lap's start, so it gives no extra time.
       x-roles: [STUDENT]
       requestBody:
         required: true
