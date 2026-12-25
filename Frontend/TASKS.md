@@ -2037,3 +2037,22 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     on the dim layer. Not checked: the editor's full-screen question form (z-index 45) with a dialog opened from
     outside it.
   - `pnpm test` 363 passed, `tsc --noEmit` clean, `pnpm build` passes.
+
+## F75 – Admin student list rows in the glass
+- **Agent:** Claude session · **Found in:** the admin students and lecturers check after F74.
+- **Depends on:** F72.
+- **May change:** `src/admin/admin.css` (student table rows), this task's Status/Notes
+- **Done when:**
+  - The admin student list rows (a table at 640 px and up, cards below) use the page glass instead of solid
+    `--color-surface`; hover and the focus outline still show; text keeps AA contrast.
+  - `pnpm test`, `tsc --noEmit` and `pnpm build` pass; checked at 1280 px and 360 px.
+- **Status:** done
+- **Notes:**
+  - Checked with a made-up API at 1280 px and 360 px: Students (list and filters), a student's detail page, and
+    Lecturers with its Lecturers, Assistants and Invites tabs. Only the student rows needed a change; the detail page's
+    inner rows stay `--color-surface` on purpose (never glass on glass).
+  - The rows have no frost layer (a table row's `::before` isn't free to use); the 55 % tint alone gives the same AA
+    contrast as the cards.
+  - Seen, not changed: on phones the admin header (logo, Change password, Share usage data, Sign out) stays pinned
+    and takes about a quarter of the screen while scrolling. That is layout, not this redesign.
+  - `pnpm test` 363 passed, `tsc --noEmit` clean, `pnpm build` passes.

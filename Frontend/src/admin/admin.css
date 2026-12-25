@@ -1490,3 +1490,21 @@
 .admin-nav a {
   flex: none;
 }
+
+/* F75: the student list rows (cards below 640 px) in the page glass, like the other cards. No frost layer: a row's
+   ::before isn't free in a table, and the tint alone keeps the text at AA over the backdrop. */
+.student-table tbody tr {
+  background: var(--glass-sheen), var(--glass-fill);
+}
+
+.student-table tbody tr:hover {
+  background: var(--glass-sheen), var(--color-surface-raised);
+}
+
+@media (max-width: 639px) {
+  .student-table tbody tr {
+    border-color: var(--glass-border);
+    border-top-color: var(--glass-rim);
+    box-shadow: var(--glass-edge), var(--shadow-glass);
+  }
+}
