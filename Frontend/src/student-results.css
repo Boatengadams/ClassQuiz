@@ -777,3 +777,9 @@
     background: var(--color-primary-strong);
   }
 }
+
+/* F78: the card is glass (F72); its toggle filled most of it with solid --color-surface. The toggle is now see-through
+   so the whole card reads as one glass surface. */
+.review-card-toggle {
+  background: transparent;
+}

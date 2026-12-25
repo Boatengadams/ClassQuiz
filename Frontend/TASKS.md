@@ -2090,3 +2090,21 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - Header height: 73 px on one row at 640, 703, 800, 1024, 1279 and 1280 px (was 185 px at 703 px and 129 px at
     1024 px). 360 px is F76's 153 px, unchanged. No horizontal scroll at any of these widths.
   - `pnpm test` 363 passed, `tsc --noEmit` clean, `pnpm build` passes.
+
+## F78 – Answer review cards in the glass
+- **Agent:** Claude session · **Found in:** the student join and results check after F77.
+- **Depends on:** F72.
+- **May change:** `src/student-results.css` (the answer review card's toggle), this task's Status/Notes
+- **Done when:**
+  - Each answer review card shows the page glass across the whole card, not a solid `--color-surface` button over
+    most of it; the focus outline still shows; text keeps AA contrast.
+  - `pnpm test`, `tsc --noEmit` and `pnpm build` pass; checked at 360 px and 1280 px.
+- **Status:** done
+- **Notes:**
+  - Checked with a made-up API at 360 px and 1280 px: the join (check-in) screen with a code, the venue tick, the index
+    field and the location message; Final results (rank card, topics, podium, Top 10, own row); Answer review closed
+    and open. Only the review cards needed a change: the toggle is now `transparent`, so the card's glass shows.
+  - Seen, not changed: an opened review question still clamps its text to two lines (`-webkit-line-clamp: 2` on the
+    toggle's `strong`), so the full question can't be read in the review. At 1280 px the student action bar (for
+    example "Allow location to check in") spans the full window while the form is 820 px wide.
+  - `pnpm test` 363 passed, `tsc --noEmit` clean, `pnpm build` passes.
