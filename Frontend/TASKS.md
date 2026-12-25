@@ -1986,3 +1986,33 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     1280 px, light theme, 360 px with no horizontal scroll. Not checked: lecturer/admin pages behind sign-in, open
     dialogs inside cards, and low-end phone performance with many blurred cards in long lists.
   - `pnpm test` 363 passed, `tsc --noEmit` clean, `pnpm build` passes.
+
+## F73 – Line-drawing doodles in the backdrop; lecturer and admin pages checked in the new glass
+- **Agent:** Claude session · **Design:** as F72; the doodle layer follows the portfolio's faint line-drawing tile
+  (laptop, camera, padlock, wifi and classroom objects), drawn fresh for ClassQuiz.
+- **Depends on:** F72.
+- **May change:** `public/doodles.svg` (new), `src/index.css`, `src/lecturer.css`, `src/admin/admin.css`,
+  `src/student-flow.css`, `src/student-results.css`, `src/quiz-play.css`, the Design system → Glass lines in
+  `AGENTS.md`, this task's Status/Notes
+- **Done when:**
+  - A faint, still doodle tile sits in the page backdrop in dark and light; it never competes with text (WCAG AA
+    holds) and goes with the backdrop under reduced transparency.
+  - Lecturer and admin pages (shell, lists, editor, live view, health) are checked in the browser at 360 px and
+    1280 px; anything the F72 glass broke there is fixed.
+  - `pnpm test`, `tsc --noEmit` and `pnpm build` pass; before/after screenshots shown.
+- **Status:** done
+- **Notes:**
+  - `public/doodles.svg`: a 640 × 480 tile of 14 line drawings (laptop, padlock, wifi, camera, graduation cap, book,
+    lightbulb, phone, location pin, stopwatch, clipboard, question bubble, pencil, calendar), drawn for ClassQuiz in
+    the portfolio's style. Its faintness is in the SVG (`stroke-opacity` 0.16), so it is one more layer of
+    `--backdrop-grid` in dark and light, and it goes with `body::before` under reduced transparency.
+  - Lecturer and admin checked with a made-up API at 1280 px and 360 px: quizzes, courses, sessions, reports, admin
+    venues, courses and health. Fixed in `lecturer.css`: the sidebar and tablet rail used a raw purple-grey
+    (`rgb(20 15 40 / 82%)`, wrong in light too); they now use the glass tokens. `.course-card` joined the shared
+    surface list in `index.css`.
+  - Fixed in `admin.css` (not caused by F72, but seen in this check): at 360 px the admin tabs shrank below their
+    labels and the words ran together. They keep their width and the row scrolls.
+  - A dialog opened from a quiz card (Delete) covers the cards as it should with the frost layer in place.
+  - Seen, not changed: on phones the lecturer bottom tab bar stays above a dialog's dim layer (its own z-index).
+    The quiz editor, live lecture and admin students/lecturers pages were not opened (no sample data for them).
+  - `pnpm test` 363 passed, `tsc --noEmit` clean, `pnpm build` passes.

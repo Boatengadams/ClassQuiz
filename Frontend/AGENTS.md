@@ -58,9 +58,9 @@ Tokens and base component styles live in `src/index.css` (F1b). New CSS uses the
   edge, `--glass-edge` + `--shadow-glass`, and the blur (`--glass-blur`) on the surface's `::before`, never on the
   surface itself (that would trap fixed dialogs rendered inside it). The shared surface list is in `index.css`.
   `--glass-fill-strong` + `backdrop-filter` stays on floating layers (dialogs, sheets, toasts, bars). Never glass
-  on glass: nested panels use `--color-surface`. A still backdrop sits behind the page (`body::before`: a line
-  grid and royal-blue light, `--backdrop-grid/light`); `body` stays transparent so it shows. Reduced
-  transparency and more contrast turn glass solid.
+  on glass: nested panels use `--color-surface`. A still backdrop sits behind the page (`body::before`: faint
+  line-drawing doodles from `public/doodles.svg` (F73), a line grid and royal-blue light, `--backdrop-grid/light`);
+  `body` stays transparent so it shows. Reduced transparency and more contrast turn glass solid.
 - **Space** `--space-1…7` = 4/8/12/16/24/32/48. **Radius** `--radius-sm/md/lg/full`: controls < cards < dialogs.
   **Shadow** `--shadow-sm` cards, `--shadow-md` raised/hover, `--shadow-lg` dialogs and toasts, `--shadow-glow`
   only for primary buttons and the active tab.

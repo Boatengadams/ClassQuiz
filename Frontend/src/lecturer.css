@@ -3573,9 +3573,9 @@
 .lecturer-desktop-sidebar,
 .lecturer-tablet-rail {
   border-color: var(--glass-border);
-  background: rgb(20 15 40 / 82%);
-  -webkit-backdrop-filter: blur(var(--blur-md));
-  backdrop-filter: blur(var(--blur-md));
+  background: var(--glass-sheen), var(--glass-fill-strong); /* F73: tokens, so the light theme follows */
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
 }
 
 .lecturer-brand-mark {

@@ -99,8 +99,10 @@
   --glass-edge: inset 0 1px 0 rgb(255 255 255 / 22%), inset 0 -14px 30px -18px rgb(111 220 255 / 42%);
   --glass-blur: blur(16px) saturate(1.5);
   --shadow-glass: 0 24px 60px -18px rgb(0 6 40 / 65%);
-  /* The page backdrop: a faint 150 px line grid over two royal-blue glows on a deep navy slope. */
+  /* The page backdrop: faint line-drawing doodles (F73) and a 150 px line grid over two royal-blue glows on a deep
+     navy slope. The doodles' faintness is in the SVG itself (stroke-opacity), so it needs no layer of its own. */
   --backdrop-grid:
+    url("/doodles.svg") 0 0 / 640px 480px,
     linear-gradient(rgb(111 176 255 / 7%) 1px, transparent 1px) 0 0 / 100% 150px,
     linear-gradient(90deg, rgb(111 176 255 / 7%) 1px, transparent 1px) 0 0 / 150px 100%;
   --backdrop-light:
@@ -183,6 +185,7 @@
   --glass-edge: inset 0 1px 0 rgb(255 255 255 / 90%), inset 0 -14px 30px -18px rgb(56 189 248 / 22%);
   --shadow-glass: 0 20px 48px -20px rgb(15 26 51 / 22%);
   --backdrop-grid:
+    url("/doodles.svg") 0 0 / 640px 480px,
     linear-gradient(rgb(3 105 161 / 6%) 1px, transparent 1px) 0 0 / 100% 150px,
     linear-gradient(90deg, rgb(3 105 161 / 6%) 1px, transparent 1px) 0 0 / 150px 100%;
   --backdrop-light:
@@ -752,7 +755,8 @@ footer { padding: var(--space-5) var(--space-4); text-align: center; color: var(
   .recent-sessions,
   .report-filter,
   .profile-dialog,
-  .login-panel
+  .login-panel,
+  .course-card
 ) {
   border-color: var(--glass-border);
   border-top-color: var(--glass-rim);
@@ -774,7 +778,8 @@ footer { padding: var(--space-5) var(--space-4); text-align: center; color: var(
   .recent-sessions,
   .report-filter,
   .profile-dialog,
-  .login-panel
+  .login-panel,
+  .course-card
 ) {
   position: relative;
 }
@@ -789,7 +794,8 @@ footer { padding: var(--space-5) var(--space-4); text-align: center; color: var(
   .recent-sessions,
   .report-filter,
   .profile-dialog,
-  .login-panel
+  .login-panel,
+  .course-card
 )::before {
   position: absolute;
   z-index: -1;
