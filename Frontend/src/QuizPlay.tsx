@@ -37,6 +37,7 @@ import {
 } from "./api/play";
 import { ApiError } from "./api/client";
 import { useResendOnReconnect } from "./offline/reconnect";
+import { answerStore } from "./api/answerStore";
 import type {
   AnalyticsScreenName,
   PlayReviewQuestion,
@@ -319,7 +320,8 @@ export default function QuizPlayFlow({
     if (name) trackScreen(name);
   }, [screen.name]);
 
-  const queue = useRef(new AnswerQueue());
+  // F82: unsent answers are also kept on the device (IndexedDB), so a reload can still send them
+  const queue = useRef(new AnswerQueue(answerStore(), runId));
   const flushing = useRef<Promise<boolean> | null>(null);
   const resendTimer = useRef<number | null>(null);
   const screenRef = useRef(screen);
@@ -406,8 +408,16 @@ export default function QuizPlayFlow({
     async (lap: number) => {
       // the current screen stays until the lap's questions are here: the student never sees it load (F40)
       try {
-        const next = await getLap(runId, lap);
+        const fetched = await getLap(runId, lap);
         track("quiz.lap_loaded", { code: `lap${lap}` });
+        // F82: answers still waiting on this device count as answered, so a reload never asks them again
+        const waiting = queue.current.ids();
+        const next = waiting.length
+          ? {
+              ...fetched,
+              answeredQuestionIds: [...new Set([...fetched.answeredQuestionIds, ...waiting])],
+            }
+          : fetched;
         const at = resumeIndex(next);
         setServed(next);
         setIndex(at);
@@ -437,17 +447,24 @@ export default function QuizPlayFlow({
   // start: the state decides where to begin (lap 1 after check-in, or where a reload left off)
   useEffect(() => {
     let alive = true;
-    getPlayState(runId)
-      .then((first) => {
+    void (async () => {
+      // F82: answers a reload left unsent go out first; if they can't yet, they keep retrying in the background
+      const restored = await queue.current.restore();
+      if (!alive) return;
+      if (restored.length) void flush().catch(() => {});
+      try {
+        const first = await getPlayState(runId);
         if (!alive) return;
         setState(first);
         follow(first);
-      })
-      .catch((error) => alive && showProblem(error));
+      } catch (error) {
+        if (alive) showProblem(error);
+      }
+    })();
     return () => {
       alive = false;
     };
-  }, [runId, follow, showProblem]);
+  }, [runId, follow, flush, showProblem]);
 
   // lap unlocks, the end of the run and released answers arrive as events
   useEffect(() => {
@@ -503,6 +520,13 @@ export default function QuizPlayFlow({
       alive = false;
     };
   }, [screen.name, served, state?.laps, flush, showProblem, sync]);
+
+  // F82: once every answer is stored and the results show, nothing of this run stays on the device
+  useEffect(() => {
+    if (screen.name === "results" && sync === "saved" && !queue.current.size) {
+      void answerStore().clearRun(runId);
+    }
+  }, [screen.name, sync, runId]);
 
   // the results: loaded on arrival, and again when the run ends or answers are released
   useEffect(() => {
@@ -638,7 +662,11 @@ export default function QuizPlayFlow({
               <Icon name="wifiOff" />
             </span>
             <h1>Your answers are safe</h1>
-            <p>They're kept on this device and sent as soon as the connection is back.</p>
+            <p>
+              {queue.current.persistent
+                ? "They're kept on this device and sent as soon as the connection is back."
+                : "Keep this page open. They're sent as soon as the connection is back."}
+            </p>
           </div>
         </StudentLayout>
       ) : (

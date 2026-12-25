@@ -2163,7 +2163,7 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
 <!-- Proposed 25 Dec 2026 from the system review (frontend + backend). None starts until the owner names it. -->
 
 ## F82 – Unsent quiz answers survive a reload
-- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed
+- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** done
 - **Problem:** `AnswerQueue` keeps unsent answers in memory only, while the offline screen says they're "kept on this
   device". A reload, a closed tab or Android killing the app loses them.
 - **May change:** `src/api/play.ts`, a new `src/api/answerStore.ts` (+ test), `src/QuizPlay.tsx` (queue wiring only),
@@ -2171,6 +2171,15 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
 - **Done when:** queued answers are kept in IndexedDB per run (never localStorage), removed when acknowledged or
   refused for good, cleared on sign-out and when the run ends; after a reload they are resent first; works when
   IndexedDB is unavailable (falls back to memory and the message no longer promises storage); unit tests.
+- **Notes:**
+  - `src/api/answerStore.ts`: one IndexedDB record per unsent answer (`classquiz-answers`), removed on acknowledgement,
+    cleared when the results show with nothing left to send and on sign-out. Without IndexedDB (or when it refuses)
+    nothing is kept and the offline screen says "Keep this page open" instead of promising storage.
+  - After a reload the kept answers are resent first and count as answered, so the quiz resumes at the next question
+    (checked in the browser: answered q1 while sending failed, reloaded, resumed at question 2, q1 resent).
+  - Still open (B51's frontend half): the question timer restarts after a reload; the server will stop crediting late
+    answers once B51 lands.
+  - `pnpm test` 369 passed (6 new), `tsc --noEmit` clean, `pnpm build` passes.
 
 ## F83 – A lighter first visit on 3G
 - **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed

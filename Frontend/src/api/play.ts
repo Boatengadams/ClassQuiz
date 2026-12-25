@@ -1,3 +1,4 @@
+import { memoryOnlyStore, type AnswerStore } from "./answerStore";
 import { ApiError, apiBase } from "./client";
 import { endpoints } from "./endpoints";
 import { studentRequest } from "./student";
@@ -128,13 +129,39 @@ export function pickCelebration(random: () => number = Math.random): Celebration
 
 /**
  * Answers not yet acknowledged, in the order given. A failed send keeps them; the next send repeats them (the server
- * stores each answer once, so a repeat never counts twice).
+ * stores each answer once, so a repeat never counts twice). F82: with a store, each answer is also kept on the device
+ * until it is acknowledged, so a reload can send it (`restore`).
  */
 export class AnswerQueue {
   private items: AnswerItem[] = [];
 
+  constructor(
+    private readonly store: AnswerStore = memoryOnlyStore,
+    private readonly runId = "",
+  ) {}
+
+  /** True when queued answers survive a reload on this device. */
+  get persistent(): boolean {
+    return this.store.persistent;
+  }
+
   add(item: AnswerItem): void {
-    if (!this.items.some((i) => i.questionId === item.questionId)) this.items.push(item);
+    if (this.items.some((i) => i.questionId === item.questionId)) return;
+    this.items.push(item);
+    void this.store.put(this.runId, item);
+  }
+
+  /** F82: puts back the answers a reload left unsent, ahead of anything new. Returns their question IDs. */
+  async restore(): Promise<string[]> {
+    const kept = await this.store.load(this.runId);
+    const fresh = kept.filter((k) => !this.items.some((i) => i.questionId === k.questionId));
+    this.items = [...fresh, ...this.items];
+    return fresh.map((i) => i.questionId);
+  }
+
+  /** IDs of every queued answer (they count as answered on this device). */
+  ids(): string[] {
+    return this.items.map((i) => i.questionId);
   }
 
   pending(): AnswerItem[] {
@@ -149,6 +176,7 @@ export class AnswerQueue {
   remove(questionIds: readonly string[]): void {
     const done = new Set(questionIds);
     this.items = this.items.filter((i) => !done.has(i.questionId));
+    void this.store.remove(this.runId, questionIds);
   }
 }
 

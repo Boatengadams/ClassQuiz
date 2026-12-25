@@ -1,3 +1,4 @@
+import { answerStore } from "./answerStore";
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import { setUsageSharing } from "../observability/analytics";
 import { ApiError, apiBase, request } from "./client";
@@ -232,6 +233,8 @@ export function deviceErrorMessage(error: unknown): string {
 /** Ends the student's session on the server and forgets the token. */
 export async function signOutStudent(): Promise<void> {
   studentToken = null;
+  // F82: unsent quiz answers belong to this student; the next person on this phone never sees them
+  void answerStore().clearAll();
   setUsageSharing(null);
   await request<void>(endpoints.logout, { method: "POST" }, "none").catch((error: unknown) => {
     if (!(error instanceof ApiError)) throw error;
