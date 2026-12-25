@@ -2159,3 +2159,77 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - A quiz card's hover border (sky blue) still shows; the admin header's usage switch has no glass (checked at
     1280 px, header still 73 px). No horizontal scroll.
   - `pnpm test` 363 passed, `tsc --noEmit` clean, `pnpm build` passes.
+
+<!-- Proposed 25 Dec 2026 from the system review (frontend + backend). None starts until the owner names it. -->
+
+## F82 – Unsent quiz answers survive a reload
+- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed
+- **Problem:** `AnswerQueue` keeps unsent answers in memory only, while the offline screen says they're "kept on this
+  device". A reload, a closed tab or Android killing the app loses them.
+- **May change:** `src/api/play.ts`, a new `src/api/answerStore.ts` (+ test), `src/QuizPlay.tsx` (queue wiring only),
+  `src/api/student.ts` (clear on sign-out only), this task's Status/Notes
+- **Done when:** queued answers are kept in IndexedDB per run (never localStorage), removed when acknowledged or
+  refused for good, cleared on sign-out and when the run ends; after a reload they are resent first; works when
+  IndexedDB is unavailable (falls back to memory and the message no longer promises storage); unit tests.
+
+## F83 – A lighter first visit on 3G
+- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed
+- **Problem:** the service worker precaches 60 files (about 1.1 MB) including the lecturer and admin areas; Sentry is
+  in the first file every student downloads.
+- **May change:** `vite.config.ts` (PWA precache and runtime caching), `src/observability/sentry.ts`, `src/main.tsx`
+  (Sentry start only), this task's Status/Notes
+- **Done when:** precache holds only the student flow (lecturer/admin cached when first opened); Sentry loads after the
+  first screen and still reports early errors; the student entry stays under 150 kB gzipped JS; build sizes before and
+  after in Notes.
+
+## F84 – Rotating check-in code on screen
+- **Agent:** Claude session · **Depends on:** B55 · **Status:** proposed
+- **May change:** `src/lecturer/LiveLecture.tsx`, the lecture-open form, `src/student/CheckIn.tsx` (QR scan fill only),
+  `src/api/types.ts` (generated), `src/lecturer.css`, `src/student-flow.css`, this task's Status/Notes
+- **Done when:** the lecturer sets the interval when opening a lecture; a full-screen projector view shows the code and
+  a QR that change on time with a countdown ring; students type or scan it; reduced motion respected.
+
+## F85 – Ready screen, Start quiz, lap control
+- **Agent:** Claude session · **Depends on:** B56 · **Status:** proposed
+- **May change:** `src/QuizPlay.tsx`, `src/StudentResults.tsx` (waiting copy only), `src/lecturer/LiveLecture.tsx`, the
+  quiz editor's settings, `src/quiz-play.css`, `src/lecturer.css`, this task's Status/Notes
+- **Done when:** checked-in students see a Ready screen with a short warm-up animation; the lecturer's Start quiz
+  starts every phone at once; the quiz editor offers "next lap opens automatically / when I open it".
+
+## F86 – Locked preload on the phone
+- **Agent:** Claude session · **Depends on:** B57 · **Status:** proposed
+- **May change:** `src/api/play.ts`, `src/QuizPlay.tsx`, `src/student/CheckIn.tsx`, new `src/api/lapBundle.ts` (+ test),
+  this task's Status/Notes
+- **Done when:** bundles download right after a correct lecturer code while the index is typed; keys from the event
+  stream open each lap with no further download; bundles and keys are never written to storage and are dropped when
+  the quiz ends or the student signs out; unit tests for decrypt and drop.
+
+## F87 – Answer reveal, sounds, haptics, streaks
+- **Agent:** Claude session · **Depends on:** B58 · **Status:** proposed
+- **May change:** `src/QuizPlay.tsx`, `src/components/AnswerBurst.tsx`, `src/components/CelebrationLayer.tsx`,
+  `src/components/haptics.ts`, new `src/components/sound.ts` (+ test), `src/quiz-play.css`, `src/student/Profile.tsx`
+  (a Sound switch next to Vibration), this task's Status/Notes
+- **Done when:** right/wrong and the correct option show within one frame of the server's reply, the press animation
+  starts at once; right/wrong sounds and haptic patterns with a mute switch (off under reduced motion for motion,
+  sounds follow the switch); streak badges at 3/5/10; the whole reveal under 1.2 s; reduced motion respected.
+
+## F88 – Lecturer projector mode: live board and AI coach
+- **Agent:** Claude session · **Depends on:** B59, B60 · **Status:** proposed
+- **May change:** `src/lecturer/LiveLecture.tsx`, new `src/lecturer/ProjectorView.tsx`, the quiz editor's AI coach
+  setting, `src/lecturer.css`, `src/api/types.ts` (generated), this task's Status/Notes
+- **Done when:** a full-screen view shows answer bars filling per option, the leaderboard reshuffling after each lap,
+  and AI coach cards per closed question and at the end; TAs get the same view; works on a projector at 1280×720.
+
+## F89 – Phone-change screens
+- **Agent:** Claude session · **Depends on:** B61 · **Status:** proposed
+- **May change:** `src/student/SignIn.tsx`, `src/student/PasskeyStep.tsx`, new `src/student/MovePhone.tsx`,
+  `src/admin/StudentDetail.tsx`, the lecturer course screen (requests panel), `src/student-flow.css`, this task's
+  Status/Notes
+- **Done when:** a refused second phone offers "Move my account to this phone" with a reason; approvers see pending
+  requests with the student, course, reason and time, and approve or refuse with a reason; the student is told.
+
+## F90 – Admin activity log, live monitor and settings
+- **Agent:** Claude session · **Depends on:** B62, B63 · **Status:** proposed
+- **May change:** `src/admin/**`, `src/api/types.ts` (generated), this task's Status/Notes
+- **Done when:** an Activity tab (filters, paging, CSV), a Live tab (open lectures and quizzes, refreshed by SSE or
+  every 15 s until SSE exists), and a Settings tab (each change asks for a reason and shows old → new) at 360 px and up.
