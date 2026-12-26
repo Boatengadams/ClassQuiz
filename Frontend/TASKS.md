@@ -2306,6 +2306,7 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - Staff: `components/PhoneChangeRequests.tsx` on the admin Students page and the lecturer/TA Courses page lists
     pending requests; Approve asks for a reason and the approver's own password (with what approval does), Refuse
     for a reason. Hidden when there is nothing to decide.
+    Security review fix: the dialog clears the password (and reason) on every open, close and failure.
   - Checked at 360 px with a made-up API (a student whose passkey is on another phone). The staff panel was not
     seen in the browser (no pending request in the fake API); its calls and messages are unit-tested.
   - `pnpm test` 388 passed, `tsc --noEmit` clean, `pnpm build` passes.

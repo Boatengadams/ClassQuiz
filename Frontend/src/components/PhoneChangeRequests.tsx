@@ -32,6 +32,14 @@ export default function PhoneChangeRequests() {
     void load();
   }, []);
 
+  /** Every way the dialog opens or closes starts clean: no password, reason or message is kept. */
+  const show = (next: { request: PhoneChange; approve: boolean } | null) => {
+    setOpen(next);
+    setReason("");
+    setPassword("");
+    setProblem("");
+  };
+
   async function decide() {
     if (!open) return;
     setBusy(true);
@@ -41,11 +49,10 @@ export default function PhoneChangeRequests() {
       showToast(open.approve ? "Phone change approved" : "Phone change refused", {
         description: `${open.request.studentName} · ${open.request.indexNumber}`,
       });
-      setOpen(null);
-      setReason("");
-      setPassword("");
+      show(null);
       void load();
     } catch (error) {
+      setPassword("");
       setProblem(phoneChangeErrorMessage(error));
     } finally {
       setBusy(false);
@@ -72,13 +79,13 @@ export default function PhoneChangeRequests() {
               {r.note && <p>{r.note}</p>}
             </div>
             <div className="phone-changes__actions">
-              <Button size="sm" onClick={() => setOpen({ request: r, approve: true })}>
+              <Button size="sm" onClick={() => show({ request: r, approve: true })}>
                 Approve
               </Button>
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => setOpen({ request: r, approve: false })}
+                onClick={() => show({ request: r, approve: false })}
               >
                 Refuse
               </Button>
@@ -88,7 +95,7 @@ export default function PhoneChangeRequests() {
       </ul>
       <Modal
         open={open !== null}
-        onClose={() => !busy && setOpen(null)}
+        onClose={() => !busy && show(null)}
         title={open?.approve ? "Approve the phone change?" : "Refuse the phone change?"}
         description={
           open?.approve
@@ -97,7 +104,7 @@ export default function PhoneChangeRequests() {
         }
         actions={
           <>
-            <Button variant="secondary" onClick={() => setOpen(null)} disabled={busy}>
+            <Button variant="secondary" onClick={() => show(null)} disabled={busy}>
               Cancel
             </Button>
             <Button
