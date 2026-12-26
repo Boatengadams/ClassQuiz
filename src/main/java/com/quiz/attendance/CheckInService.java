@@ -12,6 +12,7 @@ import com.quiz.attendance.AttendanceDtos.ManualAttendanceRequest;
 import com.quiz.attendance.AttendanceDtos.RegisterLookup;
 import com.quiz.attendance.LectureSessionRepository.SessionRow;
 import com.quiz.common.ApiException;
+import com.quiz.identity.RefreshTokenRepository;
 import com.quiz.common.AuditService;
 import com.quiz.common.AuditService.Actor;
 import com.quiz.common.Paging;
@@ -37,6 +38,8 @@ import java.util.Map;
 @Service
 public class CheckInService {
 
+    private final RefreshTokenRepository refreshTokens;
+
     static final int MAX_FAILURES = 5;
     static final double MAX_ACCURACY_M = 50;
     static final double FLAG_ACCURACY_M = 30;
@@ -60,7 +63,8 @@ public class CheckInService {
 
     public CheckInService(LectureSessionService sessions, AttendanceRepository attendance, VenueService venues,
                           CampusNetwork campus, SamePoints samePoints, RateLimiter limiter, AuditService audit,
-                          Clock clock) {
+                          Clock clock, RefreshTokenRepository refreshTokens) {
+        this.refreshTokens = refreshTokens;
         this.sessions = sessions;
         this.attendance = attendance;
         this.venues = venues;
@@ -88,9 +92,16 @@ public class CheckInService {
         }
         // the same bucket as check-in, so looking up rooms never adds to a student's code guesses
         limiter.check(CHECKIN, String.valueOf(caller.id()));
-        SessionRow session = sessions.openByCode(code).orElseThrow(() -> sessions.recentlyEnded(code).isPresent()
-                ? ApiException.conflict("session_closed", "Check-in for this lecture has closed.")
-                : ApiException.notFound("unknown_code", "No open lecture has this code. Check the code."));
+        SessionRow session = sessions.openByCode(code).orElse(null);
+        if (session == null) {
+            // B55: never an attempt here (looking up the room isn't checking in)
+            if (sessions.expiredRotating(code).isPresent()) {
+                throw ApiException.conflict("code_expired", "That code has changed. Type the code on the screen now.");
+            }
+            throw sessions.recentlyEnded(code).isPresent()
+                    ? ApiException.conflict("session_closed", "Check-in for this lecture has closed.")
+                    : ApiException.notFound("unknown_code", "No open lecture has this code. Check the code.");
+        }
         String linked = attendance.linkedIndex(caller.id())
                 .orElseThrow(() -> ApiException.unauthorized("unauthenticated", "Please sign in."));
         if (!attendance.onRegister(session.courseId(), linked)) {
@@ -109,13 +120,28 @@ public class CheckInService {
         if (!caller.passkeyVerified()) {
             throw ApiException.forbidden("passkey_required", "Sign in with your passkey to check in.");
         }
+        // B52: the sign-in this token came from must still be live (one phone per student), not just the token
+        if (caller.family() != null
+                && !refreshTokens.familyLive("STUDENT", caller.id(), caller.family(), clock.instant())) {
+            throw ApiException.forbidden("session_ended", "You were signed out on this phone. Sign in again.");
+        }
         limiter.check(CHECKIN, String.valueOf(caller.id()));
 
         // 2. an open session with this code
         String code = req.code().trim().toUpperCase(Locale.ROOT);
-        SessionRow session = sessions.openByCode(code).orElseThrow(() -> sessions.recentlyEnded(code).isPresent()
-                ? ApiException.conflict("session_closed", "Check-in for this lecture has closed.")
-                : ApiException.notFound("unknown_code", "No open lecture has this code. Check the code."));
+        SessionRow session = sessions.openByCode(code).orElse(null);
+        if (session == null) {
+            // B55: a rotating code that has already changed twice counts as a failed attempt on that lecture
+            SessionRow expired = sessions.expiredRotating(code).orElse(null);
+            if (expired != null) {
+                attendance.takeAttempt(expired.id(), caller.id(), MAX_FAILURES);
+                throw ApiException.conflict("code_expired",
+                        "That code has changed. Type the code on the screen now.");
+            }
+            throw sessions.recentlyEnded(code).isPresent()
+                    ? ApiException.conflict("session_closed", "Check-in for this lecture has closed.")
+                    : ApiException.notFound("unknown_code", "No open lecture has this code. Check the code.");
+        }
         long sessionId = session.id();
         long studentId = caller.id();
 

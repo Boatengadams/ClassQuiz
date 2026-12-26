@@ -68,7 +68,7 @@ public class RunRepository {
         jdbc.update(con -> {
             PreparedStatement ps = con.prepareStatement("""
                     INSERT INTO quiz_runs (quiz_id, lecture_session_id, laps, unlocked_lap, lap_released_at)
-                    VALUES (?, ?, ?, 1, ?)""", Statement.RETURN_GENERATED_KEYS);
+                    VALUES (?, ?, ?, 0, ?)""", Statement.RETURN_GENERATED_KEYS);   // B56: lap 0 until started
             ps.setLong(1, quizId);
             ps.setLong(2, lectureSessionId);
             ps.setInt(3, laps);
@@ -117,24 +117,25 @@ public class RunRepository {
      * closed (or will close), the lap's question time, who is checked in, who finished the lap, and the last answer.
      */
     public record Due(long id, int laps, int unlockedLap, Instant lapReleasedAt, Instant checkInEnd, int lapSeconds,
-                      int present, int finished, Instant lastAnswer) {
+                      int present, int finished, Instant lastAnswer, boolean lecturerLaps) {
     }
 
     public List<Due> liveForAutopilot() {
         return jdbc.query("""
                 SELECT r.id, r.quiz_id, r.lecture_session_id, r.laps, r.unlocked_lap, r.lap_released_at,
-                       COALESCE(ls.closed_at, ls.closes_at) AS checkin_end
+                       COALESCE(ls.closed_at, ls.closes_at) AS checkin_end, q.lap_mode = 'lecturer' AS lecturer_laps
                 FROM quiz_runs r JOIN lecture_sessions ls ON ls.id = r.lecture_session_id
+                JOIN quizzes q ON q.id = r.quiz_id
                 WHERE r.ended_at IS NULL ORDER BY r.id""", (rs, n) -> new long[] {
                 rs.getLong("id"), rs.getLong("quiz_id"), rs.getLong("lecture_session_id"), rs.getInt("laps"),
                 rs.getInt("unlocked_lap"), rs.getTimestamp("lap_released_at").getTime(),
-                rs.getTimestamp("checkin_end").getTime()})
+                rs.getTimestamp("checkin_end").getTime(), rs.getBoolean("lecturer_laps") ? 1 : 0})
                 .stream().map(r -> due(r[0], r[1], r[2], (int) r[3], (int) r[4], Instant.ofEpochMilli(r[5]),
-                        Instant.ofEpochMilli(r[6]))).toList();
+                        Instant.ofEpochMilli(r[6]), r[7] == 1)).toList();
     }
 
     private Due due(long runId, long quizId, long sessionId, int laps, int lap, Instant releasedAt,
-                    Instant checkInEnd) {
+                    Instant checkInEnd, boolean lecturerLaps) {
         // the longest question time a student was served in this lap; before anyone is served, the whole lap's
         Integer served = jdbc.queryForObject("""
                 SELECT MAX(t) FROM (SELECT SUM(q.seconds) AS t FROM served_questions sq
@@ -150,7 +151,7 @@ public class RunRepository {
         Timestamp last = jdbc.queryForObject("SELECT MAX(received_at) FROM run_answers WHERE run_id = ?",
                 Timestamp.class, runId);
         return new Due(runId, laps, lap, releasedAt, checkInEnd, seconds, present, finishedLap(runId, lap),
-                last == null ? null : last.toInstant());
+                last == null ? null : last.toInstant(), lecturerLaps);
     }
 
     public void releaseAnswers(long runId) {
@@ -220,13 +221,14 @@ public class RunRepository {
      * What an answer needs about a served question. For one already answered, {@code chosen} (null for a timeout)
      * and {@code marked} are what was stored.
      */
-    public record Target(long questionId, int lap, String correct, int seconds, Instant servedAt,
+    /** One served question with what the answer path needs; {@code number} is its position in the student's lap. */
+    public record Target(long questionId, int lap, int number, String correct, int seconds, Instant servedAt,
                          Instant lastAnswerAt, boolean answered, String chosen, boolean marked) {
     }
 
     public List<Target> targets(long runId, long studentId) {
         return jdbc.query("""
-                SELECT sq.question_id, sq.lap, q.correct_option, q.seconds, sl.served_at,
+                SELECT sq.question_id, sq.lap, sq.number, q.correct_option, q.seconds, sl.served_at,
                        (SELECT MAX(a2.received_at) FROM run_answers a2 WHERE a2.run_id = sq.run_id
                           AND a2.student_id = sq.student_id AND a2.lap = sq.lap) AS last_answer_at,
                        a.question_id IS NOT NULL AS answered, a.chosen, a.correct AS marked
@@ -236,7 +238,8 @@ public class RunRepository {
                 JOIN served_laps sl ON sl.run_id = sq.run_id AND sl.student_id = sq.student_id AND sl.lap = sq.lap
                 JOIN questions q ON q.id = sq.question_id
                 WHERE sq.run_id = ? AND sq.student_id = ?""",
-                (rs, n) -> new Target(rs.getLong("question_id"), rs.getInt("lap"), rs.getString("correct_option"),
+                (rs, n) -> new Target(rs.getLong("question_id"), rs.getInt("lap"), rs.getInt("number"),
+                        rs.getString("correct_option"),
                         rs.getInt("seconds"), rs.getTimestamp("served_at").toInstant(),
                         rs.getTimestamp("last_answer_at") == null ? null
                                 : rs.getTimestamp("last_answer_at").toInstant(),

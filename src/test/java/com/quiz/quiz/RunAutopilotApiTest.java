@@ -94,6 +94,9 @@ class RunAutopilotApiTest extends MariaDbTestBase {
         JsonNode session = json(send(post("/lecture-sessions"), lecturer, Map.of("courseId", String.valueOf(courseId),
                 "venueId", String.valueOf(venueId), "quizId", quiz.get("id").asString()))
                 .andExpect(status().isCreated()));
+        // B56: the lecturer starts the quiz; the autopilot takes it from there
+        send(post("/quiz-runs/" + session.get("runId").asString() + "/start"), lecturer, Map.of())
+                .andExpect(status().isOk());
         jdbc.update("UPDATE lecture_sessions SET closes_at = ? WHERE id = ?", Timestamp.from(closesAt()),
                 session.get("id").asLong());
         return session;
@@ -164,7 +167,7 @@ class RunAutopilotApiTest extends MariaDbTestBase {
         autopilot.run(closed.plusSeconds(1));
         assertThat(run(runId).get("unlocked_lap")).isEqualTo(2);
         assertThat(state(ama, runId).get("unlockedLap").asInt()).isEqualTo(2);
-        assertThat(audit(runId)).containsExactly("SYSTEM quiz_run.auto_unlock");
+        assertThat(audit(runId)).containsExactly("LECTURER quiz_run.start", "SYSTEM quiz_run.auto_unlock");
 
         // lap 2: only Ama finishes; the quiz ends when lap 2's time (60 s) and the grace are up
         playLap(ama, runId, 2);
@@ -181,7 +184,7 @@ class RunAutopilotApiTest extends MariaDbTestBase {
 
         // an ended run is left alone
         assertThat(autopilot.run(start.plusSeconds(100_000))).isZero();
-        assertThat(audit(runId)).containsExactly("SYSTEM quiz_run.auto_unlock", "SYSTEM quiz_run.auto_end");
+        assertThat(audit(runId)).containsExactly("LECTURER quiz_run.start", "SYSTEM quiz_run.auto_unlock", "SYSTEM quiz_run.auto_end");
     }
 
     @Test
@@ -207,7 +210,7 @@ class RunAutopilotApiTest extends MariaDbTestBase {
         assertThat(control.autoUnlock(Long.parseLong(runId), 2)).isFalse();
         send(post("/quiz-runs/" + runId + "/end"), lecturer, Map.of()).andExpect(status().isOk());
         assertThat(control.autoEnd(Long.parseLong(runId), "idle")).isFalse();
-        assertThat(audit(runId)).containsExactly("LECTURER quiz_run.unlock", "LECTURER quiz_run.end");
+        assertThat(audit(runId)).containsExactly("LECTURER quiz_run.start", "LECTURER quiz_run.unlock", "LECTURER quiz_run.end");
     }
 
     @Test

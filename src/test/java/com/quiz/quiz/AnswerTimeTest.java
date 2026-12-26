@@ -63,4 +63,17 @@ class AnswerTimeTest {
         RankingService.Entry named = new RankingService.Entry(7, "Ama Serwaa Owusu", "PG1234567", 1, 1, 900, 1);
         assertThat(RankingService.displayFor(named, 8)).isEqualTo("Ama O.");
     }
+
+    @Test
+    void b51DeadlinesAddEachQuestionsSecondsAndTenSecondsPerAnswerFromTheLapsStart() {
+        java.time.Instant start = java.time.Instant.parse("2026-12-25T10:00:00Z");
+        List<RunRepository.Target> lap = List.of(
+                new RunRepository.Target(12, 1, 2, "A", 20, start, null, false, null, false),
+                new RunRepository.Target(11, 1, 1, "A", 30, start, null, false, null, false),
+                new RunRepository.Target(21, 2, 1, "B", 15, start.plusSeconds(100), null, false, null, false));
+        var deadlines = PlayService.deadlines(lap);
+        assertThat(deadlines.get(11L)).isEqualTo(start.plusSeconds(30 + 10));
+        assertThat(deadlines.get(12L)).isEqualTo(start.plusSeconds(30 + 20 + 20));
+        assertThat(deadlines.get(21L)).isEqualTo(start.plusSeconds(100 + 15 + 10));
+    }
 }

@@ -4,7 +4,7 @@ import com.quiz.common.ApiException;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 /** The caller, from the access token: a lecturer/admin (lecturers table) or a student. */
-record Who(String type, long id, boolean admin, boolean passkeyVerified) {
+record Who(String type, long id, boolean admin, boolean passkeyVerified, String family) {
 
     static Who of(Jwt jwt) {
         String type = jwt.getClaimAsString("typ");
@@ -18,7 +18,7 @@ record Who(String type, long id, boolean admin, boolean passkeyVerified) {
             throw ApiException.unauthorized("unauthenticated", "Please sign in.");
         }
         return new Who(type, id, "ADMIN".equals(jwt.getClaimAsString("role")),
-                Boolean.TRUE.equals(jwt.getClaimAsBoolean("pkv")));
+                Boolean.TRUE.equals(jwt.getClaimAsBoolean("pkv")), jwt.getClaimAsString("fam"));
     }
 
     boolean student() {

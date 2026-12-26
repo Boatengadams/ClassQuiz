@@ -22,7 +22,12 @@ public class LectureSessionRepository {
 
     /** What the check-in needs about a session (cached by code). */
     public record SessionRow(long id, long courseId, String courseCode, String courseTitle, long venueId, Long runId, String code, Instant opensAt, Instant closesAt,
-                             Instant closedAt) {
+                             Instant closedAt, Integer rotateSeconds, String codeSecret) {
+
+        /** B55: true when the shown code rotates (the stored {@code code} is then never accepted). */
+        boolean rotates() {
+            return rotateSeconds != null && codeSecret != null;
+        }
 
         boolean openAt(Instant now) {
             return closedAt == null && now.isBefore(closesAt) && !now.isBefore(opensAt);
@@ -36,14 +41,15 @@ public class LectureSessionRepository {
 
     private static final String ROW_SELECT = """
             SELECT ls.id, ls.course_id, c.code AS course_code, c.title AS course_title, ls.venue_id,
-                   ls.run_id, ls.code, ls.opens_at, ls.closes_at, ls.closed_at
+                   ls.run_id, ls.code, ls.opens_at, ls.closes_at, ls.closed_at, ls.code_rotate_seconds, ls.code_secret
             FROM lecture_sessions ls JOIN courses c ON c.id = ls.course_id""";
 
     private static final RowMapper<SessionRow> ROW = (rs, n) -> new SessionRow(rs.getLong("id"),
             rs.getLong("course_id"), rs.getString("course_code"), rs.getString("course_title"),
             rs.getLong("venue_id"), (Long) rs.getObject("run_id", Long.class),
             rs.getString("code"), rs.getTimestamp("opens_at").toInstant(), rs.getTimestamp("closes_at").toInstant(),
-            rs.getTimestamp("closed_at") == null ? null : rs.getTimestamp("closed_at").toInstant());
+            rs.getTimestamp("closed_at") == null ? null : rs.getTimestamp("closed_at").toInstant(),
+            rs.getObject("code_rotate_seconds", Integer.class), rs.getString("code_secret"));
 
     private final JdbcTemplate jdbc;
 
@@ -59,6 +65,19 @@ public class LectureSessionRepository {
     public Optional<SessionRow> openByCode(String code, Instant now) {
         return jdbc.query(ROW_SELECT + " WHERE ls.code = ? AND ls.closed_at IS NULL AND ls.closes_at > ? "
                 + "ORDER BY ls.id DESC LIMIT 1", ROW, code, Timestamp.from(now)).stream().findFirst();
+    }
+
+    /** B55: every session with a rotating code whose check-in is open now (a handful at a time). */
+    public List<SessionRow> openRotating(Instant now) {
+        return jdbc.query(ROW_SELECT + " WHERE ls.code_rotate_seconds IS NOT NULL AND ls.closed_at IS NULL "
+                + "AND ls.closes_at > ? AND ls.opens_at <= ?", ROW, Timestamp.from(now), Timestamp.from(now));
+    }
+
+    /** B55: rotating sessions whose check-in ended after {@code since}, newest first. */
+    public List<SessionRow> endedRotatingSince(Instant since, Instant now) {
+        return jdbc.query(ROW_SELECT + " WHERE ls.code_rotate_seconds IS NOT NULL "
+                + "AND COALESCE(ls.closed_at, ls.closes_at) > ? AND COALESCE(ls.closed_at, ls.closes_at) <= ? "
+                + "ORDER BY ls.id DESC LIMIT 200", ROW, Timestamp.from(since), Timestamp.from(now));
     }
 
     /** The newest session with this code whose check-in ended after {@code since}. */
@@ -90,11 +109,18 @@ public class LectureSessionRepository {
 
     public long insert(long courseId, long venueId, Long quizId, String code, long openedBy, Instant opensAt,
                        Instant closesAt) {
+        return insert(courseId, venueId, quizId, code, openedBy, opensAt, closesAt, null, null);
+    }
+
+    /** B55: {@code rotateSeconds} and {@code codeSecret} null for a fixed code. */
+    public long insert(long courseId, long venueId, Long quizId, String code, long openedBy, Instant opensAt,
+                       Instant closesAt, Integer rotateSeconds, String codeSecret) {
         GeneratedKeyHolder keys = new GeneratedKeyHolder();
         jdbc.update(con -> {
             PreparedStatement ps = con.prepareStatement("""
-                    INSERT INTO lecture_sessions (course_id, venue_id, quiz_id, code, opened_by, opens_at, closes_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)""", Statement.RETURN_GENERATED_KEYS);
+                    INSERT INTO lecture_sessions (course_id, venue_id, quiz_id, code, opened_by, opens_at, closes_at,
+                                                  code_rotate_seconds, code_secret)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", Statement.RETURN_GENERATED_KEYS);
             ps.setLong(1, courseId);
             ps.setLong(2, venueId);
             ps.setObject(3, quizId);
@@ -102,6 +128,8 @@ public class LectureSessionRepository {
             ps.setLong(5, openedBy);
             ps.setTimestamp(6, Timestamp.from(opensAt));
             ps.setTimestamp(7, Timestamp.from(closesAt));
+            ps.setObject(8, rotateSeconds);
+            ps.setString(9, codeSecret);
             return ps;
         }, keys);
         return keys.getKey().longValue();
@@ -122,6 +150,7 @@ public class LectureSessionRepository {
     private static final String VIEW_SELECT = """
             SELECT ls.id, ls.course_id, c.code AS course_code, c.title AS course_title, ls.venue_id,
                    v.name AS venue_name, ls.quiz_id, ls.run_id, ls.code, ls.opens_at, ls.closes_at, ls.closed_at,
+                   ls.code_rotate_seconds, ls.code_secret,
                    (SELECT COUNT(*) FROM register_rows r WHERE r.course_id = ls.course_id) AS register_size,
                    (SELECT COUNT(*) FROM attendance a WHERE a.lecture_session_id = ls.id AND a.status = 'present')
                        AS checked_in,
@@ -138,11 +167,18 @@ public class LectureSessionRepository {
             boolean open = closedAt == null && now.isBefore(closesAt);
             Long quizId = rs.getObject("quiz_id", Long.class);
             Long runId = rs.getObject("run_id", Long.class);
+            // B55: a rotating lecture shows the code of the current interval and when it changes next
+            Instant opensAt = rs.getTimestamp("opens_at").toInstant();
+            Integer rotate = rs.getObject("code_rotate_seconds", Integer.class);
+            String secret = rs.getString("code_secret");
+            boolean rotating = rotate != null && secret != null;
+            String code = rotating ? RotatingCodes.current(secret, opensAt, rotate, now) : rs.getString("code");
+            String changesAt = rotating && open ? RotatingCodes.changesAt(opensAt, rotate, now).toString() : null;
             return new LectureSession(String.valueOf(rs.getLong("id")), String.valueOf(rs.getLong("course_id")),
                     rs.getString("course_code"), rs.getString("course_title"), String.valueOf(rs.getLong("venue_id")),
                     rs.getString("venue_name"), quizId == null ? null : String.valueOf(quizId),
                     quizId == null ? null : quizTitle.apply(quizId), runId == null ? null : String.valueOf(runId),
-                    rs.getString("code"), rs.getTimestamp("opens_at").toInstant().toString(),
+                    code, rotating ? rotate : null, changesAt, opensAt.toString(),
                     (closedAt != null ? closedAt.toInstant() : closesAt).toString(), open ? "open" : "closed",
                     rs.getInt("register_size"), rs.getInt("checked_in"), rs.getInt("flagged"));
         };

@@ -43,8 +43,10 @@ public class PasskeyController {
 
     private final PasskeyService passkeys;
     private final RefreshCookies cookies;
+    private final DeviceCookies devices;
 
-    public PasskeyController(PasskeyService passkeys, RefreshCookies cookies) {
+    public PasskeyController(PasskeyService passkeys, RefreshCookies cookies, DeviceCookies devices) {
+        this.devices = devices;
         this.passkeys = passkeys;
         this.cookies = cookies;
     }
@@ -60,7 +62,7 @@ public class PasskeyController {
     public AuthResponse register(@Valid @RequestBody PasskeyRegistrationRequest body, @AuthenticationPrincipal Jwt jwt,
                                  HttpServletRequest req, HttpServletResponse res) {
         Session session = passkeys.register(studentId(jwt), body.ceremonyId(), body.label(),
-                body.credential().toString());
+                body.credential().toString(), devices.hash(req, res));
         cookies.set(req, res, session.refreshToken());
         return session.body();
     }
@@ -73,7 +75,8 @@ public class PasskeyController {
     @PostMapping("/passkeys/authentication")
     public AuthResponse authenticate(@Valid @RequestBody PasskeyAuthenticationRequest body,
                                      HttpServletRequest req, HttpServletResponse res) {
-        Session session = passkeys.authenticate(body.ceremonyId(), body.credential().toString());
+        Session session = passkeys.authenticate(body.ceremonyId(), body.credential().toString(),
+                devices.hash(req, res));
         cookies.set(req, res, session.refreshToken());
         return session.body();
     }

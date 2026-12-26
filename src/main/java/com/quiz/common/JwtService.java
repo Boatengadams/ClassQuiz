@@ -50,17 +50,25 @@ public class JwtService {
     }
 
     public AccessToken issue(String subject, String ownerType, String role, boolean passkeyVerified) {
+        return issue(subject, ownerType, role, passkeyVerified, null);
+    }
+
+    /** B52: {@code family} names the sign-in (refresh family) the token belongs to, so check-in can see it ended. */
+    public AccessToken issue(String subject, String ownerType, String role, boolean passkeyVerified, String family) {
         Instant now = clock.instant();
         Instant exp = now.plus(ACCESS_TTL);
-        JwtClaimsSet claims = JwtClaimsSet.builder()
+        JwtClaimsSet.Builder builder = JwtClaimsSet.builder()
                 .issuer(issuer)
                 .subject(subject)
                 .issuedAt(now)
                 .expiresAt(exp)
                 .claim("typ", ownerType)
                 .claim("role", role)
-                .claim("pkv", passkeyVerified)
-                .build();
+                .claim("pkv", passkeyVerified);
+        if (family != null) {
+            builder.claim("fam", family);
+        }
+        JwtClaimsSet claims = builder.build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
         return new AccessToken(encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue(), exp);
     }

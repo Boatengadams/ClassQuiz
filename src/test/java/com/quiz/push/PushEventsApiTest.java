@@ -144,9 +144,13 @@ class PushEventsApiTest extends PushTestBase {
                 "title", "Push " + prefix, "status", "ready", "randomise", false, "defaultSeconds", 30,
                 "laps", List.of(Map.of("lap", 1), Map.of("lap", 2)), "questions", questions))
                 .andExpect(status().isCreated()));
-        return json(send(post("/lecture-sessions"), lecturer, Map.of("courseId", String.valueOf(courseId),
-                "venueId", String.valueOf(venueId), "quizId", quiz.get("id").asString()))
+        JsonNode session = json(send(post("/lecture-sessions"), lecturer, Map.of("courseId",
+                String.valueOf(courseId), "venueId", String.valueOf(venueId), "quizId", quiz.get("id").asString()))
                 .andExpect(status().isCreated()));
+        // B56: started at once, as the lecturer would; tests that count lap pushes start from here
+        send(post("/quiz-runs/" + session.get("runId").asString() + "/start"), lecturer, Map.of())
+                .andExpect(status().isOk());
+        return session;
     }
 
     private void checkIn(JsonNode session, Student s, double lng, double accuracy) throws Exception {

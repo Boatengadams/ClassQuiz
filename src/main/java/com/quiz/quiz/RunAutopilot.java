@@ -78,11 +78,22 @@ public class RunAutopilot {
         if (now.isBefore(due.checkInEnd())) {
             return Step.NONE;   // check-in still open
         }
+        if (due.unlockedLap() == 0) {
+            // B56: only the lecturer starts a quiz; one never started ends once idle after check-in closed
+            return now.isBefore(due.checkInEnd().plus(idleEnd)) ? Step.NONE : Step.END_IDLE;
+        }
         Instant start = later(due.lapReleasedAt(), due.checkInEnd());
         boolean timeUp = !now.isBefore(start.plusSeconds(due.lapSeconds()).plus(lapGrace));
         boolean allDone = due.present() > 0 && due.finished() >= due.present();
         if (timeUp || allDone) {
-            return due.unlockedLap() < due.laps() ? Step.UNLOCK : Step.END_LAST_LAP;
+            if (due.unlockedLap() < due.laps()) {
+                // B56: with the quiz's lapMode 'lecturer' only the lecturer opens laps (idle end still applies)
+                if (!due.lecturerLaps()) {
+                    return Step.UNLOCK;
+                }
+            } else {
+                return Step.END_LAST_LAP;
+            }
         }
         Instant lastActivity = due.lastAnswer() == null ? start : later(start, due.lastAnswer());
         return now.isBefore(lastActivity.plus(idleEnd)) ? Step.NONE : Step.END_IDLE;

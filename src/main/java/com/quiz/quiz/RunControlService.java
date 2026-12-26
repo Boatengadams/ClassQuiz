@@ -66,6 +66,25 @@ public class RunControlService {
         return state(run.id());
     }
 
+    /**
+     * B56: starts the quiz for everyone at once: opens lap 1 with the same guarded update as an unlock (so it never
+     * happens twice), sends {@code lap_unlocked}, audited as {@code quiz_run.start}.
+     */
+    public RunState start(Me me, String runId) {
+        Run run = managed(me, runId);
+        if (run.ended()) {
+            throw ApiException.conflict("run_ended", "This quiz has ended.");
+        }
+        if (run.unlockedLap() > 0 || !runs.unlock(run.id(), 1, clock.instant())) {
+            throw ApiException.conflict("already_started", "This quiz has already started.");
+        }
+        ranking.changed(run.id());
+        audit.record(actor(me), "quiz_run.start", "quiz_run:" + run.id(), null, Map.of());
+        events.publish(run.id(), "lap_unlocked");
+        push.lapOpened(run.id(), 1);
+        return state(run.id());
+    }
+
     public RunState end(Me me, String runId) {
         Run run = managed(me, runId);
         if (!run.ended()) {

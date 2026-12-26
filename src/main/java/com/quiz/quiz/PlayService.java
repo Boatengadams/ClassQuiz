@@ -42,6 +42,8 @@ public class PlayService {
 
     static final Duration CURRENT_WINDOW = Duration.ofHours(12);
     static final int MIN_CREDIT_MS = 300;
+    /** B51: extra time per answer for a slow connection, on top of the question times before it. */
+    static final Duration LATE_ALLOWANCE = Duration.ofSeconds(10);
     static final Limit ANSWERS = new Limit("answers", 120, Duration.ofMinutes(1));
 
     private final RunRepository runs;
@@ -177,6 +179,7 @@ public class PlayService {
                 times.put(ids.get(i), allotted.get(i));
             }
         });
+        Map<Long, Instant> deadlines = deadlines(served.values());
         List<String> acknowledged = new ArrayList<>();
         // B22: right/wrong per answer, from the stored mark, only while the run's quiz asks for it
         List<AnswerResult> results = run.instantFeedback() ? new ArrayList<>() : null;
@@ -187,7 +190,10 @@ public class PlayService {
             boolean marked = t.marked();
             if (!t.answered()) {
                 int timeMs = times.get(t.questionId());
-                boolean correct = item.option() != null && item.option().equals(t.correct()) && timeMs >= MIN_CREDIT_MS;
+                // B51: stored either way (so the app stops resending), but never correct once it's too late
+                boolean late = now.isAfter(deadlines.get(t.questionId()));
+                boolean correct = !late && item.option() != null && item.option().equals(t.correct())
+                        && timeMs >= MIN_CREDIT_MS;
                 if (runs.insertAnswer(run.id(), me.id(), t.questionId(), t.lap(), item.option(), timeMs, correct,
                         now)) {
                     chosen = item.option();
@@ -205,6 +211,30 @@ public class PlayService {
             }
         }
         return new Stored(acknowledged, results);
+    }
+
+    /**
+     * B51: the latest moment each served question's answer still earns credit, on the server's clock. The question
+     * at position p of a lap must arrive within the lap's start (when this student was first served it) plus the
+     * seconds of questions 1..p plus p × {@link #LATE_ALLOWANCE}, so a student who uses the full time on every
+     * question, sending each answer as it's given or all together, loses nothing, and a reload gives no extra time.
+     */
+    static Map<Long, Instant> deadlines(Iterable<Target> served) {
+        Map<Integer, List<Target>> byLap = new HashMap<>();
+        for (Target t : served) {
+            byLap.computeIfAbsent(t.lap(), l -> new ArrayList<>()).add(t);
+        }
+        Map<Long, Instant> out = new HashMap<>();
+        byLap.values().forEach(lap -> {
+            lap.sort(java.util.Comparator.comparingInt(Target::number));
+            long seconds = 0;
+            for (int p = 0; p < lap.size(); p++) {
+                Target t = lap.get(p);
+                seconds += t.seconds();
+                out.put(t.questionId(), t.servedAt().plusSeconds(seconds).plus(LATE_ALLOWANCE.multipliedBy(p + 1L)));
+            }
+        });
+        return out;
     }
 
     /**

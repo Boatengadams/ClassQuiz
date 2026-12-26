@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -32,6 +33,8 @@ public class LectureSessionService {
 
     static final String CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     static final int DEFAULT_WINDOW_MINUTES = 10;
+    /** B55: new lectures rotate their code this often unless the lecturer picks another interval or a fixed code. */
+    static final int DEFAULT_ROTATE_SECONDS = 60;
     /** A code that closed this recently answers {@code session_closed} rather than {@code unknown_code}. */
     static final Duration CLOSED_MEMORY = Duration.ofHours(12);
 
@@ -47,6 +50,12 @@ public class LectureSessionService {
     private final Cache<String, Optional<SessionRow>> openByCode = Caffeine.newBuilder()
             .expireAfterWrite(Duration.ofSeconds(15))
             .maximumSize(10_000)
+            .build();
+
+    /** B55: the open rotating lectures, re-read every few seconds (every check-in compares against them). */
+    private final Cache<String, List<SessionRow>> rotating = Caffeine.newBuilder()
+            .expireAfterWrite(Duration.ofSeconds(5))
+            .maximumSize(1)
             .build();
 
     public LectureSessionService(LectureSessionRepository sessions, LectureQuizzes quizzes, AuditService audit,
@@ -80,14 +89,20 @@ public class LectureSessionService {
         }
         int minutes = req.windowMinutes() == null ? DEFAULT_WINDOW_MINUTES : req.windowMinutes();
         String code = newCode(now);
+        // B55: rotating by default; the stored code is then only an internal name and never accepted
+        boolean fixed = Boolean.TRUE.equals(req.fixedCode());
+        Integer rotate = fixed ? null : req.codeRotateSeconds() == null ? DEFAULT_ROTATE_SECONDS : req.codeRotateSeconds();
+        String secret = fixed ? null : com.quiz.common.Tokens.random();
         long id = sessions.insert(courseId, venueId, quiz == null ? null : quiz.id(), code, caller.id(), now,
-                now.plus(Duration.ofMinutes(minutes)));
+                now.plus(Duration.ofMinutes(minutes)), rotate, secret);
+        rotating.invalidateAll();
         if (quiz != null) {
             sessions.setRun(id, quizzes.startRun(id, quiz));
         }
         openByCode.invalidate(code);
         audit.record(new Actor("LECTURER", String.valueOf(caller.id())), "lecture_session.open",
-                "lecture_session:" + id, null, Map.of("courseId", courseId, "venueId", venueId, "windowMinutes", minutes));
+                "lecture_session:" + id, null, Map.of("courseId", courseId, "venueId", venueId, "windowMinutes", minutes,
+                        "codeRotateSeconds", rotate == null ? "fixed" : rotate));
         push.checkInOpened(id);   // B40: sent after this transaction commits
         return view(id);
     }
@@ -114,6 +129,7 @@ public class LectureSessionService {
         SessionRow row = managed(caller, lectureSessionId);
         sessions.close(row.id(), clock.instant());
         openByCode.invalidate(row.code());
+        rotating.invalidateAll();
         return view(row.id());
     }
 
@@ -146,16 +162,48 @@ public class LectureSessionService {
         return sessions.find(id);
     }
 
-    /** The open session for a check-in code, from the cache. */
+    /**
+     * The open session for a check-in code, from the cache: a fixed code as stored, or (B55) a rotating lecture's
+     * code of this interval or the one just before it. A rotating lecture's stored code is never accepted.
+     */
     Optional<SessionRow> openByCode(String code) {
         Instant now = clock.instant();
-        Optional<SessionRow> row = openByCode.get(code, c -> sessions.openByCode(c, now));
-        return row.filter(r -> r.openAt(clock.instant()));
+        Optional<SessionRow> row = openByCode.get(code, c -> sessions.openByCode(c, now))
+                .filter(r -> !r.rotates() && r.openAt(now));
+        if (row.isPresent()) {
+            return row;
+        }
+        return openRotating(now).stream()
+                .filter(r -> r.openAt(now) && RotatingCodes.accepts(r.codeSecret(), r.opensAt(), r.rotateSeconds(), now, code))
+                .findFirst();
     }
 
-    /** A session with this code whose check-in ended in the last 12 hours. */
+    /** B55: the open rotating lecture whose code this was a few intervals ago (it has since changed twice). */
+    Optional<SessionRow> expiredRotating(String code) {
+        Instant now = clock.instant();
+        return openRotating(now).stream()
+                .filter(r -> r.openAt(now) && RotatingCodes.expired(r.codeSecret(), r.opensAt(), r.rotateSeconds(), now, code))
+                .findFirst();
+    }
+
+    private List<SessionRow> openRotating(Instant now) {
+        return rotating.get("open", k -> sessions.openRotating(now));
+    }
+
+    /**
+     * A session with this code whose check-in ended in the last 12 hours: a fixed code as stored, or (B55) one of the
+     * last codes a rotating lecture showed before it closed.
+     */
     Optional<SessionRow> recentlyEnded(String code) {
-        return sessions.endedByCodeSince(code, clock.instant().minus(CLOSED_MEMORY));
+        Instant now = clock.instant();
+        Instant since = now.minus(CLOSED_MEMORY);
+        Optional<SessionRow> fixed = sessions.endedByCodeSince(code, since).filter(r -> !r.rotates());
+        if (fixed.isPresent()) {
+            return fixed;
+        }
+        return sessions.endedRotatingSince(since, now).stream()
+                .filter(r -> RotatingCodes.accepts(r.codeSecret(), r.opensAt(), r.rotateSeconds(), r.endsAt(), code))
+                .findFirst();
     }
 
     LectureSession view(long id) {

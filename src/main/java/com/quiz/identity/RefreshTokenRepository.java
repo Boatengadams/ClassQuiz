@@ -18,13 +18,13 @@ import java.util.Optional;
 public class RefreshTokenRepository {
 
     public record RefreshToken(long id, String ownerType, long ownerId, String familyId, boolean passkeyVerified,
-                               Instant expiresAt, Instant usedAt, Instant revokedAt) {
+                               Instant expiresAt, Instant usedAt, Instant revokedAt, String deviceHash) {
     }
 
     private static final RowMapper<RefreshToken> ROW = (rs, n) -> new RefreshToken(
             rs.getLong("id"), rs.getString("owner_type"), rs.getLong("owner_id"), rs.getString("family_id"),
             rs.getBoolean("passkey_verified"), instant(rs.getTimestamp("expires_at")),
-            instant(rs.getTimestamp("used_at")), instant(rs.getTimestamp("revoked_at")));
+            instant(rs.getTimestamp("used_at")), instant(rs.getTimestamp("revoked_at")), rs.getString("device_hash"));
 
     private final JdbcTemplate jdbc;
 
@@ -34,25 +34,64 @@ public class RefreshTokenRepository {
 
     public long insert(String ownerType, long ownerId, String familyId, String tokenHash, boolean passkeyVerified,
                        Instant expiresAt) {
+        return insert(ownerType, ownerId, familyId, tokenHash, passkeyVerified, expiresAt, null);
+    }
+
+    /** B52: {@code deviceHash} is the SHA-256 of the browser's cq_device cookie (student passkey sessions only). */
+    public long insert(String ownerType, long ownerId, String familyId, String tokenHash, boolean passkeyVerified,
+                       Instant expiresAt, String deviceHash) {
         KeyHolder keys = new GeneratedKeyHolder();
         jdbc.update(con -> {
             PreparedStatement ps = con.prepareStatement(
-                    "INSERT INTO refresh_tokens (owner_type, owner_id, family_id, token_hash, passkey_verified, expires_at) "
-                            + "VALUES (?, ?, ?, ?, ?, ?)", Statement.RETURN_GENERATED_KEYS);
+                    "INSERT INTO refresh_tokens (owner_type, owner_id, family_id, token_hash, passkey_verified, expires_at, "
+                            + "device_hash) VALUES (?, ?, ?, ?, ?, ?, ?)", Statement.RETURN_GENERATED_KEYS);
             ps.setString(1, ownerType);
             ps.setLong(2, ownerId);
             ps.setString(3, familyId);
             ps.setString(4, tokenHash);
             ps.setBoolean(5, passkeyVerified);
             ps.setTimestamp(6, Timestamp.from(expiresAt));
+            ps.setString(7, deviceHash);
             return ps;
         }, keys);
         return keys.getKey().longValue();
     }
 
+    /** A live passkey-verified session of a student, with the browser it belongs to (null before B52). */
+    public record LiveDevice(String familyId, String deviceHash) {
+    }
+
+    /**
+     * B52: the student's live passkey-verified sessions (a session is live while any of its tokens is). A locking
+     * read, so it sees sessions another sign-in committed while this transaction waited for the student's lock
+     * (a plain read would see the transaction's older snapshot under REPEATABLE READ).
+     */
+    public List<LiveDevice> liveVerifiedDevices(long studentId, Instant now) {
+        java.util.Map<String, String> families = new java.util.LinkedHashMap<>();
+        jdbc.query("SELECT family_id, device_hash FROM refresh_tokens "
+                        + "WHERE owner_type = 'STUDENT' AND owner_id = ? AND passkey_verified = TRUE "
+                        + "AND revoked_at IS NULL AND expires_at > ? FOR UPDATE",
+                (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
+                    String hash = rs.getString("device_hash");
+                    families.merge(rs.getString("family_id"), hash == null ? "" : hash,
+                            (a, b) -> a.isEmpty() ? b : a);
+                },
+                studentId, Timestamp.from(now));
+        return families.entrySet().stream()
+                .map(e -> new LiveDevice(e.getKey(), e.getValue().isEmpty() ? null : e.getValue())).toList();
+    }
+
+    /** B52: true while the session (family) of this owner still has an unrevoked, unexpired token. */
+    public boolean familyLive(String ownerType, long ownerId, String familyId, Instant now) {
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM refresh_tokens WHERE owner_type = ? AND owner_id = ? "
+                + "AND family_id = ? AND revoked_at IS NULL AND expires_at > ?", Integer.class, ownerType, ownerId,
+                familyId, Timestamp.from(now));
+        return n != null && n > 0;
+    }
+
     public Optional<RefreshToken> findByHash(String tokenHash) {
-        return jdbc.query("SELECT id, owner_type, owner_id, family_id, passkey_verified, expires_at, used_at, revoked_at "
-                + "FROM refresh_tokens WHERE token_hash = ?", ROW, tokenHash).stream().findFirst();
+        return jdbc.query("SELECT id, owner_type, owner_id, family_id, passkey_verified, expires_at, used_at, revoked_at, "
+                + "device_hash FROM refresh_tokens WHERE token_hash = ?", ROW, tokenHash).stream().findFirst();
     }
 
     /** Marks the token used. False when it was already used or revoked (a concurrent or repeated refresh). */

@@ -1791,10 +1791,20 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - Reloading the page gives no extra time for credit.
   - Tests: in time, inside the allowance, just past it, 10 minutes late, a batch, a retry, and a lap played at full
     time. `./mvnw clean verify` passes.
-- **Status:** todo (for review)
+- **Status:** done
 - **Notes:**
   - Frontend follow-up (a separate F task): the timer should continue after a reload, and the offline message must
     match the decision above.
+  - Owner's decision (25 Dec 2026): 10 s per answer. The question at position p must arrive within the lap's start
+    (first serving) + seconds of questions 1..p + p × 10 s; later answers are stored, acknowledged and never correct.
+    A reload doesn't move the start. `PlayService.deadlines`; tests in `QuizPlayApiTest` (in time, inside the
+    allowance, just late, 10 minutes late, full time on every question, a late batch, retry and reload) and
+    `AnswerTimeTest`. `RankingLoadTest` now serves 35 s back (was 60 s, which B51 makes late).
+  - The frontend half (the timer continuing after a reload) is still open.
+  - Built on 25–26 Dec 2026 with B51, B52, B55 and B56 together: they share `openapi.yaml`, `RunRepository`,
+    `CheckInService`, the quiz tests and the migration list, so they landed in one contract commit and one code
+    commit. `./mvnw verify`: 513 tests, then the 4 that needed changes rerun and passing.
+
 
 ## B52 – One signed-in, passkey-verified device per student
 - **Agent:** Claude session · **From:** the audit of 19 Dec 2026. **For the owner's review before it is built.**
@@ -1817,11 +1827,23 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     token expires.
   - A session ended by this rule is audited (actor SYSTEM, the student as target).
   - Tests for each rule, including two sign-ins at once. `./mvnw clean verify` passes.
-- **Status:** todo (for review)
+- **Status:** done
 - **Notes:**
   - This makes sharing harder but doesn't stop it: with (a), a student could still sign in on a friend's phone just
     before check-in. Flagging one phone used by several students would store new data about students, so it needs
     its own decision and isn't part of this task.
+  - Owner's decision (25 Dec 2026): option (b), refuse the second phone (`409 another_phone_signed_in`, audited
+    `student.second_phone_refused` as SYSTEM in its own transaction). Each browser gets a `cq_device` cookie
+    (HttpOnly, Path=/api/passkeys, 400 days); only its SHA-256 is kept on the session (`refresh_tokens.device_hash`,
+    V22). The same browser signing in again ends its older session (`student.session_replaced`), so a student who
+    lost their cookie on their own phone isn't locked out; a cleared browser counts as a new phone and needs B61.
+  - The student row is locked and live sessions are read with a locking read (a plain read missed a sign-in that
+    committed while waiting, found by the same-moment test). Access tokens carry `fam`; check-in refuses at once
+    (`403 session_ended`) when that sign-in has ended. Tokens without `fam` (minted in tests) skip that check.
+  - Built on 25–26 Dec 2026 with B51, B52, B55 and B56 together: they share `openapi.yaml`, `RunRepository`,
+    `CheckInService`, the quiz tests and the migration list, so they landed in one contract commit and one code
+    commit. `./mvnw verify`: 513 tests, then the 4 that needed changes rerun and passing.
+
 
 ## B53 – Ready to move from Railway to Oracle Cloud in January 2027
 - **Agent:** Claude session · asked for by the owner on 19 Dec 2026 ("do the backend so that later by january we can
@@ -1886,7 +1908,7 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
 <!-- Proposed 25 Dec 2026 from the system review (frontend + backend). None starts until the owner names it. -->
 
 ## B55 – Rotating check-in code, interval set by the lecturer
-- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed
+- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** done
 - **Problem:** one code is valid for the whole check-in window, so it can be forwarded to someone on another floor
   of the same building, where GPS gives the same reading.
 - **Contract first:** opening a lecture takes `codeRotateSeconds` (lecturer's choice, bounded by admin settings, e.g.
@@ -1896,9 +1918,21 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
 - **Done when:** the server derives each code from a per-session secret and the time slot (nothing stored per code);
   check-in accepts the current and the previous code only; a wrong or expired code counts as an attempt as today;
   tests for rotation, the previous-code grace, expiry and the fixed-code fallback. `./mvnw clean verify` passes.
+- **Notes:**
+  - Owner's decision: 30–300 s, default 60 s, rotating is the default and `fixedCode: true` keeps one code. Codes
+    are HMAC-SHA256(per-lecture secret, interval) in the lecture alphabet (`RotatingCodes`, V23); nothing is stored
+    per code. Check-in accepts the current and previous code; a code from 2–5 intervals back answers
+    `409 code_expired` and costs an attempt (never on the room lookup). A rotating lecture's stored code is never
+    accepted. Closed rotating lectures still answer `session_closed` for their last codes.
+  - The lecture view and live snapshots carry the current `code` and `codeChangesAt`; the snapshot changes when the
+    code does, so the projector updates over the existing stream with no polling.
+  - Built on 25–26 Dec 2026 with B51, B52, B55 and B56 together: they share `openapi.yaml`, `RunRepository`,
+    `CheckInService`, the quiz tests and the migration list, so they landed in one contract commit and one code
+    commit. `./mvnw verify`: 513 tests, then the 4 that needed changes rerun and passing.
+
 
 ## B56 – Start-quiz step and lecturer-controlled laps
-- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed
+- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** done
 - **Problem:** lap 1 opens the moment each student checks in, so early arrivals play while others are still checking in.
 - **Contract first:** a run starts `waiting`; `POST /quiz-runs/{id}/start` (lecturer or TA of the course) opens lap 1
   for everyone at once. Quiz setting `lapMode: auto | lecturer` (default `auto`, today's `RunAutopilot` behaviour).
@@ -1906,6 +1940,15 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   `src/test/java/com/quiz/quiz/**`, this task's Status/Notes
 - **Done when:** checked-in students get `waiting` until start; `lecturer` mode never opens a lap on its own (idle end
   still applies); start and every unlock are audited; served time counts from the start, not from check-in; tests.
+- **Notes:**
+  - A run starts at `unlockedLap: 0`; `POST /quiz-runs/{id}/start` opens lap 1 for everyone (guarded like an
+    unlock, `409 already_started`, audited `quiz_run.start`, sends `lap_unlocked` and the lap push). The autopilot
+    never starts a quiz, ends one never started once idle, and with `lapMode: lecturer` (V24, a quiz setting,
+    default `auto`) opens no laps but still ends after the last lap. Test helpers now start the quiz.
+  - Built on 25–26 Dec 2026 with B51, B52, B55 and B56 together: they share `openapi.yaml`, `RunRepository`,
+    `CheckInService`, the quiz tests and the migration list, so they landed in one contract commit and one code
+    commit. `./mvnw verify`: 513 tests, then the 4 that needed changes rerun and passing.
+
 
 ## B57 – Locked preload: encrypted lap bundles, keys on unlock
 - **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed — needs the owner to

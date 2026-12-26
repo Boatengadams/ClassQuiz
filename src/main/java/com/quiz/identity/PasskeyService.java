@@ -194,7 +194,7 @@ public class PasskeyService {
 
     /** Verifies and stores the new passkey, then signs the student in again as passkey-verified. */
     @Transactional
-    public Session register(long studentId, String ceremonyId, String label, String credentialJson) {
+    public Session register(long studentId, String ceremonyId, String label, String credentialJson, String deviceHash) {
         Ceremony ceremony = take(ceremonyId, Kind.REGISTRATION);
         if (ceremony.studentId() == null || ceremony.studentId() != studentId) {
             throw ceremonyExpired();
@@ -228,7 +228,7 @@ public class PasskeyService {
         }
         audit.record(new Actor("STUDENT", String.valueOf(studentId)), "student.passkey_register",
                 "student:" + studentId, null, Map.of("passkeyCount", passkeys.forStudent(studentId).size()));
-        return auth.startStudentSession(student, true);
+        return auth.startStudentSession(student, true, deviceHash);
     }
 
     public AuthenticationOptions authenticationOptions() {
@@ -241,7 +241,7 @@ public class PasskeyService {
     }
 
     @Transactional
-    public Session authenticate(String ceremonyId, String credentialJson) {
+    public Session authenticate(String ceremonyId, String credentialJson, String deviceHash) {
         Ceremony ceremony = take(ceremonyId, Kind.AUTHENTICATION);
         AuthenticationData parsed;
         try {
@@ -274,7 +274,7 @@ public class PasskeyService {
         AuthenticatorData<?> authData = parsed.getAuthenticatorData();
         passkeys.used(stored.id(), authData.getSignCount(), stored.uvInitialized() || authData.isFlagUV(),
                 authData.isFlagBS(), clock.instant());
-        return auth.startStudentSession(student, true);
+        return auth.startStudentSession(student, true, deviceHash);
     }
 
     private ServerProperty server(Ceremony ceremony) {

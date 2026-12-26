@@ -164,6 +164,85 @@ class AttendanceApiTest extends MariaDbTestBase {
                 + "AND target = ?", Integer.class, "lecture_session:" + id)).isEqualTo(1);
     }
 
+    // ── B55: rotating codes ──
+
+    /** Moves the lecture's check-in start back, so the code has rotated {@code seconds} worth. */
+    private void openedSecondsAgo(JsonNode session, int seconds) {
+        jdbc.update("UPDATE lecture_sessions SET opens_at = opens_at - INTERVAL ? SECOND WHERE id = ?", seconds,
+                session.get("id").asLong());
+    }
+
+    @Test
+    void aNewLectureRotatesItsCodeEveryMinuteByDefaultAndItsStoredCodeIsNeverAccepted() throws Exception {
+        String index = prefix + "71";
+        long sid = student(index, "Ama Rotate");
+        JsonNode s = open(Map.of());
+        assertThat(s.get("codeRotateSeconds").asInt()).isEqualTo(60);
+        java.time.Instant changes = java.time.Instant.parse(s.get("codeChangesAt").asString());
+        assertThat(Duration.between(java.time.Instant.parse(s.get("opensAt").asString()), changes))
+                .isEqualTo(Duration.ofSeconds(60));
+        String stored = jdbc.queryForObject("SELECT code FROM lecture_sessions WHERE id = ?", String.class,
+                s.get("id").asLong());
+        org.junit.jupiter.api.Assumptions.assumeFalse(stored.equals(s.get("code").asString()));
+        checkIn(studentToken(sid, true), checkInBody(stored, index, IN_LAT, IN_LNG, 10), CAMPUS_IP)
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("unknown_code"));
+        // the shown code works
+        checkIn(studentToken(sid, true), checkInBody(s.get("code").asString(), index, IN_LAT, IN_LNG, 10), CAMPUS_IP)
+                .andExpect(status().isCreated());
+        assertThat(jdbc.queryForObject("SELECT details FROM audit_log WHERE action = 'lecture_session.open' "
+                + "AND target = ?", String.class, "lecture_session:" + s.get("id").asString())).contains("60");
+    }
+
+    @Test
+    void thePreviousCodeStillWorksForOneIntervalAndOlderCodesAreExpired() throws Exception {
+        String index = prefix + "72";
+        long sid = student(index, "Kofi Previous");
+        JsonNode s = open(Map.of("codeRotateSeconds", 30));
+        String first = s.get("code").asString();
+        // one interval later the first code is the previous one: accepted (refused only for being outside)
+        openedSecondsAgo(s, 40);
+        checkIn(studentToken(sid, true), checkInBody(first, index, OUT_LAT, IN_LNG, 10), CAMPUS_IP)
+                .andExpect(status().is(422)).andExpect(jsonPath("$.code").value("outside_venue"));
+        // three intervals later it has changed twice: expired, and that costs an attempt
+        jdbc.update("DELETE FROM check_in_attempts WHERE student_id = ?", sid);
+        openedSecondsAgo(s, 60);
+        Thread.sleep(5_100);   // the open-rotating list is cached for 5 s
+        checkIn(studentToken(sid, true), checkInBody(first, index, IN_LAT, IN_LNG, 10), CAMPUS_IP)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("code_expired"));
+        assertThat(jdbc.queryForObject("SELECT failures FROM check_in_attempts WHERE student_id = ?", Integer.class,
+                sid)).isEqualTo(1);
+        // the room lookup says the same but never takes an attempt
+        venueLookup(studentToken(sid, true), first)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("code_expired"));
+        assertThat(jdbc.queryForObject("SELECT failures FROM check_in_attempts WHERE student_id = ?", Integer.class,
+                sid)).isEqualTo(1);
+        // and the current code works
+        String now = json(mvc.perform(get("/lecture-sessions/" + s.get("id").asString())
+                .header("Authorization", lecturer))).get("code").asString();
+        checkIn(studentToken(sid, true), checkInBody(now, index, IN_LAT, IN_LNG, 10), CAMPUS_IP)
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void theLecturerPicksAnIntervalBetween30And300SecondsOrAFixedCode() throws Exception {
+        for (int bad : List.of(29, 301)) {
+            send(post("/lecture-sessions"), lecturer, Map.of("courseId", String.valueOf(courseId),
+                    "venueId", String.valueOf(venueId), "codeRotateSeconds", bad))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("validation_failed"));
+        }
+        JsonNode fixed = open(Map.of("fixedCode", true, "codeRotateSeconds", 120));
+        assertThat(fixed.get("codeRotateSeconds").isNull()).isTrue();
+        assertThat(fixed.get("codeChangesAt").isNull()).isTrue();
+        String index = prefix + "73";
+        long sid = student(index, "Esi Fixed");
+        openedSecondsAgo(fixed, 400);
+        checkIn(studentToken(sid, true), checkInBody(fixed.get("code").asString(), index, IN_LAT, IN_LNG, 10),
+                CAMPUS_IP).andExpect(status().isCreated());
+        mvc.perform(post("/lecture-sessions/" + fixed.get("id").asString() + "/close").header("Authorization", lecturer));
+        JsonNode five = open(Map.of("codeRotateSeconds", 300));
+        assertThat(five.get("codeRotateSeconds").asInt()).isEqualTo(300);
+    }
+
     @Test
     void openingChecksCourseVenueQuizAndWindow() throws Exception {
         send(post("/lecture-sessions"), otherLecturer, Map.of("courseId", String.valueOf(courseId),

@@ -124,7 +124,15 @@ class QuizPlayApiTest extends MariaDbTestBase {
         return json(send(post("/quizzes"), lecturer, body).andExpect(status().isCreated()));
     }
 
+    /** Opens a lecture with the quiz and (B56) starts the quiz, so lap 1 is open as soon as students check in. */
     private JsonNode openWithQuiz(String quizId) throws Exception {
+        JsonNode session = openWithoutStarting(quizId);
+        send(post("/quiz-runs/" + session.get("runId").asString() + "/start"), lecturer, Map.of())
+                .andExpect(status().isOk()).andExpect(jsonPath("$.unlockedLap").value(1));
+        return session;
+    }
+
+    private JsonNode openWithoutStarting(String quizId) throws Exception {
         return json(send(post("/lecture-sessions"), lecturer, Map.of("courseId", String.valueOf(courseId),
                 "venueId", String.valueOf(venueId), "quizId", quizId)).andExpect(status().isCreated()));
     }
@@ -472,6 +480,126 @@ class QuizPlayApiTest extends MariaDbTestBase {
         answer(s, runId, List.of(ans(ids.get(0), "A", 5000), ans(ids.get(1), "A", 6500)));
         assertThat(time(ids.get(0))).isEqualTo(5000);
         assertThat(time(ids.get(1))).isEqualTo(6500);
+    }
+
+    private boolean credited(String questionId) {
+        return jdbc.queryForObject("SELECT correct FROM run_answers WHERE question_id = ?", Boolean.class,
+                Long.parseLong(questionId));
+    }
+
+    // ── B56: the lecturer starts the quiz ──
+
+    @Test
+    void checkedInStudentsWaitUntilTheLecturerStartsTheQuizForEveryoneAtOnce() throws Exception {
+        JsonNode session = openWithoutStarting(createQuiz(quizBody(false, null, 2, 1, "ready")).get("id").asString());
+        String runId = session.get("runId").asString();
+        String s = checkedIn(session, prefix + "81", "Ama Waiting");
+        JsonNode state = json(call(get("/quiz-runs/" + runId + "/state"), s).andExpect(status().isOk()));
+        assertThat(state.get("unlockedLap").asInt()).isZero();
+        call(get("/quiz-runs/" + runId + "/laps/1"), s).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("lap_locked"));
+        // a student or another lecturer can't start it
+        send(post("/quiz-runs/" + runId + "/start"), s, Map.of()).andExpect(status().isForbidden());
+        send(post("/quiz-runs/" + runId + "/start"), otherLecturer, Map.of()).andExpect(status().isNotFound());
+        send(post("/quiz-runs/" + runId + "/start"), lecturer, Map.of()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.unlockedLap").value(1));
+        send(post("/quiz-runs/" + runId + "/start"), lecturer, Map.of()).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("already_started"));
+        assertThat(lapIds(s, runId, 1)).hasSize(2);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE action = 'quiz_run.start' AND target = ?",
+                Integer.class, "quiz_run:" + runId)).isEqualTo(1);
+    }
+
+    @Test
+    void theLapModeIsAQuizSettingAutoUnlessTheLecturerPicksLecturer() throws Exception {
+        Map<String, Object> body = quizBody(false, null, 1, 1, "ready");
+        assertThat(createQuiz(body).get("lapMode").asString()).isEqualTo("auto");
+        body.put("title", "Lecturer laps " + prefix);
+        body.put("lapMode", "lecturer");
+        JsonNode quiz = createQuiz(body);
+        assertThat(quiz.get("lapMode").asString()).isEqualTo("lecturer");
+        body.put("lapMode", "sometimes");
+        send(post("/quizzes"), lecturer, body).andExpect(status().isBadRequest());
+    }
+
+    // ── B51: late answers ──
+
+    @Test
+    void anAnswerInTimeOrInsideTheAllowanceGetsCreditAndALateOneIsStoredWithout() throws Exception {
+        JsonNode session = openWithQuiz(createQuiz(quizBody(false, null, 1, 0, "ready")).get("id").asString());
+        String runId = session.get("runId").asString();
+        String inTime = checkedIn(session, prefix + "61", "Ama In-time");
+        String allowance = checkedIn(session, prefix + "62", "Kofi Allowance");
+        String justLate = checkedIn(session, prefix + "63", "Esi Just-late");
+        String veryLate = checkedIn(session, prefix + "64", "Yaw Ten-minutes");
+        String q1 = lapIds(inTime, runId, 1).getFirst();
+        lapIds(allowance, runId, 1);
+        lapIds(justLate, runId, 1);
+        lapIds(veryLate, runId, 1);
+        // one 30 s question: credit until 30 s + 10 s after the student was first served the lap
+        servedSecondsAgo(runId, inTime, 1, 25);
+        servedSecondsAgo(runId, allowance, 1, 38);
+        servedSecondsAgo(runId, justLate, 1, 42);
+        servedSecondsAgo(runId, veryLate, 1, 600);
+        for (String s : List.of(inTime, allowance, justLate, veryLate)) {
+            JsonNode ack = answer(s, runId, List.of(ans(q1, "A", null)));
+            assertThat(ack.get("acknowledged").get(0).asString()).isEqualTo(q1);
+        }
+        assertThat(jdbc.queryForList("SELECT s.index_number, a.correct FROM run_answers a JOIN students s ON "
+                + "s.id = a.student_id WHERE a.run_id = ? ORDER BY s.index_number", Long.parseLong(runId)))
+                .extracting(r -> r.get("correct")).containsExactly(true, true, false, false);
+    }
+
+    @Test
+    void aStudentWhoUsesTheFullTimeOnEveryQuestionLosesNothing() throws Exception {
+        JsonNode session = openWithQuiz(createQuiz(quizBody(false, null, 3, 0, "ready")).get("id").asString());
+        String runId = session.get("runId").asString();
+        String s = checkedIn(session, prefix + "65", "Abena Full-time");
+        List<String> ids = lapIds(s, runId, 1);
+        // each answer sent as given, just before its own 30 s ran out, each arriving 5 s late on a slow network:
+        // question 1 at 35 s, question 2 at 66 s, question 3 at 98 s after the lap was served
+        servedSecondsAgo(runId, s, 1, 35);
+        answer(s, runId, List.of(ans(ids.get(0), "A", 29_000)));
+        answeredSecondsAgo(runId, 31);
+        servedSecondsAgo(runId, s, 1, 66);
+        answer(s, runId, List.of(ans(ids.get(1), "A", 29_000)));
+        jdbc.update("UPDATE run_answers SET received_at = received_at - INTERVAL 32 SECOND WHERE run_id = ?",
+                Long.parseLong(runId));
+        servedSecondsAgo(runId, s, 1, 98);
+        answer(s, runId, List.of(ans(ids.get(2), "A", 29_000)));
+        assertThat(ids).allMatch(this::credited);
+    }
+
+    @Test
+    void aBatchSentLateCreditsOnlyTheAnswersStillInsideTheirTime() throws Exception {
+        JsonNode session = openWithQuiz(createQuiz(quizBody(false, null, 2, 0, "ready")).get("id").asString());
+        String runId = session.get("runId").asString();
+        String s = checkedIn(session, prefix + "66", "Kojo Batch");
+        List<String> ids = lapIds(s, runId, 1);
+        // 70 s after serving: question 1's limit was 40 s, question 2's is 30 + 30 + 20 = 80 s
+        servedSecondsAgo(runId, s, 1, 70);
+        JsonNode ack = answer(s, runId, List.of(ans(ids.get(0), "A", null), ans(ids.get(1), "A", null)));
+        assertThat(ack.get("acknowledged").size()).isEqualTo(2);
+        assertThat(credited(ids.get(0))).isFalse();
+        assertThat(credited(ids.get(1))).isTrue();
+    }
+
+    @Test
+    void aRetryOrAReloadNeverTurnsALateAnswerIntoCredit() throws Exception {
+        JsonNode session = openWithQuiz(createQuiz(quizBody(false, null, 1, 0, "ready")).get("id").asString());
+        String runId = session.get("runId").asString();
+        String s = checkedIn(session, prefix + "67", "Efua Reload");
+        String q1 = lapIds(s, runId, 1).getFirst();
+        servedSecondsAgo(runId, s, 1, 50);
+        // a reload fetches the lap again: its start doesn't move
+        lapIds(s, runId, 1);
+        answer(s, runId, List.of(ans(q1, "A", null)));
+        assertThat(credited(q1)).isFalse();
+        JsonNode retry = answer(s, runId, List.of(ans(q1, "A", 1_000)));
+        assertThat(retry.get("acknowledged").get(0).asString()).isEqualTo(q1);
+        assertThat(credited(q1)).isFalse();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM run_answers WHERE run_id = ?", Integer.class,
+                Long.parseLong(runId))).isEqualTo(1);
     }
 
     @Test

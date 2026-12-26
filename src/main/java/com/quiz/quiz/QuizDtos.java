@@ -38,6 +38,7 @@ public final class QuizDtos {
                             @NotNull @Pattern(regexp = "draft|ready") String status,
                             @NotNull Boolean randomise,
                             Boolean instantFeedback,
+                            @Pattern(regexp = "auto|lecturer") String lapMode,
                             @NotNull @Min(5) @Max(300) Integer defaultSeconds,
                             @NotNull @Size(min = 1, max = 10) List<@Valid @NotNull LapSetting> laps,
                             @NotNull @Size(max = 500) List<@Valid @NotNull QuestionInput> questions,
@@ -47,14 +48,19 @@ public final class QuizDtos {
         boolean instantFeedbackOn() {
             return Boolean.TRUE.equals(instantFeedback);
         }
+
+        /** B56: left out means {@code auto}. */
+        String lapModeOrAuto() {
+            return lapMode == null ? "auto" : lapMode;
+        }
     }
 
     public record LapSummary(int lap, Integer questionsPerStudent, int questionCount, int approvedCount) {
     }
 
     public record QuizSummary(String id, String courseId, String courseCode, String title, String status,
-                              boolean randomise, boolean instantFeedback, List<LapSummary> laps, int questionCount,
-                              int draftCount, String updatedAt) {
+                              boolean randomise, boolean instantFeedback, String lapMode, List<LapSummary> laps,
+                              int questionCount, int draftCount, String updatedAt) {
     }
 
     public record QuizQuestion(String id, int lap, int position, String topic, String text, List<String> options,
@@ -63,7 +69,8 @@ public final class QuizDtos {
     }
 
     public record Quiz(String id, String courseId, String courseCode, String title, String status, boolean randomise,
-                       boolean instantFeedback, List<LapSummary> laps, int questionCount, int draftCount, String updatedAt,
+                       boolean instantFeedback, String lapMode, List<LapSummary> laps, int questionCount, int draftCount,
+                       String updatedAt,
                        int defaultSeconds, int version, List<QuizQuestion> questions) {
     }
 

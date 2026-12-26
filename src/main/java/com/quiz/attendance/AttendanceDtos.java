@@ -20,11 +20,14 @@ public final class AttendanceDtos {
     public record OpenLectureSessionRequest(@NotBlank @Size(max = 20) String courseId,
                                             @NotBlank @Size(max = 20) String venueId,
                                             @Size(max = 20) String quizId,
-                                            @Min(2) @Max(60) Integer windowMinutes) {
+                                            @Min(2) @Max(60) Integer windowMinutes,
+                                            @Min(30) @Max(300) Integer codeRotateSeconds,
+                                            Boolean fixedCode) {
     }
 
     public record LectureSession(String id, String courseId, String courseCode, String courseTitle, String venueId,
                                  String venueName, String quizId, String quizTitle, String runId, String code,
+                                 Integer codeRotateSeconds, String codeChangesAt,
                                  String opensAt, String closesAt, String status, int registerSize, int checkedIn,
                                  int flagged) {
     }
@@ -65,7 +68,8 @@ public final class AttendanceDtos {
                                      @NotBlank @Size(min = 5, max = 500) String reason) {
     }
 
-    public record LectureLive(String lectureSessionId, String status, String code, String closesAt, int checkedIn,
+    public record LectureLive(String lectureSessionId, String status, String code, String codeChangesAt,
+                              String closesAt, int checkedIn,
                               int registerSize, int flagged, int refused, List<CheckIn> flags, Object quiz) {
     }
 

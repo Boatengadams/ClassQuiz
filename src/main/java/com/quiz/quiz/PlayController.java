@@ -108,6 +108,13 @@ public class PlayController {
         return control.unlock(Me.of(jwt), runId, body.lap());
     }
 
+    /** B56: starts the quiz for everyone at once (opens lap 1). */
+    @PostMapping("/quiz-runs/{runId}/start")
+    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN', 'TA')")
+    public RunState start(@PathVariable String runId, @AuthenticationPrincipal Jwt jwt) {
+        return control.start(Me.of(jwt), runId);
+    }
+
     @PostMapping("/quiz-runs/{runId}/end")
     @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN', 'TA')")
     public RunState end(@PathVariable String runId, @AuthenticationPrincipal Jwt jwt) {

@@ -73,6 +73,7 @@ public class AuthService {
     private final AuditService audit;
     private final Clock clock;
     private final TransactionTemplate tx;
+    private final TransactionTemplate auditTx;
     /** Compared against when the email is unknown, so a miss takes as long as a wrong password. */
     private final String dummyHash;
 
@@ -95,6 +96,9 @@ public class AuthService {
         this.audit = audit;
         this.clock = clock;
         this.tx = new TransactionTemplate(transactions);
+        // B52: a refused sign-in is audited in its own transaction, so the refusal's rollback can't erase it
+        this.auditTx = new TransactionTemplate(transactions);
+        this.auditTx.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.dummyHash = passwords.encode(Tokens.random());
     }
 
@@ -193,7 +197,7 @@ public class AuthService {
         AuthResponse body = responseFor(token);
         String raw = Tokens.random();
         long next = refreshTokens.insert(token.ownerType(), token.ownerId(), token.familyId(), Tokens.sha256(raw),
-                token.passkeyVerified(), now.plus(RefreshCookies.TTL));
+                token.passkeyVerified(), now.plus(RefreshCookies.TTL), token.deviceHash());
         refreshTokens.setReplacedBy(token.id(), next);
         return new Session(body, raw);
     }
@@ -248,7 +252,7 @@ public class AuthService {
         if (OWNER_STUDENT.equals(token.ownerType())) {
             Student student = students.findById(token.ownerId()).filter(Student::linked)
                     .orElseThrow(AuthService::refreshInvalid);
-            return studentResponse(student, token.passkeyVerified());
+            return studentResponse(student, token.passkeyVerified(), token.familyId());
         }
         if (OWNER_LECTURER.equals(token.ownerType())) {
             return response(lecturers.findById(token.ownerId()).filter(l -> !l.disabled())
@@ -259,15 +263,48 @@ public class AuthService {
 
     /** Signs a linked student in. A passkey ceremony gives {@code passkeyVerified}; Google alone does not. */
     public Session startStudentSession(Student student, boolean passkeyVerified) {
-        String raw = Tokens.random();
-        refreshTokens.insert(OWNER_STUDENT, student.id(), UUID.randomUUID().toString(), Tokens.sha256(raw),
-                passkeyVerified, clock.instant().plus(RefreshCookies.TTL));
-        return new Session(studentResponse(student, passkeyVerified), raw);
+        return startStudentSession(student, passkeyVerified, null);
     }
 
-    private AuthResponse studentResponse(Student student, boolean passkeyVerified) {
+    /**
+     * B52: one signed-in phone per student. A passkey-verified sign-in is refused ({@code another_phone_signed_in})
+     * while a live passkey-verified session of this student belongs to another browser; the same browser's older
+     * sessions (and sessions from before B52, which have no browser) are ended first, audited as SYSTEM. The
+     * student's row is locked, so two sign-ins at the same moment can't both pass. Google-only sessions (not
+     * passkey-verified, so they can't check in) are not limited. {@code deviceHash} is the SHA-256 of the browser's
+     * cq_device cookie.
+     */
+    public Session startStudentSession(Student student, boolean passkeyVerified, String deviceHash) {
+        String raw = Tokens.random();
+        String family = UUID.randomUUID().toString();
+        tx.executeWithoutResult(status -> {
+            Instant now = clock.instant();
+            if (passkeyVerified) {
+                students.lock(student.id());
+                List<RefreshTokenRepository.LiveDevice> live = refreshTokens.liveVerifiedDevices(student.id(), now);
+                boolean elsewhere = live.stream()
+                        .anyMatch(d -> d.deviceHash() != null && !d.deviceHash().equals(deviceHash));
+                if (elsewhere) {
+                    auditTx.executeWithoutResult(inner -> audit.record(Actor.SYSTEM, "student.second_phone_refused",
+                            "student:" + student.id(), null, Map.of("liveSessions", live.size())));
+                    throw ApiException.conflict("another_phone_signed_in", "Your account is signed in on another "
+                            + "phone. Sign out there, or ask to move your account to this phone.");
+                }
+                for (RefreshTokenRepository.LiveDevice d : live) {
+                    refreshTokens.revokeFamily(d.familyId(), now);
+                    audit.record(Actor.SYSTEM, "student.session_replaced", "student:" + student.id(), null,
+                            Map.of("family", d.familyId()));
+                }
+            }
+            refreshTokens.insert(OWNER_STUDENT, student.id(), family, Tokens.sha256(raw), passkeyVerified,
+                    now.plus(RefreshCookies.TTL), passkeyVerified ? deviceHash : null);
+        });
+        return new Session(studentResponse(student, passkeyVerified, family), raw);
+    }
+
+    private AuthResponse studentResponse(Student student, boolean passkeyVerified, String family) {
         JwtService.AccessToken access = jwt.issue(String.valueOf(student.id()), OWNER_STUDENT, "STUDENT",
-                passkeyVerified);
+                passkeyVerified, family);
         return new AuthResponse(access.value(), access.expiresAt().toString(),
                 studentUser(student, passkeyVerified));
     }

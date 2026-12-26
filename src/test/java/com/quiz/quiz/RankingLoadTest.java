@@ -91,7 +91,7 @@ class RankingLoadTest extends MariaDbTestBase {
         jdbc.update("INSERT INTO attendance (lecture_session_id, student_id, status, source) "
                 + "VALUES (?, ?, 'present', 'checkin')", sessionId, student);
         jdbc.update("INSERT INTO served_laps (run_id, student_id, lap, served_at) "
-                + "VALUES (?, ?, 1, NOW(3) - INTERVAL 1 MINUTE)", runId, student);
+                + "VALUES (?, ?, 1, NOW(3) - INTERVAL 35 SECOND)", runId, student);   // past 30 s (times tie), inside B51's 40 s
         for (int i = 0; i < QUESTIONS; i++) {
             jdbc.update("INSERT INTO served_questions (run_id, student_id, lap, number, question_id) "
                     + "VALUES (?, ?, 1, ?, ?)", runId, student, i + 1, questions.get(i));

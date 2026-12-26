@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -55,8 +56,17 @@ class PasskeyAndAdminApiTest extends MariaDbTestBase {
         return mapper.readTree(result.andReturn().getResponse().getContentAsString());
     }
 
+    /** B52: this test's browser. Every call sends it, as a browser would on the passkey routes. */
+    static final Cookie PHONE = new Cookie("cq_device", "phone-one-aaaaaaaaaaaaaaaaaaaa");
+    static final Cookie OTHER_PHONE = new Cookie("cq_device", "phone-two-bbbbbbbbbbbbbbbbbbbb");
+
     private ResultActions json(String path, String bearer, Object payload) throws Exception {
-        var request = post(path).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(payload));
+        return json(path, bearer, payload, PHONE);
+    }
+
+    private ResultActions json(String path, String bearer, Object payload, Cookie device) throws Exception {
+        var request = post(path).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(payload))
+                .cookie(device);
         if (bearer != null) {
             request.header("Authorization", bearer);
         }
@@ -85,8 +95,119 @@ class PasskeyAndAdminApiTest extends MariaDbTestBase {
     }
 
     private ResultActions signIn(String ceremonyId, String credential) throws Exception {
+        return signIn(ceremonyId, credential, PHONE);
+    }
+
+    private ResultActions signIn(String ceremonyId, String credential, Cookie device) throws Exception {
         return json("/passkeys/authentication", null, Map.of("ceremonyId", ceremonyId,
-                "credential", mapper.readTree(credential)));
+                "credential", mapper.readTree(credential)), device);
+    }
+
+    /** A passkey sign-in from {@code device}; the key's sign count goes up each time, as a real one does. */
+    private ResultActions signInFrom(SoftAuthenticator key, Cookie device) throws Exception {
+        JsonNode options = authOptions();
+        key.signCount++;
+        return signIn(options.get("ceremonyId").asString(),
+                key.authenticate(options.at("/publicKey/challenge").asString()), device);
+    }
+
+    private int audits(String action) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE action = ? AND target = ?", Integer.class,
+                action, "student:" + studentId);
+    }
+
+    private ResultActions checkIn(String accessToken) throws Exception {
+        return json("/checkin", "Bearer " + accessToken, Map.of("code", "NOPE00", "indexNumber", index,
+                "lat", 6.6744, "lng", -1.5725, "accuracy", 10));
+    }
+
+    // ── B52: one signed-in phone per student ──
+
+    @Test
+    void aSecondPhoneIsRefusedWhileTheFirstIsSignedInAndTheRefusalIsAudited() throws Exception {
+        SoftAuthenticator key = registerPasskey("My phone");
+        signInFrom(key, OTHER_PHONE).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("another_phone_signed_in"));
+        assertThat(audits("student.second_phone_refused")).isEqualTo(1);
+        // the first phone still works
+        signInFrom(key, PHONE).andExpect(status().isOk());
+    }
+
+    @Test
+    void theSameBrowserSigningInAgainEndsItsOlderSession() throws Exception {
+        SoftAuthenticator key = registerPasskey("My phone");
+        String first = signInFrom(key, PHONE).andExpect(status().isOk())
+                .andReturn().getResponse().getCookie("cq_refresh").getValue();
+        signInFrom(key, PHONE).andExpect(status().isOk());
+        mvc.perform(post("/auth/refresh").cookie(new Cookie("cq_refresh", first))).andExpect(status().isUnauthorized());
+        assertThat(audits("student.session_replaced")).isGreaterThanOrEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT COUNT(DISTINCT family_id) FROM refresh_tokens WHERE owner_type = "
+                + "'STUDENT' AND owner_id = ? AND passkey_verified = TRUE AND revoked_at IS NULL", Integer.class,
+                studentId)).isEqualTo(1);
+    }
+
+    @Test
+    void afterSigningOutAnotherPhoneMaySignIn() throws Exception {
+        SoftAuthenticator key = registerPasskey("My phone");
+        MockHttpServletResponse first = signInFrom(key, PHONE).andExpect(status().isOk()).andReturn().getResponse();
+        mvc.perform(post("/auth/logout").cookie(new Cookie("cq_refresh", first.getCookie("cq_refresh").getValue())))
+                .andExpect(status().is2xxSuccessful());
+        signInFrom(key, OTHER_PHONE).andExpect(status().isOk());
+    }
+
+    @Test
+    void refreshingNeverCountsAsANewSignInAndKeepsTheBrowser() throws Exception {
+        SoftAuthenticator key = registerPasskey("My phone");
+        String refresh = signInFrom(key, PHONE).andExpect(status().isOk())
+                .andReturn().getResponse().getCookie("cq_refresh").getValue();
+        String rotated = mvc.perform(post("/auth/refresh").cookie(new Cookie("cq_refresh", refresh)))
+                .andExpect(status().isOk()).andReturn().getResponse().getCookie("cq_refresh").getValue();
+        assertThat(rotated).isNotEqualTo(refresh);
+        signInFrom(key, OTHER_PHONE).andExpect(status().isConflict());
+        assertThat(jdbc.queryForObject("SELECT device_hash FROM refresh_tokens WHERE token_hash = ?", String.class,
+                com.quiz.common.Tokens.sha256(rotated))).isEqualTo(com.quiz.common.Tokens.sha256(PHONE.getValue()));
+    }
+
+    @Test
+    void twoSignInsFromDifferentPhonesAtTheSameMomentLeaveOneSession() throws Exception {
+        SoftAuthenticator key = registerPasskey("My phone");
+        // nobody signed in: the registration's own session ends first
+        jdbc.update("UPDATE refresh_tokens SET revoked_at = NOW(3) WHERE owner_type = 'STUDENT' AND owner_id = ?",
+                studentId);
+        JsonNode a = authOptions();
+        JsonNode b = authOptions();
+        key.signCount = 10;
+        String fromA = key.authenticate(a.at("/publicKey/challenge").asString());
+        key.signCount = 11;
+        String fromB = key.authenticate(b.at("/publicKey/challenge").asString());
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        var start = new java.util.concurrent.CountDownLatch(1);
+        var one = pool.submit(() -> {
+            start.await();
+            return signIn(a.get("ceremonyId").asString(), fromA, PHONE).andReturn().getResponse().getStatus();
+        });
+        var two = pool.submit(() -> {
+            start.await();
+            return signIn(b.get("ceremonyId").asString(), fromB, OTHER_PHONE).andReturn().getResponse().getStatus();
+        });
+        start.countDown();
+        List<Integer> statuses = List.of(one.get(), two.get());
+        pool.shutdown();
+        assertThat(statuses).filteredOn(s -> s == 200).hasSize(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(DISTINCT family_id) FROM refresh_tokens WHERE owner_type = "
+                + "'STUDENT' AND owner_id = ? AND passkey_verified = TRUE AND revoked_at IS NULL", Integer.class,
+                studentId)).isEqualTo(1);
+    }
+
+    @Test
+    void checkInIsRefusedAtOnceOnAPhoneWhoseSessionEnded() throws Exception {
+        SoftAuthenticator key = registerPasskey("My phone");
+        String oldAccess = body(signInFrom(key, PHONE).andExpect(status().isOk())).get("token").asString();
+        String newAccess = body(signInFrom(key, PHONE).andExpect(status().isOk())).get("token").asString();
+        // the old token hasn't expired, but its sign-in has ended
+        checkIn(oldAccess).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("session_ended"));
+        // the live one gets past this check (and fails later: there is no such lecture code)
+        checkIn(newAccess).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("unknown_code"));
     }
 
     @Test

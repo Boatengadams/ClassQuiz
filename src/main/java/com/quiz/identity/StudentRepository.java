@@ -188,4 +188,9 @@ public class StudentRepository {
                 indexNumber, lockAt);
         return n == null ? 0 : n;
     }
+
+    /** B52: holds the student's row until the transaction ends, so two sign-ins at once are taken one at a time. */
+    public void lock(long studentId) {
+        jdbc.queryForList("SELECT id FROM students WHERE id = ? FOR UPDATE", Long.class, studentId);
+    }
 }

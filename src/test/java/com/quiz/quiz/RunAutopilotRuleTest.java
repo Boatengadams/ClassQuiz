@@ -18,7 +18,7 @@ class RunAutopilotRuleTest {
 
     /** A 2-lap run whose lap {@code lap} opened at T, check-in closing at T + closeAfter s, a 90 s lap. */
     static Due due(int lap, long closeAfter, int present, int finished, Instant lastAnswer) {
-        return new Due(1, 2, lap, T, T.plusSeconds(closeAfter), 90, present, finished, lastAnswer);
+        return new Due(1, 2, lap, T, T.plusSeconds(closeAfter), 90, present, finished, lastAnswer, false);
     }
 
     static Step at(Due due, long secondsAfterT) {
@@ -67,10 +67,32 @@ class RunAutopilotRuleTest {
     @Test
     void aQuizIdleForThirtyMinutesAfterCheckInEnds() {
         // a very long lap (2 hours of questions), so only idleness can end it
-        Due longLap = new Due(1, 2, 1, T, T, 7200, 3, 1, T.plusSeconds(300));
+        Due longLap = new Due(1, 2, 1, T, T, 7200, 3, 1, T.plusSeconds(300), false);
         assertThat(RunAutopilot.decide(longLap, T.plusSeconds(300 + 1799), GRACE, IDLE)).isEqualTo(Step.NONE);
         assertThat(RunAutopilot.decide(longLap, T.plusSeconds(300 + 1800), GRACE, IDLE)).isEqualTo(Step.END_IDLE);
-        Due noAnswers = new Due(1, 2, 1, T, T, 7200, 3, 0, null);
+        Due noAnswers = new Due(1, 2, 1, T, T, 7200, 3, 0, null, false);
         assertThat(RunAutopilot.decide(noAnswers, T.plusSeconds(1800), GRACE, IDLE)).isEqualTo(Step.END_IDLE);
+    }
+
+    @Test
+    void b56TheAutopilotNeverStartsAQuizAndEndsOneNeverStartedOnceIdle() {
+        Due notStarted = new Due(1, 2, 0, T, T, 90, 3, 3, null, false);
+        assertThat(RunAutopilot.decide(notStarted, T.plusSeconds(600), Duration.ofMinutes(1), Duration.ofMinutes(30)))
+                .isEqualTo(RunAutopilot.Step.NONE);
+        assertThat(RunAutopilot.decide(notStarted, T.plusSeconds(31 * 60), Duration.ofMinutes(1), Duration.ofMinutes(30)))
+                .isEqualTo(RunAutopilot.Step.END_IDLE);
+    }
+
+    @Test
+    void b56WithLecturerLapsTheAutopilotOpensNoLapButStillEndsAfterTheLastOne() {
+        Duration grace = Duration.ofMinutes(1);
+        Duration idle = Duration.ofMinutes(30);
+        Due allDoneLap1 = new Due(1, 2, 1, T, T, 90, 3, 3, T.plusSeconds(60), true);
+        assertThat(RunAutopilot.decide(allDoneLap1, T.plusSeconds(100), grace, idle)).isEqualTo(RunAutopilot.Step.NONE);
+        Due allDoneLast = new Due(1, 2, 2, T, T, 90, 3, 3, T.plusSeconds(60), true);
+        assertThat(RunAutopilot.decide(allDoneLast, T.plusSeconds(100), grace, idle))
+                .isEqualTo(RunAutopilot.Step.END_LAST_LAP);
+        assertThat(RunAutopilot.decide(allDoneLap1, T.plusSeconds(60 + 31 * 60), grace, idle))
+                .isEqualTo(RunAutopilot.Step.END_IDLE);
     }
 }

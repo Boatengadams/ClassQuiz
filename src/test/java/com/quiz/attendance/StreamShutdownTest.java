@@ -27,7 +27,7 @@ class StreamShutdownTest {
         LectureQuizzes quizzes = mock(LectureQuizzes.class);
         LectureLiveService lectureLive = new LectureLiveService(sessions, attendance, quizzes);
         when(sessions.view(1)).thenReturn(new com.quiz.attendance.AttendanceDtos.LectureSession(
-                "1", "2", "BS", "Business", "3", "Hall", null, null, null, "123456",
+                "1", "2", "BS", "Business", "3", "Hall", null, null, null, "123456", null, null,
                 Instant.now().toString(), Instant.now().plusSeconds(600).toString(), "open", 0, 0, 0));
         when(attendance.refused(1)).thenReturn(0);
         when(attendance.flagged(1, 100)).thenReturn(List.of());
