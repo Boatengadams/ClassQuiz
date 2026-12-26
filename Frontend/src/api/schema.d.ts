@@ -291,7 +291,8 @@ export interface paths {
         /**
          * Finish registering a passkey
          * @description Stores the passkey and returns a new access token with `passkeyVerified: true`. Rotates the
-         *     refresh cookie into a passkey-verified family.
+         *     refresh cookie into a passkey-verified family. B52: the same one-phone rule as passkey sign-in applies
+         *     (`409 another_phone_signed_in`), and the browser gets its `cq_device` cookie.
          */
         post: operations["passkeyRegister"];
         delete?: never;
@@ -326,7 +327,16 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Finish signing in with a passkey */
+        /**
+         * Finish signing in with a passkey
+         * @description B52, one phone per student: at most one passkey-verified session per student is live at a time. Each
+         *     browser gets a `cq_device` cookie (random, HttpOnly, Secure, SameSite=Strict, Path=/api/passkeys, 400 days)
+         *     the first time it signs in with a passkey; only its SHA-256 hash is stored with the session. Signing in again
+         *     from the same browser ends that browser's older session and starts a new one. A sign-in from any other
+         *     browser or phone is refused with `409 another_phone_signed_in` while that session is live; the student
+         *     signs out there, or asks for a phone change (B61). Refreshing never counts as a new sign-in. Check-in is
+         *     refused at once (`403 session_ended`) on a phone whose session has ended, not 15 minutes later.
+         */
         post: operations["passkeyAuthenticate"];
         delete?: never;
         options?: never;
@@ -1583,8 +1593,11 @@ export interface paths {
          * Check in to a lecture with its code, the student's index number and location
          * @description The server runs these checks in order and rejects at the first failure:
          *
-         *     1. Valid student token with `passkeyVerified: true` → `unauthenticated` / `passkey_required`
-         *     2. `code` matches an open session within its window → `unknown_code` / `session_closed`
+         *     1. Valid student token with `passkeyVerified: true`, whose session is still live (B52) → `unauthenticated` /
+         *        `passkey_required` / `session_ended`
+         *     2. `code` matches an open session within its window → `unknown_code` / `session_closed`. B55: for a
+         *        rotating code, the code shown now or the one just before it; an older code of the same lecture (from
+         *        the last five intervals) → `409 code_expired` (counts as a failed attempt)
          *     3. `indexNumber` equals the account's linked index → `index_mismatch`; and that course's register has a row
          *        with that index → `not_enrolled`
          *     4. Under the attempt limit (5 failed attempts per student per session) → `too_many_attempts`
@@ -1787,6 +1800,12 @@ export interface paths {
          *     accepted. Time is measured on the server from the later of the lap's release and when this student was
          *     first served the lap; `elapsedMs` may only make it shorter. An answer under 300 ms gets no credit.
          *     Answers are accepted for 15 s after the run ends.
+         *
+         *     B51, late answers: the question at position p of this student's lap must arrive, on the server's clock,
+         *     within the lap's start (when this student was first served it) plus the seconds of questions 1..p plus
+         *     10 s per answer (p × 10 s) for slow connections. A later answer is stored and acknowledged, so the app
+         *     stops resending it, but it is never counted correct, and with instant feedback its result says
+         *     `correct: false`. Reloading the page doesn't move the lap's start, so it gives no extra time.
          */
         post: operations["submitAnswers"];
         delete?: never;
@@ -1904,8 +1923,36 @@ export interface paths {
          *     (default 1 minute) after the lap's question time, counted from when the lap opened or from when check-in
          *     closed, whichever is later. While check-in is open nothing opens on its own. This route opens the next
          *     lap earlier; it and the autopilot use the same guarded update, so a lap is never opened twice.
+         *     B56: the autopilot never opens lap 1 (the lecturer starts the quiz, `/start`), and with the quiz's
+         *     `lapMode: lecturer` it opens no lap at all; the quiz still ends after its last lap and when idle.
          */
         post: operations["unlockLap"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quiz-runs/{runId}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Quiz run ID (one run per lecture session that has a quiz). */
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start the quiz for everyone at once
+         * @description B56: a quiz run starts with `unlockedLap: 0`, so checked-in students wait on a Ready screen. Starting opens
+         *     lap 1 for everyone at the same moment (`lapReleasedAt` = now) and sends `lap_unlocked`. It is the same
+         *     guarded step as unlocking lap 1, so it never happens twice; the autopilot never starts a quiz on its own.
+         *     Audited (`quiz_run.start`).
+         */
+        post: operations["startRun"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3006,6 +3053,18 @@ export interface components {
             quizId?: string | null;
             /** @default 10 */
             windowMinutes: number;
+            /**
+             * @description B55: the check-in code changes every this many seconds (30–300, default 60), so a code forwarded to
+             *     someone outside the room stops working quickly. The previous code is still accepted for one more
+             *     interval.
+             * @default 60
+             */
+            codeRotateSeconds: number;
+            /**
+             * @description B55: true keeps one code for the whole window (no rotation); `codeRotateSeconds` is then ignored.
+             * @default false
+             */
+            fixedCode: boolean;
         };
         LectureSession: {
             id: string;
@@ -3018,8 +3077,18 @@ export interface components {
             quizTitle?: string | null;
             /** @description The quiz run, when the session has a quiz. */
             runId?: string | null;
-            /** @example K7MQ2X */
+            /**
+             * @description The code to show now (B55: it changes when it rotates).
+             * @example K7MQ2X
+             */
             code: string;
+            /** @description B55: seconds between code changes; null for a fixed code. */
+            codeRotateSeconds?: number | null;
+            /**
+             * Format: date-time
+             * @description B55: when `code` next changes; null for a fixed code or once check-in has closed.
+             */
+            codeChangesAt?: string | null;
             /** Format: date-time */
             opensAt: string;
             /** Format: date-time */
@@ -3114,7 +3183,13 @@ export interface components {
         LectureLive: {
             lectureSessionId: string;
             status: components["schemas"]["LectureSessionStatus"];
+            /** @description The code to show now; with B55 rotation a new snapshot carries each new code. */
             code: string;
+            /**
+             * Format: date-time
+             * @description B55: when `code` next changes; null for a fixed code or once check-in has closed.
+             */
+            codeChangesAt?: string | null;
             /** Format: date-time */
             closesAt: string;
             checkedIn: number;
@@ -3176,6 +3251,13 @@ export interface components {
              * @default false
              */
             instantFeedback: boolean;
+            /**
+             * @description B56: after the lecturer starts the quiz, the next lap opens on its own (`auto`, the autopilot rule) or
+             *     only when the lecturer opens it (`lecturer`). Left out means `auto`.
+             * @default auto
+             * @enum {string}
+             */
+            lapMode: "auto" | "lecturer";
             defaultSeconds: number;
             /** @description One entry per lap, laps 1..n with no gaps. */
             laps: components["schemas"]["LapSetting"][];
@@ -3201,6 +3283,11 @@ export interface components {
             randomise: boolean;
             /** @description Students see right/wrong after each answer. */
             instantFeedback: boolean;
+            /**
+             * @description B56: how laps after the first open.
+             * @enum {string}
+             */
+            lapMode?: "auto" | "lecturer";
             laps: components["schemas"]["LapSummary"][];
             questionCount: number;
             draftCount: number;
@@ -3225,7 +3312,7 @@ export interface components {
             status: components["schemas"]["RunStatus"];
             /** @description Number of laps in the quiz. */
             laps: number;
-            /** @description The highest lap students may play now. */
+            /** @description The highest lap students may play now. B56: 0 until the lecturer starts the quiz (students see a Ready screen). */
             unlockedLap: number;
             /** Format: date-time */
             lapReleasedAt: string;
@@ -4240,6 +4327,15 @@ export interface operations {
             };
             /** @description `passkey_invalid` (unknown credential, bad signature or sign-count regression) */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_phone_signed_in` (B52: this student's account is signed in on another phone) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6836,7 +6932,7 @@ export interface operations {
             };
             400: components["responses"]["ValidationFailed"];
             401: components["responses"]["Unauthenticated"];
-            /** @description `forbidden` (not a student), `passkey_required`, `index_mismatch`, `not_enrolled` */
+            /** @description `forbidden` (not a student), `passkey_required`, `session_ended` (B52: this phone's session was ended), `index_mismatch`, `not_enrolled` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6854,7 +6950,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `session_closed` (the code's session closed in the last 12 hours), `already_checked_in` (`details.checkedInAt`) */
+            /** @description `session_closed` (the code's session closed in the last 12 hours), `already_checked_in` (`details.checkedInAt`), `code_expired` (B55: a rotating code that has already changed twice; read the screen again) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7451,6 +7547,41 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["RunNotFound"];
             /** @description `run_ended` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    startRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Quiz run ID (one run per lecture session that has a quiz). */
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description New state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunState"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["RunNotFound"];
+            /** @description `run_ended`, `already_started` */
             409: {
                 headers: {
                     [name: string]: unknown;
