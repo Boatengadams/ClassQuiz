@@ -78,8 +78,9 @@ public class PhoneChangeRepository {
         StringBuilder sql = new StringBuilder(SELECT).append(" WHERE 1 = 1");
         List<Object> args = new ArrayList<>();
         if (staffId != null) {
-            sql.append(" AND EXISTS (SELECT 1 FROM register_rows r WHERE r.index_number = s.index_number AND ")
-                    .append(CourseAccess.teachesClause("r.course_id")).append(")");
+            // a register row the approver might have added after the request gives no authority over it
+            sql.append(" AND EXISTS (SELECT 1 FROM register_rows r WHERE r.index_number = s.index_number "
+                    + "AND r.created_at < p.created_at AND ").append(CourseAccess.teachesClause("r.course_id")).append(")");
             args.add(staffId);
         }
         if (status != null) {
@@ -90,11 +91,22 @@ public class PhoneChangeRepository {
         return jdbc.query(sql.toString(), ROW, args.toArray());
     }
 
-    /** True when the staff member teaches (or helps on) a course whose register has this student. */
-    public boolean teachesStudent(long staffId, long studentId) {
+    /**
+     * True when the staff member teaches (or helps on) a course whose register had this student before the request
+     * was made, so adding a student to one's own register never grants the right to move their account.
+     */
+    public boolean teachesStudent(long staffId, long studentId, Instant requestedAt) {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM students s JOIN register_rows r "
-                + "ON r.index_number = s.index_number WHERE s.id = ? AND " + CourseAccess.teachesClause("r.course_id")
-                + ")", Boolean.class, studentId, staffId));
+                + "ON r.index_number = s.index_number WHERE s.id = ? AND r.created_at < ? AND "
+                + CourseAccess.teachesClause("r.course_id") + ")", Boolean.class, studentId,
+                Timestamp.from(requestedAt), staffId));
+    }
+
+    /** Cancels a pending request and uses up a waiting approval (an unlink or a passkey reset). */
+    public void closeOpen(long studentId, Instant at) {
+        jdbc.update("UPDATE phone_change_requests SET status = 'cancelled', decided_at = ? WHERE student_id = ? "
+                + "AND status = 'pending'", Timestamp.from(at), studentId);
+        consume(studentId, at);
     }
 
     /** True while a lecture on one of the student's registers has check-in open. */

@@ -174,6 +174,7 @@ public class StudentAdminService {
         students.clearFailures(student.indexNumber());
         int removedCodes = linkCodes.deletePending(studentId);   // B47: an unlink also cancels a pending code
         int removedPush = push.deleteAllForStudent(studentId);   // B40 (Act 843): their devices get nothing more
+        phoneChanges.closeOpen(studentId);   // B61: requests made under the old link end with it
         int removedEvents = analytics.forget(AuthService.OWNER_STUDENT, studentId);   // B41: and their usage events
         audit.record(new Actor("LECTURER", String.valueOf(adminId)), "student.unlink", "student:" + studentId,
                 CONFIRMED_REASON, Map.of("indexNumber", student.indexNumber(), "wasLinked", wasLinked,
@@ -188,8 +189,8 @@ public class StudentAdminService {
         int removed = passkeys.deleteAll(studentId);
         refreshTokens.revokeOwner(AuthService.OWNER_STUDENT, studentId, clock.instant());
         int removedPush = push.deleteAllForStudent(studentId);
-        // B61: an approved phone change waiting for its browser is cleared: the reset is the way back
-        phoneChanges.consume(studentId);
+        // B61: open phone-change requests end here: the reset is the way back
+        phoneChanges.closeOpen(studentId);
         audit.record(new Actor("LECTURER", String.valueOf(adminId)), "student.passkeys_reset",
                 "student:" + studentId, CONFIRMED_REASON,
                 Map.of("indexNumber", student.indexNumber(), "passkeysRemoved", removed,

@@ -131,8 +131,9 @@ class PasskeyAndAdminApiTest extends MariaDbTestBase {
                 lecturerId);
         TestAuth.teach(jdbc, code);
         long courseId = jdbc.queryForObject("SELECT id FROM courses WHERE code = ?", Long.class, code);
-        jdbc.update("INSERT INTO register_rows (course_id, name, ref_id, index_number) VALUES (?, 'Kofi Mensah', ?, ?)",
-                courseId, "R" + index, index);
+        // on the register since yesterday: before any request the test makes
+        jdbc.update("INSERT INTO register_rows (course_id, name, ref_id, index_number, created_at) "
+                + "VALUES (?, 'Kofi Mensah', ?, ?, NOW(3) - INTERVAL 1 DAY)", courseId, "R" + index, index);
         return TestAuth.bearer(jwt, lecturerId, "LECTURER");
     }
 
@@ -219,6 +220,32 @@ class PasskeyAndAdminApiTest extends MariaDbTestBase {
         json("/passkeys/phone-change", studentBearer, Map.of("reason", "broken"), OTHER_PHONE)
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("checkin_open"));
         assertThat(audits("student.phone_change_refused")).isEqualTo(1);
+    }
+
+    @Test
+    void addingTheStudentToOnesOwnRegisterAfterTheRequestGivesNoRightToDecideIt() throws Exception {
+        registerPasskey("Old phone");
+        JsonNode request = askForNewPhone(OTHER_PHONE);
+        long lecturerId = TestAuth.createLecturer(jdbc, TestAuth.uniqueEmail("b61x"), "pw-123456789");
+        String code = "PX" + (System.nanoTime() % 100_000);
+        jdbc.update("INSERT INTO courses (code, title, term, created_by) VALUES (?, 'Mine', '2026/27', ?)", code,
+                lecturerId);
+        TestAuth.teach(jdbc, code);
+        jdbc.update("INSERT INTO register_rows (course_id, name, ref_id, index_number) SELECT id, 'Kofi', ?, ? "
+                + "FROM courses WHERE code = ?", "R" + index, index, code);
+        String sneaky = TestAuth.bearer(jwt, lecturerId, "LECTURER");
+        mvc.perform(get("/phone-changes").header("Authorization", sneaky)).andExpect(jsonPath("$.length()").value(0));
+        decide(sneaky, request.get("id").asString(), true, "pw-123456789").andExpect(status().isNotFound());
+    }
+
+    @Test
+    void anUnlinkCancelsAPendingRequest() throws Exception {
+        registerPasskey("Old phone");
+        JsonNode request = askForNewPhone(OTHER_PHONE);
+        json("/admin/students/" + studentId + "/unlink", adminBearer, Map.of("password",
+                MariaDbTestBase.TEST_ADMIN_PASSWORD)).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT status FROM phone_change_requests WHERE id = ?", String.class,
+                Long.parseLong(request.get("id").asString()))).isEqualTo("cancelled");
     }
 
     @Test

@@ -99,7 +99,7 @@ public class PhoneChangeService {
             throw notFound();
         }
         Row row = repo.find(id).orElseThrow(PhoneChangeService::notFound);
-        if (!admin && !repo.teachesStudent(staffId, row.studentId())) {
+        if (!admin && !repo.teachesStudent(staffId, row.studentId(), row.createdAt())) {
             throw notFound();
         }
         students.lock(row.studentId());
@@ -140,9 +140,14 @@ public class PhoneChangeService {
         });
     }
 
-    /** After the new passkey is added (or an admin reset), the approval is used up. */
+    /** After the new passkey is added, the approval is used up. */
     public void consume(long studentId) {
         repo.consume(studentId, clock.instant());
+    }
+
+    /** An unlink or a passkey reset: any open request is cancelled and a waiting approval used up. */
+    public void closeOpen(long studentId) {
+        repo.closeOpen(studentId, clock.instant());
     }
 
     private static PhoneChange view(Row r) {

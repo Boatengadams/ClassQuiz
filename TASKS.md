@@ -2043,6 +2043,9 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - Tests in `PasskeyAndAdminApiTest`: full flow with a lecturer, other staff 404, wrong password, already decided,
     old phone signed out, wrong browser refused, right browser registers, approval used up; check-in open blocks
     both; an admin reset clears the binding.
+  - Second security review fixes: authority comes only from a register row that existed before the request (so a
+    lecturer adding the student to their own register can't decide it; `list` applies the same rule); an unlink or
+    a passkey reset cancels pending requests and uses up waiting approvals (`closeOpen`). Tests for both.
   - Also in this commit (found by the full suite): the coach's 5 s background pass is switched off in tests
     (`app.ai.coach-tick-ms` = a day in `MariaDbTestBase`), so a stubbed provider in one test is never called for a
     quiz another test left behind. `./mvnw verify`: 521 tests, the 1 affected rerun and passing.
