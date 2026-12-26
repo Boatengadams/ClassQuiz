@@ -1,3 +1,4 @@
+import PhoneChangeRequests from "../components/PhoneChangeRequests";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   adminErrorMessage,
@@ -166,6 +167,7 @@ export default function AdminStudents({ onOpen }: { onOpen: (studentId: string) 
         </div>
         <Button onClick={() => setAdding(true)}>Add student</Button>
       </header>
+      <PhoneChangeRequests />
       <AddStudent
         open={adding}
         courses={courses}

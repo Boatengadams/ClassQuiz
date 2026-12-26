@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { answersClosed } from "../components/ui";
 import { Button } from "../components/Foundation";
 import { shortName } from "../components/ui";
 import type { CoachNote, LiveQuestion, RunLive } from "../api/types";
@@ -122,6 +123,14 @@ export default function ProjectorView({
   onClose: () => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
+  // answers are still taken for a short grace after the end: the room sees results only once that has passed
+  const [now, setNow] = useState(Date.now());
+  const closed = answersClosed(quiz?.status ?? "live", quiz?.endedAt ?? null, now);
+  useEffect(() => {
+    if (closed || quiz?.status !== "ended") return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [closed, quiz?.status]);
   useEffect(() => {
     const el = root.current;
     if (el && typeof el.requestFullscreen === "function")
@@ -155,7 +164,7 @@ export default function ProjectorView({
       )}
       {quiz && (
         <div className="projector__grid">
-          <LiveBoard questions={quiz.questions ?? []} large lapOver={quiz.status === "ended"} />
+          <LiveBoard questions={quiz.questions ?? []} large lapOver={closed} />
           <div className="projector__side">
             {quiz.topTen.length > 0 && (
               <ol className="projector__top">
@@ -171,7 +180,7 @@ export default function ProjectorView({
               </ol>
             )}
             {/* coach notes can hint at answers: shown to the room only after the quiz */}
-            {quiz.status === "ended" && (
+            {closed && (
               <CoachNotes notes={(quiz.coach ?? []).slice(0, 1)} questions={quiz.questions ?? []} />
             )}
           </div>

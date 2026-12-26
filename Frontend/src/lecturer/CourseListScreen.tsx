@@ -1,3 +1,4 @@
+import PhoneChangeRequests from "../components/PhoneChangeRequests";
 import { useEffect, useState } from "react";
 import { courseErrorMessage, listCourses } from "../api/courses";
 import type { Course } from "../api/types";
@@ -44,6 +45,7 @@ export default function CourseListScreen({
         </div>
         {!assistant && <Button onClick={() => setCreating(true)}>New course</Button>}
       </header>
+      <PhoneChangeRequests />
 
       {load.state === "loading" && <SkeletonList rows={3} label="Loading courses" />}
       {load.state === "error" && (

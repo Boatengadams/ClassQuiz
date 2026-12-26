@@ -1418,3 +1418,24 @@ body :where(.profile-section) .profile-setting::before {
   pointer-events: none;
   content: "";
 }
+
+/* F89: the "move my account to this phone" panel on the sign-in screen. */
+.move-phone {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.move-phone p {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.move-phone select,
+.move-phone textarea {
+  min-height: var(--touch-target);
+}

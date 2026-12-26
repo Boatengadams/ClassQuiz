@@ -115,3 +115,15 @@ describe("F88: names on the projector", () => {
     expect(shortName("")).toBe("");
   });
 });
+
+describe("F88: when the room may see results", () => {
+  it("only after the quiz ended and its answer grace passed", async () => {
+    const { answersClosed } = await import("./ui");
+    const end = "2026-12-26T10:00:00Z";
+    const at = (s: number) => Date.parse(end) + s * 1000;
+    expect(answersClosed("live", null, at(100))).toBe(false);
+    expect(answersClosed("ended", end, at(10))).toBe(false);
+    expect(answersClosed("ended", end, at(21))).toBe(true);
+    expect(answersClosed("ended", null, at(100))).toBe(false);
+  });
+});

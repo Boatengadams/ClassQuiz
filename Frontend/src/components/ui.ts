@@ -121,3 +121,12 @@ export function shortName(full: string): string {
   if (words.length < 2) return words[0] ?? "";
   return `${words[0]} ${words[words.length - 1][0].toUpperCase()}.`;
 }
+
+/** The server still takes answers for 15 s after a quiz ends; with a margin, results are safe to show after this. */
+export const ANSWER_GRACE_MS = 20_000;
+
+/** F88: true once no student can still answer: the quiz ended and its answer grace has passed. */
+export function answersClosed(status: string, endedAt: string | null, now: number): boolean {
+  if (status !== "ended" || !endedAt) return false;
+  return now >= Date.parse(endedAt) + ANSWER_GRACE_MS;
+}

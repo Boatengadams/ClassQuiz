@@ -2285,18 +2285,31 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - Security review fixes: on the projector the room is watching, so a question shows only an "answered so far" bar
     until its lap is over for everyone (in practice the end of the quiz, since a new lap replaces the board): a
     question's own `closed` isn't enough, as a late check-in may not have been served it yet. Coach notes reach the
-    projector only after the quiz too. The top ten shows first name + surname initial
+    projector only after the quiz too, and both wait for the 15 s answer grace after the end (`answersClosed`,
+    20 s with a margin). The top ten shows first name + surname initial
     (`shortName`, as in the student app), never the full register name. The lecturer's own card still shows all.
   - `pnpm test` 384 passed, `tsc --noEmit` clean, `pnpm build` passes.
 
 
 ## F89 – Phone-change screens
-- **Agent:** Claude session · **Depends on:** B61 · **Status:** proposed
+- **Agent:** Claude session · **Depends on:** B61 · **Status:** done
 - **May change:** `src/student/SignIn.tsx`, `src/student/PasskeyStep.tsx`, new `src/student/MovePhone.tsx`,
   `src/admin/StudentDetail.tsx`, the lecturer course screen (requests panel), `src/student-flow.css`, this task's
   Status/Notes
 - **Done when:** a refused second phone offers "Move my account to this phone" with a reason; approvers see pending
   requests with the student, course, reason and time, and approve or refuse with a reason; the student is told.
+- **Notes:**
+  - Student: on the passkey sign-in screen, when the account's passkey is on another phone, a "Move my account to
+    this phone" panel (`student/MovePhone.tsx`): a reason and an optional note; then "Request sent" (Check again),
+    "Approved → Add my passkey here" (opens the passkey step in this browser), or the last refusal with its reason.
+    A refused second-phone sign-in (`another_phone_signed_in`) now explains this too.
+  - Staff: `components/PhoneChangeRequests.tsx` on the admin Students page and the lecturer/TA Courses page lists
+    pending requests; Approve asks for a reason and the approver's own password (with what approval does), Refuse
+    for a reason. Hidden when there is nothing to decide.
+  - Checked at 360 px with a made-up API (a student whose passkey is on another phone). The staff panel was not
+    seen in the browser (no pending request in the fake API); its calls and messages are unit-tested.
+  - `pnpm test` 388 passed, `tsc --noEmit` clean, `pnpm build` passes.
+
 
 ## F90 – Admin activity log, live monitor and settings
 - **Agent:** Claude session · **Depends on:** B62, B63 · **Status:** proposed

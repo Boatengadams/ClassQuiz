@@ -10,6 +10,7 @@ import {
 import { canAddDevice } from "../api/studentSignIn";
 import { GoogleButton, SetupSteps, SignInLayout, SignInMessage } from "./SignInParts";
 import InstallInvite, { canShowInstallInvite } from "../install/InstallInvite";
+import MovePhone from "./MovePhone";
 
 /**
  * A passkey makes this phone the student's: check-in needs a session that came from one.
@@ -137,10 +138,13 @@ export default function PasskeyStep({
           </Button>
         )}
         {user && !canAddDevice(user) && (
-          <p className="field-helper">
-            You already have a passkey on another phone. Remove it there, or ask your admin to
-            remove it.
-          </p>
+          <>
+            <p className="field-helper">
+              Your account is on another phone. Use your passkey there, or move your account here.
+            </p>
+            {/* F89 (B61): ask for a phone change; once approved, add the passkey on this phone */}
+            <MovePhone offline={offline} onApproved={() => setAdding(true)} />
+          </>
         )}
         <GoogleButton variant="ghost" onClick={onRestart} disabled={busy}>
           Continue with Google instead
