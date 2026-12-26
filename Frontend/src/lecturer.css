@@ -3859,3 +3859,51 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+/* F84 (B55): the rotating code. Each new code fades in; a thin bar empties until the next one. */
+.live-code__value {
+  animation: cq-code-in var(--duration-slow) var(--ease-spring);
+}
+
+.live-code__rotate {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+  text-align: center;
+}
+
+.live-code__rotate-bar {
+  display: block;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+  transform-origin: left center;
+  transition: transform 1s linear;
+}
+
+@keyframes cq-code-in {
+  from {
+    opacity: 0.35;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-code__value {
+    animation: none;
+  }
+
+  .live-code__rotate-bar {
+    transition: none;
+  }
+}
+
+.live-code__qr {
+  display: block;
+  width: min(160px, 40vw);
+  height: auto;
+  margin: var(--space-3) auto 0;
+  border-radius: var(--radius-sm);
+}

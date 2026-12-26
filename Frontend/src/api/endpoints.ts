@@ -33,6 +33,7 @@ export const endpoints = {
   runReview: (runId: string) => `/quiz-runs/${encodeURIComponent(runId)}/review`,
   runEvents: (runId: string) => `/quiz-runs/${encodeURIComponent(runId)}/events`,
   runUnlock: (runId: string) => `/quiz-runs/${encodeURIComponent(runId)}/unlock`,
+  runStart: (runId: string) => `/quiz-runs/${encodeURIComponent(runId)}/start`,
   runEnd: (runId: string) => `/quiz-runs/${encodeURIComponent(runId)}/end`,
   runReleaseAnswers: (runId: string) => `/quiz-runs/${encodeURIComponent(runId)}/release-answers`,
   classes: "/classes",

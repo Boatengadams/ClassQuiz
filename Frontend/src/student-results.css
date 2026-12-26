@@ -790,3 +790,21 @@
   overflow: visible;
   -webkit-line-clamp: unset;
 }
+
+/* F85 (B56): before the lecturer starts the quiz, the hourglass breathes: a calm, ready-to-go pulse. */
+.waiting-room--ready .waiting-room__hourglass {
+  animation: cq-ready-breathe 1.8s var(--ease-standard) infinite;
+}
+
+@keyframes cq-ready-breathe {
+  50% {
+    transform: scale(1.08);
+    box-shadow: 0 0 0 10px color-mix(in srgb, var(--color-primary) 18%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .waiting-room--ready .waiting-room__hourglass {
+    animation: none;
+  }
+}

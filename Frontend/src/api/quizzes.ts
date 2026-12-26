@@ -71,6 +71,8 @@ export type EditableQuiz = {
   randomise: boolean;
   /** Students see right/wrong after each answer (B22). */
   instantFeedback: boolean;
+  /** B56: after the start, laps open on their own ("auto") or only when the lecturer opens them. */
+  lapMode: "auto" | "lecturer";
   defaultSeconds: number;
   version: number;
   laps: LapSetting[];
@@ -112,6 +114,7 @@ export function fromDetail(quiz: QuizDetail): EditableQuiz {
     status: quiz.status,
     randomise: quiz.randomise,
     instantFeedback: quiz.instantFeedback === true,
+    lapMode: quiz.lapMode === "lecturer" ? "lecturer" : "auto",
     defaultSeconds: quiz.defaultSeconds,
     version: quiz.version,
     laps: quiz.laps.map((l) => ({
@@ -168,6 +171,7 @@ export function toInput(quiz: EditableQuiz): QuizUpdate {
     status: quiz.status,
     randomise: quiz.randomise,
     instantFeedback: quiz.instantFeedback,
+    lapMode: quiz.lapMode,
     defaultSeconds: quiz.defaultSeconds,
     laps: quiz.laps.map((l) => ({
       lap: l.lap,
@@ -356,6 +360,7 @@ export function newQuizInput(courseId: string, title: string): QuizInput {
     status: "draft",
     randomise: false,
     instantFeedback: false,
+    lapMode: "auto",
     defaultSeconds: 30,
     laps: [{ lap: 1, questionsPerStudent: null }],
     questions: [],

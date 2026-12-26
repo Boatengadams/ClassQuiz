@@ -299,6 +299,8 @@ export function passkeyErrorMessage(error: unknown): string {
         return "You already have a passkey on another phone. Remove it there, or ask your admin to remove it.";
       case "passkey_ceremony_expired":
         return "That took too long. Try again.";
+      case "another_phone_signed_in":
+        return "Your account is signed in on another phone. Sign out there, or ask to move your account to this phone.";
       case "passkey_invalid":
         return "That passkey couldn't be checked. Try again, or use another device.";
       case "link_locked":

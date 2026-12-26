@@ -314,3 +314,17 @@ describe("F39: live location", () => {
     expect(errors[0].problem).toBe("unsupported");
   });
 });
+
+describe("F84: the projector's QR", () => {
+  it("reads a valid lecture code from the address and ignores anything else", async () => {
+    const { codeFromAddress, checkInLink } = await import("./checkin");
+    expect(codeFromAddress("?code=k7mq2x")).toBe("K7MQ2X");
+    expect(codeFromAddress("?code=K7M-Q2X")).toBe("K7MQ2X");
+    expect(codeFromAddress("?code=K7MQ")).toBe("");
+    expect(codeFromAddress("?code=K7MQ2O")).toBe("");
+    expect(codeFromAddress("")).toBe("");
+    expect(checkInLink("https://classquiz.test", "K7MQ2X")).toBe(
+      "https://classquiz.test/?code=K7MQ2X",
+    );
+  });
+});

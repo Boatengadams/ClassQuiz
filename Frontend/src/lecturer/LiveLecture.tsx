@@ -5,9 +5,14 @@ import { Button, Card, Icon } from "../components/Foundation";
 import Modal from "../components/Modal";
 import { showToast } from "../components/toast";
 import LectureRoomCard from "./LectureRoomCard";
+import { generate } from "lean-qr";
+import { toSvgPath } from "lean-qr/extras/svg";
+import { checkInLink } from "../api/checkin";
 import { listCourses } from "../api/courses";
 import {
   closeLectureSession,
+  CODE_INTERVALS,
+  DEFAULT_CODE_INTERVAL,
   DEFAULT_WINDOW_MINUTES,
   endRun,
   FLAG_TEXT,
@@ -24,6 +29,7 @@ import {
   quizActions,
   readyQuizzes,
   releaseAnswers,
+  startRun,
   timeLeft,
   unlockLap,
   validateOpenForm,
@@ -136,6 +142,7 @@ function OpenLecture({ onOpened }: { onOpened: (session: LectureSession) => void
     venueId: "",
     quizId: "",
     windowMinutes: String(DEFAULT_WINDOW_MINUTES),
+    codeInterval: DEFAULT_CODE_INTERVAL,
   });
   const [errors, setErrors] = useState<OpenFormErrors>({});
   const [message, setMessage] = useState("");
@@ -289,7 +296,7 @@ function OpenLecture({ onOpened }: { onOpened: (session: LectureSession) => void
             onChange={set("quizId")}
             hint={
               quizzes.length
-                ? "Lap 1 opens for each student as they check in."
+                ? "Students wait on a Ready screen until you start the quiz."
                 : "No ready quiz for this course."
             }
           >
@@ -317,6 +324,23 @@ function OpenLecture({ onOpened }: { onOpened: (session: LectureSession) => void
               </small>
             )}
           </label>
+          <Choice
+            label="Check-in code changes"
+            value={form.codeInterval}
+            onChange={set("codeInterval")}
+            error={errors.codeInterval}
+            hint={
+              form.codeInterval === "fixed"
+                ? "One code for the whole window. A forwarded code keeps working."
+                : "A forwarded code stops working soon. The code just before still works, for anyone typing it."
+            }
+          >
+            {CODE_INTERVALS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </Choice>
           {message && (
             <p role="alert" className="live-lecture__message">
               {message}
@@ -403,6 +427,14 @@ function LiveView({ session, onNew }: { session: LectureSession; onNew: () => vo
 
   const status = live?.status ?? session.status;
   const closesAt = live?.closesAt ?? session.closesAt;
+  // B55: the code rotates; each snapshot carries the code to show now and when it changes
+  const code = live?.code ?? session.code;
+  const codeChangesAt =
+    status === "open" ? (live?.codeChangesAt ?? session.codeChangesAt ?? null) : null;
+  const rotateSeconds = session.codeRotateSeconds ?? null;
+  const changeIn = codeChangesAt
+    ? Math.max(0, Math.ceil((Date.parse(codeChangesAt) - now) / 1000))
+    : null;
   const left = status === "open" ? timeLeft(closesAt, now) : null;
   const counts = headcount(live ?? session);
   const quiz = live?.quiz ?? null;
@@ -429,7 +461,13 @@ function LiveView({ session, onNew }: { session: LectureSession; onNew: () => vo
   const runId = session.runId ?? quiz?.runId ?? null;
   const doAction = (action: QuizAction) => {
     if (!runId) return;
-    if (action.kind === "unlock")
+    if (action.kind === "start")
+      void act("start", async () => {
+        applyRun(await startRun(runId));
+        // starting is opening lap 1: counted under the contract's existing event names
+        track("lecturer.lap_unlocked", { code: "lap1" });
+      });
+    else if (action.kind === "unlock")
       void act("unlock", async () => {
         applyRun(await unlockLap(runId, action.lap));
         track("lecturer.lap_unlocked", { code: `lap${action.lap}` });
@@ -497,15 +535,27 @@ function LiveView({ session, onNew }: { session: LectureSession; onNew: () => vo
             )}
           </p>
           <p
+            key={code}
             className="live-code__value"
-            aria-label={`Lecture code ${session.code.split("").join(" ")}`}
+            aria-label={`Lecture code ${code.split("").join(" ")}`}
+            aria-live="polite"
           >
-            {session.code.split("").map((ch, i) => (
+            {code.split("").map((ch, i) => (
               <span key={i} aria-hidden="true">
                 {ch}
               </span>
             ))}
           </p>
+          {status === "open" && <CodeQr code={code} />}
+          {changeIn !== null && rotateSeconds !== null && (
+            <div className="live-code__rotate" aria-hidden="true">
+              <span
+                className="live-code__rotate-bar"
+                style={{ transform: `scaleX(${Math.min(1, changeIn / rotateSeconds)})` }}
+              />
+              <small>New code in {changeIn} s</small>
+            </div>
+          )}
           <div className="live-code__foot">
             {left ? (
               <span>
@@ -571,18 +621,22 @@ function LiveView({ session, onNew }: { session: LectureSession; onNew: () => vo
                   ? quiz.answersReleased
                     ? "Ended · answers released"
                     : "Ended"
-                  : `Lap ${quiz.unlockedLap} of ${quiz.laps} open`}
+                  : quiz.unlockedLap === 0
+                    ? "Ready · students are waiting for you to start"
+                    : `Lap ${quiz.unlockedLap} of ${quiz.laps} open`}
               </p>
-              <dl className="live-quiz__stats">
-                <div>
-                  <dt>Playing</dt>
-                  <dd>{quiz.playing}</dd>
-                </div>
-                <div>
-                  <dt>Finished lap {quiz.unlockedLap}</dt>
-                  <dd>{quiz.finishedCurrentLap}</dd>
-                </div>
-              </dl>
+              {quiz.unlockedLap > 0 && (
+                <dl className="live-quiz__stats">
+                  <div>
+                    <dt>Playing</dt>
+                    <dd>{quiz.playing}</dd>
+                  </div>
+                  <div>
+                    <dt>Finished lap {quiz.unlockedLap}</dt>
+                    <dd>{quiz.finishedCurrentLap}</dd>
+                  </div>
+                </dl>
+              )}
               <div className="live-quiz__actions">
                 {quizActions(quiz).map((action) =>
                   action.kind === "done" ? (
@@ -593,28 +647,32 @@ function LiveView({ session, onNew }: { session: LectureSession; onNew: () => vo
                     <Button
                       key={action.kind}
                       variant={action.kind === "end" ? "secondary" : "primary"}
+                      size={action.kind === "start" ? "lg" : undefined}
                       loading={busy === action.kind}
                       disabled={busy !== null || connection === "error"}
                       onClick={() => doAction(action)}
-                      {...(action.kind === "unlock"
+                      {...(action.kind === "start" || action.kind === "unlock"
                         ? clickAttr("lap.unlock")
                         : action.kind === "release"
                           ? clickAttr("answers.release")
                           : {})}
                     >
-                      {action.kind === "unlock"
-                        ? `Open lap ${action.lap} now`
-                        : action.kind === "end"
-                          ? "End quiz"
-                          : "Release answers"}
+                      {action.kind === "start"
+                        ? "Start quiz"
+                        : action.kind === "unlock"
+                          ? `Open lap ${action.lap} now`
+                          : action.kind === "end"
+                            ? "End quiz"
+                            : "Release answers"}
                     </Button>
                   ),
                 )}
               </div>
               {quiz.status !== "ended" && (
                 <p className="live-lecture__quiet">
-                  Laps open on their own once check-in has closed: when everyone has finished, or a
-                  minute after the lap's time. The quiz ends after the last lap.
+                  {quiz.unlockedLap === 0
+                    ? "Start the quiz when the class is ready: every checked-in phone begins lap 1 at the same moment."
+                    : "Unless the quiz is set to wait for you, laps open on their own once check-in has closed: when everyone has finished, or a minute after the lap's time. The quiz ends after the last lap."}
                 </p>
               )}
             </>
@@ -766,5 +824,26 @@ function LiveView({ session, onNew }: { session: LectureSession; onNew: () => vo
         }
       />
     </section>
+  );
+}
+
+/**
+ * F84: a QR of the check-in address with this code typed in. Scanning it opens ClassQuiz ready to check in; the
+ * student still types their index number and the server still checks the room. It changes with the code.
+ */
+function CodeQr({ code }: { code: string }) {
+  const qr = useMemo(() => generate(checkInLink(window.location.origin, code)), [code]);
+  return (
+    <svg
+      className="live-code__qr"
+      viewBox={`-4 -4 ${qr.size + 8} ${qr.size + 8}`}
+      role="img"
+      aria-label={`QR code to check in with code ${code.split("").join(" ")}`}
+      shapeRendering="crispEdges"
+    >
+      {/* dark modules on a white quiet zone: inverted codes fail on some scanners */}
+      <rect x={-4} y={-4} width={qr.size + 8} height={qr.size + 8} fill="#ffffff" />
+      <path d={toSvgPath(qr)} fill="#000000" />
+    </svg>
   );
 }

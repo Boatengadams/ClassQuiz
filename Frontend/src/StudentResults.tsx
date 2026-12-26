@@ -330,7 +330,7 @@ export function WaitingScreen({
   const missed = answered ? answered.filter((a) => !a).length : 0;
   return (
     <StudentLayout offline={offline}>
-      <div className="waiting-room">
+      <div className={`waiting-room ${lap === 0 ? "waiting-room--ready" : ""}`}>
         <div className="waiting-room__top">
           <span className="waiting-room__lap">
             {lap > 0
@@ -348,7 +348,7 @@ export function WaitingScreen({
         </span>
         <h1>
           {lap === 0
-            ? "The quiz starts soon"
+            ? "You're in. Get ready!"
             : next <= totalLaps
               ? `Lap ${next} starts soon`
               : "Your results are next"}
@@ -388,7 +388,11 @@ export function WaitingScreen({
             </small>
           </div>
         )}
-        <p className="waiting-room__note">It opens here on its own. Keep this page open.</p>
+        <p className="waiting-room__note">
+          {lap === 0
+            ? "The quiz starts for everyone when your lecturer starts it. Keep this page open."
+            : "It opens here on its own. Keep this page open."}
+        </p>
       </div>
     </StudentLayout>
   );

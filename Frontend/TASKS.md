@@ -2207,18 +2207,37 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   - `pnpm test` 375 passed, `tsc --noEmit` clean, `pnpm build` passes.
 
 ## F84 – Rotating check-in code on screen
-- **Agent:** Claude session · **Depends on:** B55 · **Status:** proposed
+- **Agent:** Claude session · **Depends on:** B55 · **Status:** done
 - **May change:** `src/lecturer/LiveLecture.tsx`, the lecture-open form, `src/student/CheckIn.tsx` (QR scan fill only),
   `src/api/types.ts` (generated), `src/lecturer.css`, `src/student-flow.css`, this task's Status/Notes
 - **Done when:** the lecturer sets the interval when opening a lecture; a full-screen projector view shows the code and
   a QR that change on time with a countdown ring; students type or scan it; reduced motion respected.
+- **Notes:**
+  - The open form asks how often the code changes (30 s, 1, 2 or 5 minutes, default 1, or one fixed code). The
+    live card shows the snapshot's `code` (it changes as the stream sends each new one, no polling), a bar that
+    empties until `codeChangesAt` with "New code in N s", and a QR of `/?code=XXXXXX` that changes with the code.
+    The student's check-in reads a valid code from the address, fills it in and cleans the address
+    (`codeFromAddress`); the student still types their index and the server still checks the room.
+  - Checked in the browser with a made-up stream: the code changed on its own and the countdown reset; the QR link
+    opened check-in with the code filled in and the room looked up, at 360 px.
+  - Student messages for `code_expired` and `session_ended` (B52) added to check-in; `another_phone_signed_in` to
+    the passkey sign-in (its "move my account" flow is F89).
+
 
 ## F85 – Ready screen, Start quiz, lap control
-- **Agent:** Claude session · **Depends on:** B56 · **Status:** proposed
+- **Agent:** Claude session · **Depends on:** B56 · **Status:** done
 - **May change:** `src/QuizPlay.tsx`, `src/StudentResults.tsx` (waiting copy only), `src/lecturer/LiveLecture.tsx`, the
   quiz editor's settings, `src/quiz-play.css`, `src/lecturer.css`, this task's Status/Notes
 - **Done when:** checked-in students see a Ready screen with a short warm-up animation; the lecturer's Start quiz
   starts every phone at once; the quiz editor offers "next lap opens automatically / when I open it".
+- **Notes:**
+  - Students checked in before the start see "You're in. Get ready!" with a breathing hourglass (still under
+    reduced motion). The lecturer's quiz card says "Ready · students are waiting for you to start" with a large
+    Start quiz button (and End quiz); the playing/finished counts appear once it starts. The quiz editor has a
+    "Wait for me to open each lap" switch (`lapMode`). Starting counts under the contract's existing
+    `lecturer.lap_unlocked` / `lap.unlock` names (the event list is fixed by the contract).
+  - `pnpm test` 379 passed, `tsc --noEmit` clean, `pnpm build` passes.
+
 
 ## F86 – Locked preload on the phone
 - **Agent:** Claude session · **Depends on:** B57 · **Status:** proposed

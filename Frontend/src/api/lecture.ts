@@ -55,6 +55,10 @@ export const getLectureSession = (id: string) =>
 export const closeLectureSession = (id: string) =>
   request<LectureSession>(endpoints.lectureClose(id), { method: "POST" });
 
+/** B56: starts the quiz for every checked-in student at once (opens lap 1). */
+export const startRun = (runId: string) =>
+  request<RunState>(endpoints.runStart(runId), { method: "POST" });
+
 export const unlockLap = (runId: string, lap: number) =>
   request<RunState>(endpoints.runUnlock(runId), { method: "POST", body: JSON.stringify({ lap }) });
 
@@ -74,7 +78,24 @@ export const lectureTicket = (id: string) =>
 
 export const DEFAULT_WINDOW_MINUTES = 10;
 
-export type OpenForm = { courseId: string; venueId: string; quizId: string; windowMinutes: string };
+/** B55: how often the check-in code changes; "fixed" keeps one code for the whole window. */
+export const CODE_INTERVALS = [
+  { value: "30", label: "Every 30 seconds" },
+  { value: "60", label: "Every minute" },
+  { value: "120", label: "Every 2 minutes" },
+  { value: "300", label: "Every 5 minutes" },
+  { value: "fixed", label: "Keep one code" },
+] as const;
+export const DEFAULT_CODE_INTERVAL = "60";
+
+export type OpenForm = {
+  courseId: string;
+  venueId: string;
+  quizId: string;
+  windowMinutes: string;
+  /** B55: seconds as text (30–300), or "fixed". */
+  codeInterval: string;
+};
 export type OpenFormErrors = Partial<Record<keyof OpenForm, string>>;
 
 export function validateOpenForm(form: OpenForm): OpenFormErrors {
@@ -84,6 +105,12 @@ export function validateOpenForm(form: OpenForm): OpenFormErrors {
   const minutes = Number(form.windowMinutes);
   if (!Number.isInteger(minutes) || minutes < 2 || minutes > 60)
     errors.windowMinutes = "Use a whole number of minutes from 2 to 60.";
+  const seconds = Number(form.codeInterval);
+  if (
+    form.codeInterval !== "fixed" &&
+    (!Number.isInteger(seconds) || seconds < 30 || seconds > 300)
+  )
+    errors.codeInterval = "Choose how often the code changes.";
   return errors;
 }
 
@@ -93,6 +120,9 @@ export function openRequest(form: OpenForm): OpenLectureSessionRequest {
     venueId: form.venueId,
     quizId: form.quizId || null,
     windowMinutes: Number(form.windowMinutes),
+    // B55: the server ignores the interval when the code is fixed
+    codeRotateSeconds: form.codeInterval === "fixed" ? 60 : Number(form.codeInterval),
+    fixedCode: form.codeInterval === "fixed",
   };
 }
 
@@ -165,6 +195,7 @@ export const FLAG_TEXT: Record<FlagReason, string> = {
 
 /** The next thing the lecturer can do with the quiz. */
 export type QuizAction =
+  | { kind: "start" }
   | { kind: "unlock"; lap: number }
   | { kind: "end" }
   | { kind: "release" }
@@ -174,6 +205,8 @@ export function quizActions(
   run: Pick<RunLive, "status" | "laps" | "unlockedLap" | "answersReleased">,
 ): QuizAction[] {
   if (run.status === "ended") return [run.answersReleased ? { kind: "done" } : { kind: "release" }];
+  // B56: a quiz waits at lap 0 until the lecturer starts it for everyone
+  if (run.unlockedLap === 0) return [{ kind: "start" }, { kind: "end" }];
   const actions: QuizAction[] = [];
   if (run.unlockedLap < run.laps) actions.push({ kind: "unlock", lap: run.unlockedLap + 1 });
   actions.push({ kind: "end" });
@@ -206,6 +239,8 @@ export function lectureErrorMessage(error: unknown): string {
       return "That lap can't be unlocked now: laps open one at a time, in order.";
     case "run_ended":
       return "The quiz has already ended.";
+    case "already_started":
+      return "The quiz has already started.";
     case "run_not_ended":
       return "End the quiz before releasing the answers.";
     case "validation_failed":

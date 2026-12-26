@@ -87,6 +87,7 @@ function quiz(questions: EditableQuestion[], overrides: Partial<EditableQuiz> = 
     status: "draft",
     randomise: false,
     instantFeedback: false,
+    lapMode: "auto",
     defaultSeconds: 30,
     version: 4,
     laps: [
@@ -336,10 +337,18 @@ describe("new and duplicated quizzes", () => {
       status: "draft",
       randomise: false,
       instantFeedback: false,
+      lapMode: "auto",
       defaultSeconds: 30,
       laps: [{ lap: 1, questionsPerStudent: null }],
       questions: [],
     });
+  });
+
+  it("B56: carries the lap setting from the quiz to the PUT body", () => {
+    expect(fromDetail(detail([])).lapMode).toBe("auto");
+    const waits = fromDetail(detail([record("1", 1, 1)], { lapMode: "lecturer" }));
+    expect(waits.lapMode).toBe("lecturer");
+    expect(toInput(waits).lapMode).toBe("lecturer");
   });
 
   it("carries the right/wrong setting from the quiz to the PUT body and into a copy", () => {

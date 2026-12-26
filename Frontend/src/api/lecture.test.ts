@@ -88,7 +88,7 @@ describe("the room card", () => {
 });
 
 describe("opening a lecture", () => {
-  const form = { courseId: "6", venueId: "2", quizId: "", windowMinutes: "10" };
+  const form = { courseId: "6", venueId: "2", quizId: "", windowMinutes: "10", codeInterval: "60" };
 
   it("needs a course, a room and 2–60 whole minutes", () => {
     expect(validateOpenForm(form)).toEqual({});
@@ -106,6 +106,8 @@ describe("opening a lecture", () => {
       venueId: "2",
       quizId: null,
       windowMinutes: 10,
+      codeRotateSeconds: 60,
+      fixedCode: false,
     });
     tokenStore.setCreator("lecturer-token");
     const calls = mockFetch([{ status: 201, body: { id: "6" } }]);
@@ -116,8 +118,17 @@ describe("opening a lecture", () => {
       venueId: "2",
       quizId: "1",
       windowMinutes: 10,
+      codeRotateSeconds: 60,
+      fixedCode: false,
     });
     expect(new Headers(calls[0].init.headers).get("Authorization")).toBe("Bearer lecturer-token");
+  });
+
+  it("B55: the code rotates every 30–300 s, or stays fixed", () => {
+    expect(openRequest({ ...form, codeInterval: "fixed" })).toMatchObject({ fixedCode: true });
+    expect(openRequest({ ...form, codeInterval: "300" })).toMatchObject({ codeRotateSeconds: 300 });
+    for (const bad of ["29", "301", "", "x"])
+      expect(validateOpenForm({ ...form, codeInterval: bad }).codeInterval).toBeTruthy();
   });
 
   it("offers only ready quizzes of the course", async () => {
@@ -152,6 +163,10 @@ describe("the live screen", () => {
       "same_coordinates",
       "suspicious_accuracy",
     ]);
+  });
+
+  it("B56: a quiz not started yet offers Start, then the end", () => {
+    expect(quizActions(run({ unlockedLap: 0 }))).toEqual([{ kind: "start" }, { kind: "end" }]);
   });
 
   it("offers the next lap, then the end, then the release", () => {

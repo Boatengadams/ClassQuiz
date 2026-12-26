@@ -8,6 +8,7 @@ import {
   checkIn,
   checkInProblem,
   checkInVenue,
+  codeFromAddress,
   normalizeCode,
   outlinePoints,
   roomLookupCode,
@@ -69,7 +70,12 @@ export default function CheckIn({
   /** The bottom bar (F32). */
   tabs?: ReactNode;
 }) {
-  const [code, setCode] = useState("");
+  // F84: the projector's QR opens ClassQuiz with the code typed in; the address is cleaned at once
+  const [code, setCode] = useState(() => codeFromAddress(window.location.search));
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has("code"))
+      window.history.replaceState(null, "", window.location.pathname);
+  }, []);
   const [indexNumber, setIndexNumber] = useState("");
   const [errors, setErrors] = useState<CheckInFormErrors>({});
   const [reading, setReading] = useState<Reading>({ state: "idle" });

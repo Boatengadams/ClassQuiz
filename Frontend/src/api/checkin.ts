@@ -18,6 +18,17 @@ export function normalizeCode(value: string): string {
   return value.toUpperCase().replace(/[\s-]/g, "").slice(0, 6);
 }
 
+/** F84: a lecture code from the address (`/?code=K7MQ2X`, from the projector's QR), or "" when there is none. */
+export function codeFromAddress(search: string): string {
+  const raw = new URLSearchParams(search).get("code") ?? "";
+  const code = normalizeCode(raw);
+  return /^[A-HJKMNP-Z2-9]{6}$/.test(code) ? code : "";
+}
+
+/** The address for the projector's QR: opens ClassQuiz with the lecture code typed in. */
+export const checkInLink = (origin: string, code: string) =>
+  `${origin}/?code=${encodeURIComponent(code)}`;
+
 export type CheckInForm = { code: string; indexNumber: string };
 export type CheckInFormErrors = Partial<Record<keyof CheckInForm, string>>;
 
@@ -236,6 +247,12 @@ export function checkInProblem(error: unknown, room?: string): CheckInProblem {
         message: "No open lecture has this code. Check the code on the screen and try again.",
         next: "fix",
       };
+    case "code_expired":
+      return {
+        field: "code",
+        message: "That code has changed. Type the code on the screen now.",
+        next: "fix",
+      };
     case "session_closed":
       return {
         field: "code",
@@ -279,6 +296,12 @@ export function checkInProblem(error: unknown, room?: string): CheckInProblem {
       return {
         field: "form",
         message: "Sign in with your passkey on this device to check in.",
+        next: "sign-in",
+      };
+    case "session_ended":
+      return {
+        field: "form",
+        message: "You were signed out on this phone. Sign in again to check in.",
         next: "sign-in",
       };
     case "unauthenticated":

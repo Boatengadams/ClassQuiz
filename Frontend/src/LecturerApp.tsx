@@ -1852,6 +1852,22 @@ export function QuizEditorScreen({
             <small>Students may share answers with classmates.</small>
           </span>
         </label>
+        <label className="quiz-switch">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={quiz.lapMode === "lecturer"}
+            onChange={(event) =>
+              change({ ...quiz, lapMode: event.currentTarget.checked ? "lecturer" : "auto" }, 0)
+            }
+          />
+          <span>
+            <strong>Wait for me to open each lap</strong>
+            <small>
+              Off: after you start the quiz, the next lap opens on its own when everyone has finished.
+            </small>
+          </span>
+        </label>
         <LapSettings quiz={quiz} onChange={(laps) => change({ ...quiz, laps }, 0)} />
       </Card>
       <div className="editor-summary">
