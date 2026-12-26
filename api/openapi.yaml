@@ -1262,6 +1262,37 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /assistants/{assistantId}/export:
+    parameters: [{ $ref: "#/components/parameters/AssistantId" }]
+    put:
+      tags: [Assistants]
+      operationId: setAssistantExport
+      summary: Let an assistant download attendance exports, or not
+      description: B65. Their own lecturer only. Off for every assistant until switched on. Audited.
+      x-roles: [LECTURER]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mayExport]
+              properties:
+                mayExport: { type: boolean }
+      responses:
+        "200":
+          description: The assistant with the new switch.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Assistant" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "`assistant_not_found`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /assistants/{assistantId}:
     parameters: [{ $ref: "#/components/parameters/AssistantId" }]
     delete:
@@ -2987,7 +3018,9 @@ paths:
       tags: [Quizzes]
       operationId: approveQuestions
       summary: Approve draft questions (one, several or all)
-      description: Only approved questions can be served. Approving an approved question is a no-op.
+      description: |
+        Only approved questions can be served. Approving an approved question is a no-op. B65: a teaching
+        assistant can't approve AI-written questions (`403 ai_needs_lecturer`): their lecturer approves those.
       x-roles: [LECTURER, ADMIN, TA]
       requestBody:
         required: true
@@ -3006,7 +3039,11 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403":
+          description: "`forbidden`, `ai_needs_lecturer` (B65: a TA approving an AI-written question)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "404": { $ref: "#/components/responses/QuizNotFound" }
 
   # ───────────────────────────── Quiz play (student) ─────────────────────────────
@@ -3539,7 +3576,11 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403":
+          description: "`forbidden`, `export_not_allowed` (B65: a TA whose lecturer hasn't let them export)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "404": { $ref: "#/components/responses/CourseNotFound" }
 
   /quiz-runs/{runId}/report:
@@ -4608,6 +4649,7 @@ components:
           type: array
           description: The ticked courses their lecturer still teaches.
           items: { $ref: "#/components/schemas/CourseRef" }
+        mayExport: { type: boolean, description: "B65: whether this TA may download attendance exports (off until their lecturer turns it on)." }
         createdAt: { type: string, format: date-time }
     AssistantList:
       type: object
