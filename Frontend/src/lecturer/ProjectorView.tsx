@@ -8,22 +8,26 @@ const LETTERS = ["A", "B", "C", "D"] as const;
 /**
  * F88 (B59): how the class is answering each question of the open lap, as bars that fill as answers arrive. The
  * right letter is marked; counts only, never names. Used on the live lecture card and, larger, in projector mode.
- * On the projector (`large`) the room is watching: an open question shows only how many have answered; its bars and
- * right letter appear once it closes, so the screen never gives answers away to students still playing.
+ * On the projector (`large`) the room is watching: a question shows only how many have answered until its whole lap
+ * is over for everyone (`lapOver`), so the screen never gives answers away to anyone still playing, including a
+ * student who checked in late and hasn't been served it yet.
  */
 export function LiveBoard({
   questions,
   large = false,
+  lapOver = false,
 }: {
   questions: LiveQuestion[];
   large?: boolean;
+  /** True once the lap these questions belong to can't be played any more (the quiz ended). */
+  lapOver?: boolean;
 }) {
   if (!questions.length) return null;
   return (
     <ol className={`live-board ${large ? "is-large" : ""}`} aria-label="How the class is answering">
       {questions.map((q) => {
         const most = Math.max(1, ...LETTERS.map((l) => q.optionCounts[l]));
-        const reveal = !large || q.closed;
+        const reveal = !large || lapOver;
         return (
           <li key={q.questionId} className={`live-board__question ${q.closed ? "is-closed" : ""}`}>
             <div className="live-board__head">
@@ -151,7 +155,7 @@ export default function ProjectorView({
       )}
       {quiz && (
         <div className="projector__grid">
-          <LiveBoard questions={quiz.questions ?? []} large />
+          <LiveBoard questions={quiz.questions ?? []} large lapOver={quiz.status === "ended"} />
           <div className="projector__side">
             {quiz.topTen.length > 0 && (
               <ol className="projector__top">
@@ -166,7 +170,10 @@ export default function ProjectorView({
                 ))}
               </ol>
             )}
-            <CoachNotes notes={(quiz.coach ?? []).slice(0, 1)} questions={quiz.questions ?? []} />
+            {/* coach notes can hint at answers: shown to the room only after the quiz */}
+            {quiz.status === "ended" && (
+              <CoachNotes notes={(quiz.coach ?? []).slice(0, 1)} questions={quiz.questions ?? []} />
+            )}
           </div>
         </div>
       )}
