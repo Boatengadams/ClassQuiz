@@ -663,7 +663,7 @@ paths:
     put:
       tags: [Students]
       operationId: updateMySettings
-      summary: Change the signed-in student's own settings (vibration)
+      summary: Change the signed-in student's own settings (vibration, sound)
       description: Only the caller's own settings; there is no student ID to pass.
       x-roles: [STUDENT]
       requestBody:
@@ -3807,6 +3807,9 @@ components:
         haptics:
           type: boolean
           description: Students only. Whether the app may vibrate the phone (default true).
+        sound:
+          type: boolean
+          description: Students only (B58). Whether the quiz plays short sounds (default true).
         lecturerName:
           type: string
           description: Teaching assistants only (B46). The lecturer they work under.
@@ -4092,9 +4095,10 @@ components:
         active: { type: boolean }
     StudentSettings:
       type: object
-      required: [haptics]
+      description: Each setting left out stays as it is.
       properties:
         haptics: { type: boolean }
+        sound: { type: boolean, description: "B58: short sounds in the quiz (default true)." }
     AuthResponse:
       type: object
       required: [token, expiresAt, user]
@@ -4962,8 +4966,8 @@ components:
           type: boolean
           default: false
           description: |
-            Tell each student whether their answer was right as soon as it is stored (`AnswerAck.results`). Never
-            the correct option. Left out means false.
+            Tell each student whether their answer was right as soon as it is stored (`AnswerAck.results`), and
+            (B58) the right letter of that question. Left out means false.
         lapMode:
           type: string
           enum: [auto, lecturer]
@@ -5120,15 +5124,23 @@ components:
           description: |
             Only when the run's quiz has `instantFeedback` on (read at the time of this request): whether each
             answer in this request was marked right, from the stored mark, so a repeat gets the first answer's
-            mark. A timeout (null option) is left out. Absent when the setting is off. Never the correct option.
+            mark. B58: each result carries the question's `correctOption`, and a timeout (null option) is included
+            too (`correct: false`), so a student who ran out of time still sees the right letter. Absent when the
+            setting is off.
           items: { $ref: "#/components/schemas/AnswerResult" }
         ranking: { $ref: "#/components/schemas/RankingSnapshot" }
     AnswerResult:
       type: object
-      required: [questionId, correct]
+      required: [questionId, correct, correctOption]
       properties:
         questionId: { type: string }
         correct: { type: boolean, description: "The stored mark. An answer under 300 ms gets no credit, so it is false." }
+        correctOption:
+          $ref: "#/components/schemas/OptionLetter"
+          description: |
+            B58 (owner's decision, 25 Dec 2026): the right letter, so the app can show it at once. Only in the ack of
+            an answer that is now stored, only when the quiz has instant feedback on. The answer key never ships
+            with a lap; a student only ever learns the right letter of a question they have already answered.
     RankRow:
       type: object
       required: [rank, displayName, correct, total, totalTimeMs, own]
