@@ -1317,6 +1317,53 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /admin/activity:
+    get:
+      tags: [Admin]
+      operationId: adminActivity
+      summary: The activity log (who did what, when and why)
+      description: |
+        B62. Admin only. The insert-only audit table, newest first, with names resolved: sign-ins and links,
+        check-in overrides and manual marks, phone changes, passkey resets, quiz runs started and ended, invites,
+        exports and every SYSTEM step. Filters combine. Reading it is itself recorded (`admin.activity_viewed`).
+      x-roles: [ADMIN]
+      parameters:
+        - { name: actorType, in: query, required: false, schema: { type: string, enum: [ADMIN, LECTURER, TA, STUDENT, SYSTEM, ANONYMOUS, GOOGLE] } }
+        - { name: actorId, in: query, required: false, schema: { type: string, maxLength: 64 } }
+        - { name: action, in: query, required: false, description: "Exact action, or a prefix ending in `.` (for example `student.`).", schema: { type: string, maxLength: 60 } }
+        - { name: target, in: query, required: false, schema: { type: string, maxLength: 255 } }
+        - { name: from, in: query, required: false, description: "First date (inclusive, UTC)", schema: { type: string, format: date } }
+        - { name: to, in: query, required: false, description: "Last date (inclusive, UTC)", schema: { type: string, format: date } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: cursor, in: query, required: false, schema: { type: string } }
+      responses:
+        "200":
+          description: A page of activity.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ActivityPage" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /admin/live:
+    get:
+      tags: [Admin]
+      operationId: adminLive
+      summary: Lectures and quizzes running now
+      description: |
+        B62. Admin only. Every lecture whose check-in is open, or whose quiz is still running, with its counts.
+        A snapshot; the dashboard reloads it when the admin asks or returns to the page.
+      x-roles: [ADMIN]
+      responses:
+        "200":
+          description: What is running now.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/LiveLectureSummary" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
   /admin/students:
     get:
       tags: [Admin]
@@ -4299,6 +4346,48 @@ components:
           type: object
           additionalProperties: true
           description: WebAuthn `AuthenticationResponseJSON` from `startAuthentication`.
+    ActivityRow:
+      type: object
+      required: [id, at, actorType, action]
+      properties:
+        id: { type: string }
+        at: { type: string, format: date-time }
+        actorType: { type: string }
+        actorId: { type: [string, "null"] }
+        actorName: { type: [string, "null"], description: "The person's display name (or index number), when known." }
+        action: { type: string }
+        target: { type: [string, "null"] }
+        reason: { type: [string, "null"] }
+        details: { type: [object, "null"], additionalProperties: true }
+    ActivityPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ActivityRow" } }
+        nextCursor: { type: [string, "null"] }
+    LiveLectureSummary:
+      type: object
+      required: [lectureSessionId, courseCode, courseTitle, venueName, lecturerName, opensAt, closesAt, checkInOpen, checkedIn, registerSize, flagged]
+      properties:
+        lectureSessionId: { type: string }
+        courseCode: { type: string }
+        courseTitle: { type: string }
+        venueName: { type: string }
+        lecturerName: { type: string }
+        opensAt: { type: string, format: date-time }
+        closesAt: { type: string, format: date-time }
+        checkInOpen: { type: boolean }
+        checkedIn: { type: integer, minimum: 0 }
+        registerSize: { type: integer, minimum: 0 }
+        flagged: { type: integer, minimum: 0 }
+        quiz:
+          type: [object, "null"]
+          properties:
+            runId: { type: string }
+            title: { type: string }
+            unlockedLap: { type: integer, minimum: 0 }
+            laps: { type: integer, minimum: 1 }
+            playing: { type: integer, minimum: 0 }
     PhoneChangeRequest:
       type: object
       required: [reason]
