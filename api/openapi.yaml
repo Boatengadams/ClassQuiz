@@ -503,7 +503,11 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PasskeyRegistrationOptions" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403":
+          description: "`forbidden`, `phone_not_approved` (B61: after an approved phone change, only the browser that asked may add the new passkey, within 24 hours)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "409":
           description: "`passkey_limit_reached`: the student already has a passkey; remove it first or ask an admin"
           content:
@@ -541,7 +545,11 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403":
+          description: "`forbidden`, `phone_not_approved` (B61: after an approved phone change, only the browser that asked may add the new passkey, within 24 hours)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "409":
           description: "`passkey_limit_reached`: the student already has a passkey; remove it first or ask an admin"
           content:
@@ -974,8 +982,13 @@ paths:
       summary: Approve or refuse a phone-change request
       description: |
         B61. With a reason, audited (`student.phone_change_approved` / `student.phone_change_refused`). Approving
-        removes the student's passkey, ends every session of theirs and deletes their push subscriptions, so the old
-        phone is signed out everywhere; the new phone then adds its passkey. Another approver's request is `404`.
+        needs the approver's own password (as for the admin reset; wrong → `403 password_incorrect`, throttled), and
+        is refused while a lecture on the student's registers has check-in open (checked again here, with the
+        student locked). Approving removes the student's passkey, ends every session of theirs and deletes their push
+        subscriptions, so the old phone is signed out everywhere. For the next 24 hours only the browser that made
+        the request (its `cq_device` hash) may add the student's new passkey, once; any other browser gets
+        `403 phone_not_approved` at `/passkeys/registration/options` and `/passkeys/registration`. If that browser's
+        data is lost, the admin reset is the way back. Another approver's request is `404`.
       x-roles: [LECTURER, ADMIN, TA]
       requestBody:
         required: true
@@ -997,7 +1010,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "409":
-          description: "`phone_change_decided` (already approved, refused or cancelled)"
+          description: "`phone_change_decided` (already approved, refused or cancelled), `checkin_open` (approving while a lecture of theirs has check-in open)"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -4298,6 +4311,7 @@ components:
       properties:
         approve: { type: boolean }
         reason: { type: string, minLength: 3, maxLength: 300 }
+        password: { type: [string, "null"], maxLength: 128, description: "The approver's own password; required to approve, not to refuse." }
     PhoneChange:
       type: object
       required: [id, studentId, studentName, indexNumber, reason, status, createdAt]
