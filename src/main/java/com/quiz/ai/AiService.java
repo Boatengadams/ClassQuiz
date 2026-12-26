@@ -59,7 +59,18 @@ public class AiService {
     private final RateLimiter limiter;
     private final TransactionTemplate tx;
     private final Clock clock;
-    private final int cap;
+    private final int configuredCap;
+    private com.quiz.common.AppSettings settings;
+
+    /** B63: the admin's monthly cap (the configured value is its default). */
+    @org.springframework.beans.factory.annotation.Autowired
+    void setSettings(com.quiz.common.AppSettings settings) {
+        this.settings = settings;
+    }
+
+    private int cap() {
+        return settings == null ? configuredCap : settings.get(com.quiz.common.AppSettings.Setting.AI_MONTHLY_CAP);
+    }
     private final int dailyLimit;
     private final CourseAccess access;
     private final RandomGenerator random = new SecureRandom();
@@ -73,7 +84,7 @@ public class AiService {
         this.limiter = limiter;
         this.tx = tx;
         this.clock = clock;
-        this.cap = props.cap();
+        this.configuredCap = props.cap();
         this.dailyLimit = props.dailyLimit();
     }
 
@@ -128,11 +139,11 @@ public class AiService {
         // their lecturer's, B46)
         YearMonth month = YearMonth.now(clock.withZone(ZoneOffset.UTC));
         String m = month.toString();
-        if (!repo.reserve(payer(me), m, cap)) {
+        if (!repo.reserve(payer(me), m, cap())) {
             int used = repo.used(payer(me), m);
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "ai_cap_reached",
-                    "You have used this month's " + cap + " AI generations.",
-                    Map.of("used", used, "cap", cap, "resetsAt", resetsAt(month)));
+                    "You have used this month's " + cap() + " AI generations.",
+                    Map.of("used", used, "cap", cap(), "resetsAt", resetsAt(month)));
         }
 
         int laps = in.laps();
@@ -228,10 +239,10 @@ public class AiService {
                             "resetsAt", today.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC).toString()));
         }
         YearMonth month = YearMonth.now(clock.withZone(ZoneOffset.UTC));
-        if (!repo.reserve(payer(me), month.toString(), cap)) {
+        if (!repo.reserve(payer(me), month.toString(), cap())) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "ai_cap_reached",
-                    "You have used this month's " + cap + " AI generations.",
-                    Map.of("used", repo.used(payer(me), month.toString()), "cap", cap, "resetsAt", resetsAt(month)));
+                    "You have used this month's " + cap() + " AI generations.",
+                    Map.of("used", repo.used(payer(me), month.toString()), "cap", cap(), "resetsAt", resetsAt(month)));
         }
         return month.toString();
     }
@@ -336,7 +347,7 @@ public class AiService {
     }
 
     private AiUsage usage(int used, YearMonth month) {
-        return new AiUsage(month.toString(), used, cap, Math.max(0, cap - used), resetsAt(month));
+        return new AiUsage(month.toString(), used, cap(), Math.max(0, cap() - used), resetsAt(month));
     }
 
     static String resetsAt(YearMonth month) {

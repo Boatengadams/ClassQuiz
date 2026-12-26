@@ -51,12 +51,24 @@ public class RunAutopilot {
         run(clock.instant());
     }
 
+    private com.quiz.common.AppSettings settings;
+
+    /** B63: the admin's lap grace and idle end (the configured values are their defaults). */
+    @org.springframework.beans.factory.annotation.Autowired
+    void setSettings(com.quiz.common.AppSettings settings) {
+        this.settings = settings;
+    }
+
     /** Checks every live run as of {@code now}; returns how many steps were taken. */
     int run(Instant now) {
         int steps = 0;
         for (Due due : runs.liveForAutopilot()) {
             try {
-                boolean done = switch (decide(due, now, lapGrace, idleEnd)) {
+                Duration grace = settings == null ? lapGrace
+                        : Duration.ofSeconds(settings.get(com.quiz.common.AppSettings.Setting.QUIZ_LAP_GRACE_S));
+                Duration idle = settings == null ? idleEnd
+                        : Duration.ofMinutes(settings.get(com.quiz.common.AppSettings.Setting.QUIZ_IDLE_END_MIN));
+                boolean done = switch (decide(due, now, grace, idle)) {
                     case UNLOCK -> control.autoUnlock(due.id(), due.unlockedLap() + 1);
                     case END_LAST_LAP -> control.autoEnd(due.id(), "last_lap");
                     case END_IDLE -> control.autoEnd(due.id(), "idle");

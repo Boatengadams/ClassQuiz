@@ -52,6 +52,14 @@ public class LectureSessionService {
             .maximumSize(10_000)
             .build();
 
+    private com.quiz.common.AppSettings settings;
+
+    /** B63: the admin's defaults for the window and the code interval. */
+    @org.springframework.beans.factory.annotation.Autowired
+    void setSettings(com.quiz.common.AppSettings settings) {
+        this.settings = settings;
+    }
+
     /** B55: the open rotating lectures, re-read every few seconds (every check-in compares against them). */
     private final Cache<String, List<SessionRow>> rotating = Caffeine.newBuilder()
             .expireAfterWrite(Duration.ofSeconds(5))
@@ -87,11 +95,14 @@ public class LectureSessionService {
             throw ApiException.conflict("session_already_open",
                     "This course already has an open lecture session. Close it first.");
         }
-        int minutes = req.windowMinutes() == null ? DEFAULT_WINDOW_MINUTES : req.windowMinutes();
+        int minutes = req.windowMinutes() != null ? req.windowMinutes() : settings == null ? DEFAULT_WINDOW_MINUTES
+                : settings.get(com.quiz.common.AppSettings.Setting.LECTURE_DEFAULT_WINDOW_MIN);
         String code = newCode(now);
         // B55: rotating by default; the stored code is then only an internal name and never accepted
         boolean fixed = Boolean.TRUE.equals(req.fixedCode());
-        Integer rotate = fixed ? null : req.codeRotateSeconds() == null ? DEFAULT_ROTATE_SECONDS : req.codeRotateSeconds();
+        int defaultRotate = settings == null ? DEFAULT_ROTATE_SECONDS
+                : settings.get(com.quiz.common.AppSettings.Setting.CODE_DEFAULT_ROTATE_S);
+        Integer rotate = fixed ? null : req.codeRotateSeconds() == null ? defaultRotate : req.codeRotateSeconds();
         String secret = fixed ? null : com.quiz.common.Tokens.random();
         long id = sessions.insert(courseId, venueId, quiz == null ? null : quiz.id(), code, caller.id(), now,
                 now.plus(Duration.ofMinutes(minutes)), rotate, secret);

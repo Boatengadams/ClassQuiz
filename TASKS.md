@@ -2069,20 +2069,39 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
 
 
 ## B63 – Admin-editable settings and limits
-- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed
+- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** done
 - **May change:** `api/openapi.yaml` (contract commit), the next free migration, `src/main/java/com/quiz/**` where a
   constant becomes a setting, `src/test/java/com/quiz/**`, this task's Status/Notes
 - **Done when:** check-in max accuracy, flag accuracy, attempts, last-minute window, default window, rotating-code
   bounds, lap grace, idle end and the AI monthly cap are read from a settings table (defaults = today's values),
   cached, changed only by an admin with a reason, audited with old and new values; tests.
+- **Notes:**
+  - `AppSettings` (V29 `app_settings`, only changed values stored): check-in max accuracy, flag accuracy, failed tries,
+    last-minute flag; default window and code interval; lap grace and idle end; AI monthly cap and coach allowance.
+    Defaults are today's constants, or the server property where one existed (lap grace, idle end, AI cap, coach).
+    `GET /admin/settings`, `PUT /admin/settings/{name}` (range-checked `setting_out_of_range`, reason required,
+    audited `settings.changed` with old and new). Read through a 30 s cache, so a change applies within 30 s.
+  - Wired into CheckInService, LectureSessionService, RunAutopilot, AiService and CoachService (setter injection, so
+    code that builds them without Spring keeps its constants). The full suite caught a recursion I introduced in
+    `maxFailures()` (every failed check-in overflowed the stack); fixed and rerun.
+  - `AppSettingsApiTest` (3 tests, each puts its setting back): list, range, audit, a changed default used by the
+    next lecture, admin-only.
+
 
 ## B64 – Usage and attendance trend reports
-- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed
+- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** done
 - **Depends on:** B54.
 - **May change:** `api/openapi.yaml` (contract commit), `src/main/java/com/quiz/reporting/**`,
   `src/test/java/com/quiz/reporting/**`, this task's Status/Notes
 - **Done when:** admin-only attendance and quiz-participation trends per course, lecturer and term, with CSV export
   (cells neutralised as today); small groups hidden the way B54 decides; tests.
+- **Notes:**
+  - `GET /admin/reports/trends?groupBy=course|lecturer|term&from&to&format=json|csv` (default the last 90 days):
+    lectures, register size, average share present, quizzes run (started) and average share of present students who
+    played. Groups with registers under 5 students are left out (B54's rounding decision is still the owner's).
+    CSV cells quoted and neutralised (`CellSafe`). The grouping column comes from a fixed switch, never input.
+  - `TrendApiTest` (2 tests): rates, the small group left out, CSV escaping, admin-only, bad parameters.
+
 
 ## B65 – TA: phone approvals, live board, export switch
 - **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed

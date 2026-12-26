@@ -61,6 +61,14 @@ public class CoachService {
         this.monthlyNotes = monthlyNotes;
     }
 
+    private com.quiz.common.AppSettings settings;
+
+    /** B63: the admin's coach allowance (tests build this service without it and pass their own). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSettings(com.quiz.common.AppSettings settings) {
+        this.settings = settings;
+    }
+
     @Scheduled(fixedDelayString = "${app.ai.coach-tick-ms:5000}", initialDelayString = "${app.ai.coach-tick-ms:5000}")
     void tick() {
         run(clock.instant());
@@ -93,7 +101,9 @@ public class CoachService {
         // a TA's lecture is paid for from their lecturer's allowance, as for question generation
         long payer = access.allowanceOwner(run.lecturerId());
         Instant monthStart = YearMonth.from(now.atZone(ZoneOffset.UTC)).atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC);
-        if (repo.attemptsSince(payer, monthStart) >= monthlyNotes) {
+        int allowance = settings == null ? monthlyNotes
+                : settings.get(com.quiz.common.AppSettings.Setting.AI_COACH_MONTHLY);
+        if (repo.attemptsSince(payer, monthStart) >= allowance) {
             return false;
         }
         Set<Long> noted = new HashSet<>(repo.noted(run.runId()));

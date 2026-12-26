@@ -39,6 +39,21 @@ import java.util.Map;
 public class CheckInService {
 
     private final RefreshTokenRepository refreshTokens;
+    private com.quiz.common.AppSettings settings;
+
+    /** B63: the admin's limits (defaults are the constants below). */
+    @org.springframework.beans.factory.annotation.Autowired
+    void setSettings(com.quiz.common.AppSettings settings) {
+        this.settings = settings;
+    }
+
+    private int setting(com.quiz.common.AppSettings.Setting s, int fallback) {
+        return settings == null ? fallback : settings.get(s);
+    }
+
+    private int maxFailures() {
+        return setting(com.quiz.common.AppSettings.Setting.CHECKIN_MAX_FAILURES, MAX_FAILURES);
+    }
 
     static final int MAX_FAILURES = 5;
     static final double MAX_ACCURACY_M = 50;
@@ -134,7 +149,7 @@ public class CheckInService {
             // B55: a rotating code that has already changed twice counts as a failed attempt on that lecture
             SessionRow expired = sessions.expiredRotating(code).orElse(null);
             if (expired != null) {
-                attendance.takeAttempt(expired.id(), caller.id(), MAX_FAILURES);
+                attendance.takeAttempt(expired.id(), caller.id(), maxFailures());
                 throw ApiException.conflict("code_expired",
                         "That code has changed. Type the code on the screen now.");
             }
@@ -150,26 +165,27 @@ public class CheckInService {
                 .orElseThrow(() -> ApiException.unauthorized("unauthenticated", "Please sign in."));
         String index = req.indexNumber().trim();
         if (!index.equalsIgnoreCase(linked)) {
-            attendance.takeAttempt(sessionId, studentId, MAX_FAILURES);
+            attendance.takeAttempt(sessionId, studentId, maxFailures());
             throw ApiException.forbidden("index_mismatch", "This isn't the index number linked to your account.");
         }
         if (!attendance.onRegister(session.courseId(), linked)) {
-            attendance.takeAttempt(sessionId, studentId, MAX_FAILURES);
+            attendance.takeAttempt(sessionId, studentId, maxFailures());
             throw ApiException.forbidden("not_enrolled", "You aren't on this course's register. Ask your lecturer.");
         }
 
         // 4. under the attempt limit
         // 4. under the attempt limit: take an attempt now (atomically), give it back if the check-in succeeds
-        if (!attendance.takeAttempt(sessionId, studentId, MAX_FAILURES)) {
+        if (!attendance.takeAttempt(sessionId, studentId, maxFailures())) {
             throw tooManyAttempts();
         }
 
         // 5. GPS accuracy
-        if (req.accuracy() > MAX_ACCURACY_M) {
+        double maxAccuracy = setting(com.quiz.common.AppSettings.Setting.CHECKIN_MAX_ACCURACY_M, (int) MAX_ACCURACY_M);
+        if (req.accuracy() > maxAccuracy) {
             int left = attemptsLeft(sessionId, studentId);
             Map<String, Object> details = new LinkedHashMap<>();
             details.put("accuracy", req.accuracy());
-            details.put("maxAccuracy", (int) MAX_ACCURACY_M);
+            details.put("maxAccuracy", (int) maxAccuracy);
             details.put("attemptsLeft", left);
             throw new ApiException(HttpStatus.valueOf(422), "gps_accuracy_too_low",
                     "Your location isn't accurate enough. Move near a window or outside and try again.", details);
@@ -189,10 +205,11 @@ public class CheckInService {
         if (!campus.contains(ip)) {
             flags.add("off_campus_ip");
         }
-        if (req.accuracy() > FLAG_ACCURACY_M) {
+        if (req.accuracy() > setting(com.quiz.common.AppSettings.Setting.CHECKIN_FLAG_ACCURACY_M, (int) FLAG_ACCURACY_M)) {
             flags.add("low_accuracy");
         }
-        if (!now.isBefore(session.closesAt().minus(LAST_MINUTE))) {
+        if (!now.isBefore(session.closesAt().minusSeconds(
+                setting(com.quiz.common.AppSettings.Setting.CHECKIN_LAST_MINUTE_S, (int) LAST_MINUTE.toSeconds())))) {
             flags.add("last_minute");
         }
         if (suspiciousAccuracy(req.accuracy())) {
@@ -234,7 +251,7 @@ public class CheckInService {
     }
 
     private int attemptsLeft(long sessionId, long studentId) {
-        return Math.max(0, MAX_FAILURES - attendance.failures(sessionId, studentId));
+        return Math.max(0, maxFailures() - attendance.failures(sessionId, studentId));
     }
 
     private static ApiException tooManyAttempts() {
