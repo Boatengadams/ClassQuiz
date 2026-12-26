@@ -595,6 +595,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/passkeys/phone-change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in student's latest phone-change request
+         * @description B61. Only the caller's own. `null` when they have never asked.
+         */
+        get: operations["myPhoneChange"];
+        put?: never;
+        /**
+         * Ask to move the account to this phone
+         * @description B61 (owner's decision, 25 Dec 2026). From the new phone, after continuing with Google (a Google-only sign-in
+         *     is enough). The request remembers this browser (the `cq_device` cookie's hash, B52). One open request per
+         *     student; refused while a lecture on one of the student's registers has check-in open (so a phone can't be
+         *     swapped mid-lecture). An admin, or a lecturer or TA of one of the student's courses, decides it. Audited.
+         */
+        post: operations["requestPhoneChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/phone-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Phone-change requests the caller may decide
+         * @description B61. An admin sees every request; a lecturer or TA only those of students on the registers of the courses
+         *     they teach or help on. Newest first.
+         */
+        get: operations["listPhoneChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/phone-changes/{requestId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve or refuse a phone-change request
+         * @description B61. With a reason, audited (`student.phone_change_approved` / `student.phone_change_refused`). Approving
+         *     needs the approver's own password (as for the admin reset; wrong → `403 password_incorrect`, throttled), and
+         *     is refused while a lecture on the student's registers has check-in open (checked again here, with the
+         *     student locked). Approving removes the student's passkey, ends every session of theirs and deletes their push
+         *     subscriptions, so the old phone is signed out everywhere. For the next 24 hours only the browser that made
+         *     the request (its `cq_device` hash) may add the student's new passkey, once; any other browser gets
+         *     `403 phone_not_approved` at `/passkeys/registration/options` and `/passkeys/registration`. If that browser's
+         *     data is lost, the admin reset is the way back. Another approver's request is `404`.
+         */
+        post: operations["decidePhoneChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/students/me/passkeys": {
         parameters: {
             query?: never;
@@ -2619,6 +2696,35 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        PhoneChangeRequest: {
+            /** @enum {string} */
+            reason: "lost" | "broken" | "new_phone" | "other";
+            note?: string | null;
+        };
+        PhoneChangeDecision: {
+            approve: boolean;
+            reason: string;
+            /** @description The approver's own password; required to approve, not to refuse. */
+            password?: string | null;
+        };
+        PhoneChange: {
+            id: string;
+            studentId: string;
+            studentName: string;
+            indexNumber: string;
+            /** @enum {string} */
+            reason: "lost" | "broken" | "new_phone" | "other";
+            note?: string | null;
+            /** @enum {string} */
+            status: "pending" | "approved" | "refused" | "cancelled";
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            decidedAt?: string | null;
+            /** @description The approver's display name. */
+            decidedBy?: string | null;
+            decisionReason?: string | null;
+        };
         Passkey: {
             id: string;
             label: string;
@@ -4283,7 +4389,15 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
+            /** @description `forbidden`, `phone_not_approved` (B61: after an approved phone change, only the browser that asked may add the new passkey, within 24 hours) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description `passkey_limit_reached`: the student already has a passkey; remove it first or ask an admin */
             409: {
                 headers: {
@@ -4329,7 +4443,15 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
+            /** @description `forbidden`, `phone_not_approved` (B61: after an approved phone change, only the browser that asked may add the new passkey, within 24 hours) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description `passkey_limit_reached`: the student already has a passkey; remove it first or ask an admin */
             409: {
                 headers: {
@@ -4767,6 +4889,136 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    myPhoneChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The latest request, or null. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneChange"] | null;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    requestPhoneChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description The new request. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneChange"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `phone_change_pending` (one is open already), `checkin_open` (a lecture of theirs has check-in open; try after it) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    listPhoneChanges: {
+        parameters: {
+            query?: {
+                status?: "pending" | "approved" | "refused" | "cancelled";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneChange"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    decidePhoneChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneChangeDecision"];
+            };
+        };
+        responses: {
+            /** @description The decided request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneChange"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `phone_change_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `phone_change_decided` (already approved, refused or cancelled), `checkin_open` (approving while a lecture of theirs has check-in open) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     listMyPasskeys: {
