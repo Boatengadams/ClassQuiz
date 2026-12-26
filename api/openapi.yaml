@@ -3479,6 +3479,35 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
 
   # ───────────────────────────── Reports ─────────────────────────────
+  /admin/reports/trends:
+    get:
+      tags: [Reports]
+      operationId: adminTrends
+      summary: Attendance and quiz participation by course, lecturer or term
+      description: |
+        B64. Admin only. One row per course, lecturer or term (`groupBy`), over the dates given (default: the
+        last 90 days): lectures held, the average share of the register present, quizzes run and the average share
+        of present students who played. Groups whose registers total fewer than 5 students are left out, so no row
+        describes one or two people (B54's rounding decision is still the owner's). `format=csv` gives the same rows
+        as a CSV file (cells neutralised against spreadsheet formulas, every cell quoted).
+      x-roles: [ADMIN]
+      parameters:
+        - { name: groupBy, in: query, required: false, schema: { type: string, enum: [course, lecturer, term], default: course } }
+        - { name: from, in: query, required: false, description: "First date (inclusive, UTC)", schema: { type: string, format: date } }
+        - { name: to, in: query, required: false, description: "Last date (inclusive, UTC)", schema: { type: string, format: date } }
+        - { name: format, in: query, required: false, schema: { type: string, enum: [json, csv], default: json } }
+      responses:
+        "200":
+          description: The trend rows (JSON), or the same as CSV.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/TrendRow" } }
+            text/csv:
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
   /reports/attendance:
     get:
       tags: [Reports]
@@ -4399,6 +4428,17 @@ components:
           type: object
           additionalProperties: true
           description: WebAuthn `AuthenticationResponseJSON` from `startAuthentication`.
+    TrendRow:
+      type: object
+      required: [key, label, lectures, registerSize, attendanceRate, quizzes, participationRate]
+      properties:
+        key: { type: string, description: "The course or lecturer id, or the term." }
+        label: { type: string }
+        lectures: { type: integer, minimum: 0 }
+        registerSize: { type: integer, minimum: 0, description: "Students on the group's registers." }
+        attendanceRate: { type: [number, "null"], minimum: 0, maximum: 1, description: "Average share of the register present per lecture." }
+        quizzes: { type: integer, minimum: 0 }
+        participationRate: { type: [number, "null"], minimum: 0, maximum: 1, description: "Average share of present students who played, per quiz." }
     AppSettingName:
       type: string
       enum: [checkin_max_accuracy_m, checkin_flag_accuracy_m, checkin_max_failures, checkin_last_minute_s,
