@@ -2052,12 +2052,21 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
 
 
 ## B62 – Admin activity log and live monitor API
-- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed
+- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** done
 - **May change:** `api/openapi.yaml` (contract commit), `src/main/java/com/quiz/common/AuditService.java`, a new
   `src/main/java/com/quiz/analytics/` controller and repository, `src/test/java/com/quiz/**`, this task's Status/Notes
 - **Done when:** `GET /admin/activity` (admin only) pages the audit table with filters (actor type and id, action,
   target, date range) and resolves names; `GET /admin/live` lists open lectures and live quizzes with headcount,
   flags, refusals and playing counts; reading the log is itself audited; tests.
+- **Notes:**
+  - `GET /admin/activity`: the audit table newest first with actor names (staff display name, student name or
+    index), reason and parsed details; filters by actor type/id, exact action or a prefix ending in "." (LIKE with
+    escaping), target and dates; keyset paging. Each read is audited (`admin.activity_viewed`, with its filters).
+  - `GET /admin/live`: lectures with check-in open or a running (unended) quiz, with headcount, register size,
+    flags, lecturer and the quiz's lap and playing count. A snapshot the dashboard reloads on request or focus; an
+    admin SSE stream is left for later (it would need its own ticket flow).
+  - `AdminActivityApiTest` (3 tests): names, filters, prefix, paging, audit of reads, admin-only, live listing.
+
 
 ## B63 – Admin-editable settings and limits
 - **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed
