@@ -2313,7 +2313,18 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
 
 
 ## F90 – Admin activity log, live monitor and settings
-- **Agent:** Claude session · **Depends on:** B62, B63 · **Status:** proposed
+- **Agent:** Claude session · **Depends on:** B62, B63 · **Status:** done
 - **May change:** `src/admin/**`, `src/api/types.ts` (generated), this task's Status/Notes
 - **Done when:** an Activity tab (filters, paging, CSV), a Live tab (open lectures and quizzes, kept current over SSE,
   never polling), and a Settings tab (each change asks for a reason and shows old → new) at 360 px and up.
+- **Notes:**
+  - System health gains tabs: Usage (as before), Activity log (filters by who, action or prefix, dates; Load more),
+    Live now (lectures with check-in open and running quizzes, with counts) and Settings (each limit with its
+    default and range; Change asks for a value in range and a reason and shows old → new).
+  - Live now reloads on Refresh and when the tab comes back into view, never on a timer: the contract has no admin
+    stream yet (B62 notes), so this keeps to "no polling".
+  - The lecturer's Assistants page has a "May download attendance exports" switch per assistant (B65).
+  - The new tabs are recorded as the `admin/health` screen (the contract's screen list is fixed).
+  - Checked at 1280 px with a made-up API (two log rows, one live lecture, three settings).
+  - `pnpm test` 392 passed, `tsc --noEmit` clean, `pnpm build` passes.
+

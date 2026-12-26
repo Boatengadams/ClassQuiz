@@ -13,6 +13,7 @@ import {
   sectionOf,
   type AdminRoute,
   type AdminSection,
+  HEALTH_TABS,
   LECTURER_TABS,
 } from "./adminRoutes";
 import "./admin.css";
@@ -37,6 +38,9 @@ const ClassesArea = lazy(() => import("../classes/ClassesArea"));
 const AdminStudents = lazy(() => import("./AdminStudents"));
 const StudentDetail = lazy(() => import("./StudentDetail"));
 const SystemHealth = lazy(() => import("./SystemHealth"));
+const AdminActivity = lazy(() => import("./ops/AdminActivity"));
+const AdminLive = lazy(() => import("./ops/AdminLive"));
+const AdminSettings = lazy(() => import("./ops/AdminSettings"));
 
 type Gate =
   | { state: "checking" }
@@ -67,6 +71,10 @@ const ADMIN_SCREENS: Record<AdminRoute["page"], AnalyticsScreenName> = {
   classes: "admin/classes",
   class: "admin/classes/id",
   health: "admin/health",
+  // F90: the contract's screen list is fixed, so the new System health tabs count as System health
+  activity: "admin/health",
+  live: "admin/health",
+  settings: "admin/health",
 };
 
 /**
@@ -163,6 +171,9 @@ export default function AdminApp() {
   if (route.page === "invites") content = <AdminInvites />;
   else if (route.page === "assistants") content = <AdminAssistants />;
   else if (route.page === "health") content = <SystemHealth offline={!online} />;
+  else if (route.page === "activity") content = <AdminActivity />;
+  else if (route.page === "live") content = <AdminLive />;
+  else if (route.page === "settings") content = <AdminSettings />;
   else if (route.page === "students")
     content = <AdminStudents onOpen={(id) => go({ page: "student", id })} />;
   else if (route.page === "student")
@@ -223,6 +234,25 @@ export default function AdminApp() {
       {section === "lecturers" && (
         <nav className="admin-subnav" aria-label="Lecturers">
           {LECTURER_TABS.map((tab) => (
+            <a
+              key={tab.page}
+              href={adminPath({ page: tab.page })}
+              className={route.page === tab.page ? "is-active" : ""}
+              aria-current={route.page === tab.page ? "page" : undefined}
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+                event.preventDefault();
+                go({ page: tab.page });
+              }}
+            >
+              {tab.label}
+            </a>
+          ))}
+        </nav>
+      )}
+      {section === "health" && (
+        <nav className="admin-subnav" aria-label="System health">
+          {HEALTH_TABS.map((tab) => (
             <a
               key={tab.page}
               href={adminPath({ page: tab.page })}

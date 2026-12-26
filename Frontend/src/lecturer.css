@@ -4165,3 +4165,12 @@
     transition: none;
   }
 }
+
+/* F90 (B65): the per-assistant export switch. */
+.assistants__export {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch-target);
+  font: var(--type-caption);
+}

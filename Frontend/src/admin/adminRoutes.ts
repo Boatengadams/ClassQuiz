@@ -11,7 +11,10 @@ export type AdminRoute =
   | { page: "assistants" }
   | { page: "classes" }
   | { page: "class"; id: string }
-  | { page: "health" };
+  | { page: "health" }
+  | { page: "activity" }
+  | { page: "live" }
+  | { page: "settings" };
 
 export type AdminSection = "venues" | "lecturers" | "courses" | "classes" | "students" | "health";
 
@@ -21,6 +24,14 @@ export const LECTURER_TABS = [
   { page: "assistants", label: "Assistants" },
   { page: "invites", label: "Invites" },
   { page: "lectures", label: "Lecture history" },
+] as const satisfies readonly { page: AdminRoute["page"]; label: string }[];
+
+/** F90: the sub-tabs of System health: usage, the activity log, what's running now and the settings. */
+export const HEALTH_TABS = [
+  { page: "health", label: "Usage" },
+  { page: "activity", label: "Activity log" },
+  { page: "live", label: "Live now" },
+  { page: "settings", label: "Settings" },
 ] as const satisfies readonly { page: AdminRoute["page"]; label: string }[];
 
 export function parseAdminRoute(pathname: string): AdminRoute {
@@ -33,6 +44,9 @@ export function parseAdminRoute(pathname: string): AdminRoute {
   if (path === "/admin/assistants") return { page: "assistants" };
   if (path === "/admin/classes") return { page: "classes" };
   if (path === "/admin/health") return { page: "health" };
+  if (path === "/admin/activity") return { page: "activity" };
+  if (path === "/admin/live") return { page: "live" };
+  if (path === "/admin/settings") return { page: "settings" };
   const schoolClass = path.match(/^\/admin\/classes\/([^/]+)$/);
   if (schoolClass) return { page: "class", id: decodeURIComponent(schoolClass[1]) };
   const student = path.match(/^\/admin\/students\/([^/]+)$/);
@@ -65,6 +79,10 @@ export function sectionOf(route: AdminRoute): AdminSection {
     case "assistants":
     case "lectures":
       return "lecturers";
+    case "activity":
+    case "live":
+    case "settings":
+      return "health";
     default:
       return route.page;
   }

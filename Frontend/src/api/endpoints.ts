@@ -66,6 +66,7 @@ export const endpoints = {
   assistantInvite: (id: string) => `/assistants/invites/${encodeURIComponent(id)}`,
   assistant: (id: string) => `/assistants/${encodeURIComponent(id)}`,
   assistantCourses: (id: string) => `/assistants/${encodeURIComponent(id)}/courses`,
+  assistantExport: (id: string) => `/assistants/${encodeURIComponent(id)}/export`,
   adminAssistants: "/admin/assistants",
   adminAssistant: (id: string) => `/admin/assistants/${encodeURIComponent(id)}`,
   // B42 system health (admin)

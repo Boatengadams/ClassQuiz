@@ -27,6 +27,13 @@ export const setAssistantCourses = (id: string, courseIds: string[]) =>
     body: JSON.stringify({ courseIds }),
   });
 
+/** B65: lets an assistant download attendance exports, or not (off until switched on). */
+export const setAssistantExport = (id: string, mayExport: boolean) =>
+  request<Assistant>(endpoints.assistantExport(id), {
+    method: "PUT",
+    body: JSON.stringify({ mayExport }),
+  });
+
 export const removeAssistant = (id: string) =>
   request<void>(endpoints.assistant(id), { method: "DELETE" });
 

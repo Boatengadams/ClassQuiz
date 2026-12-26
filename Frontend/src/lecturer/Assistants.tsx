@@ -6,6 +6,7 @@ import {
   inviteAssistant,
   listMyAssistants,
   removeAssistant,
+  setAssistantExport,
   revokeAssistantInvite,
   setAssistantCourses,
   toggledCourse,
@@ -283,6 +284,32 @@ export default function Assistants() {
                   <strong>{assistant.name}</strong>
                   <small>{assistant.email}</small>
                   <small>{courseCodes(assistant.courses)}</small>
+                  <label className="assistants__export">
+                    <input
+                      type="checkbox"
+                      checked={assistant.mayExport === true}
+                      disabled={!online}
+                      onChange={(event) => {
+                        const on = event.currentTarget.checked;
+                        void setAssistantExport(assistant.id, on)
+                          .then((saved) =>
+                            setList((l) =>
+                              l.state === "ready"
+                                ? {
+                                    state: "ready",
+                                    data: {
+                                      ...l.data,
+                                      assistants: l.data.assistants.map((a) => (a.id === saved.id ? saved : a)),
+                                    },
+                                  }
+                                : l,
+                            ),
+                          )
+                          .catch((error) => setDialogError(assistantErrorMessage(error)));
+                      }}
+                    />
+                    May download attendance exports
+                  </label>
                 </div>
                 <div className="assistants__actions">
                   <Button

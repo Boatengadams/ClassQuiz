@@ -1547,3 +1547,75 @@
     display: none;
   }
 }
+
+/* F90: the activity log, live now and settings pages. */
+.ops-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.ops-log,
+.ops-live,
+.ops-settings {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-4) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ops-log li {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--glass-sheen), var(--glass-fill);
+  border: 1px solid var(--glass-border);
+}
+
+.ops-log time,
+.ops-log span,
+.ops-live span,
+.ops-settings span {
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.ops-log strong {
+  overflow-wrap: anywhere;
+}
+
+.ops-live li,
+.ops-settings li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.ops-live li > div,
+.ops-settings li > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ops-live dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin: 0;
+}
+
+.ops-live dt {
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+}
+
+.ops-live dd {
+  margin: 0;
+  font: var(--type-label);
+}

@@ -41,3 +41,15 @@ describe("admin routes", () => {
     expect(sectionOf({ page: "student", id: "42" })).toBe("students");
   });
 });
+
+describe("F90: the System health tabs", () => {
+  it("read and write the activity log, live and settings pages under System health", async () => {
+    const { parseAdminRoute, adminPath, sectionOf, HEALTH_TABS } = await import("./adminRoutes");
+    for (const page of ["activity", "live", "settings"] as const) {
+      expect(parseAdminRoute(`/admin/${page}`)).toEqual({ page });
+      expect(adminPath({ page })).toBe(`/admin/${page}`);
+      expect(sectionOf({ page })).toBe("health");
+    }
+    expect(HEALTH_TABS.map((t) => t.page)).toEqual(["health", "activity", "live", "settings"]);
+  });
+});
