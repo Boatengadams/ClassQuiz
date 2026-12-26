@@ -88,10 +88,27 @@ public class CoachRepository {
         return jdbc.queryForList("SELECT question_key FROM run_coach_notes WHERE run_id = ?", Long.class, runId);
     }
 
-    /** Notes written for this lecturer since {@code since} (the coach's own monthly allowance). */
-    public int notesSince(long lecturerId, Instant since) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM run_coach_notes WHERE lecturer_id = ? AND created_at >= ?",
-                Integer.class, lecturerId, Timestamp.from(since));
+    /** Calls made to the provider for this payer since {@code since} (the coach's own monthly allowance). */
+    public int attemptsSince(long payerId, Instant since) {
+        return jdbc.queryForObject("SELECT COALESCE(SUM(attempts), 0) FROM coach_attempts WHERE payer_id = ? "
+                + "AND last_at >= ?", Integer.class, payerId, Timestamp.from(since));
+    }
+
+    /** Tries so far for one question (or the summary) of a run, and when the last one was; null when none. */
+    public record Tries(int count, Instant lastAt) {
+    }
+
+    public Tries tries(long runId, long questionKey) {
+        return jdbc.query("SELECT attempts, last_at FROM coach_attempts WHERE run_id = ? AND question_key = ?",
+                (rs, n) -> new Tries(rs.getInt(1), rs.getTimestamp(2).toInstant()), runId, questionKey)
+                .stream().findFirst().orElse(null);
+    }
+
+    /** Counts one call before it is made, so a failing or slow provider still uses the allowance. */
+    public void countAttempt(long runId, long questionKey, long payerId, Instant at) {
+        jdbc.update("INSERT INTO coach_attempts (run_id, question_key, payer_id, attempts, last_at) VALUES (?, ?, ?, 1, ?) "
+                + "ON DUPLICATE KEY UPDATE attempts = attempts + 1, last_at = VALUES(last_at)",
+                runId, questionKey, payerId, Timestamp.from(at));
     }
 
     /** Stores a note once: a second writer for the same question (another server) is ignored. */

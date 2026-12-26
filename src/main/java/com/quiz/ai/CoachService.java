@@ -2,6 +2,8 @@ package com.quiz.ai;
 
 import com.quiz.ai.CoachRepository.CoachQuestion;
 import com.quiz.ai.CoachRepository.CoachRun;
+import com.quiz.ai.CoachRepository.Tries;
+import com.quiz.course.CourseAccess;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,8 +25,9 @@ import java.util.stream.Collectors;
  * run: a short note on a question that has just closed (everyone given it has answered, its lap is over, or the run
  * ended), or, after the run ends, one summary. It sends only the question, its options, the right letter and the
  * class's counts and times, never a student's name or answer, and frames examples for the course's programme. Each
- * lecturer has a monthly allowance of notes, separate from question generation. A failed call is logged and tried
- * again on a later tick; nothing a student sees depends on it.
+ * lecturer has a monthly allowance, separate from question generation, counted per call before it is made (a TA's
+ * lecture counts for their lecturer). A failed call is tried at most 3 times with a growing wait, then skipped;
+ * the provider's own limit stops the pass. Nothing a student sees depends on it.
  */
 @Service
 public class CoachService {
@@ -32,6 +35,9 @@ public class CoachService {
     private static final Logger log = LoggerFactory.getLogger(CoachService.class);
     static final int MAX_CHARS = 1200;
     static final long SUMMARY_KEY = 0;
+    /** Tries per question (or summary) before it is skipped; the wait doubles from {@link #RETRY_BASE_SECONDS}. */
+    static final int MAX_TRIES = 3;
+    static final long RETRY_BASE_SECONDS = 30;
 
     static final String SYSTEM = """
             You coach a university lecturer during a live classroom quiz. You only see one question (or a whole quiz),
@@ -41,13 +47,15 @@ public class CoachService {
             ask next. Be specific and practical. Never invent numbers you were not given.""";
 
     private final CoachRepository repo;
+    private final CourseAccess access;
     private final QuestionGenerator generator;
     private final Clock clock;
     private final int monthlyNotes;
 
-    public CoachService(CoachRepository repo, QuestionGenerator generator, Clock clock,
+    public CoachService(CoachRepository repo, CourseAccess access, QuestionGenerator generator, Clock clock,
                         @Value("${app.ai.coach-monthly-notes:300}") int monthlyNotes) {
         this.repo = repo;
+        this.access = access;
         this.generator = generator;
         this.clock = clock;
         this.monthlyNotes = monthlyNotes;
@@ -69,6 +77,10 @@ public class CoachService {
                 if (writeOne(run, now)) {
                     written++;
                 }
+            } catch (QuestionGenerator.ProviderLimit | QuestionGenerator.NotConfigured e) {
+                // the provider's own limit (or a missing key) affects every run: stop this pass
+                log.warn("AI coach paused: {}", e.getMessage());
+                break;
             } catch (RuntimeException e) {
                 // one run's failure (provider down, bad reply) must not stop the others; it is tried again later
                 log.warn("AI coach note failed for quiz run {}: {}", run.runId(), e.getMessage());
@@ -78,8 +90,10 @@ public class CoachService {
     }
 
     private boolean writeOne(CoachRun run, Instant now) {
+        // a TA's lecture is paid for from their lecturer's allowance, as for question generation
+        long payer = access.allowanceOwner(run.lecturerId());
         Instant monthStart = YearMonth.from(now.atZone(ZoneOffset.UTC)).atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC);
-        if (repo.notesSince(run.lecturerId(), monthStart) >= monthlyNotes) {
+        if (repo.attemptsSince(payer, monthStart) >= monthlyNotes) {
             return false;
         }
         Set<Long> noted = new HashSet<>(repo.noted(run.runId()));
@@ -89,20 +103,35 @@ public class CoachService {
         boolean summary = "end".equals(run.mode()) || "both".equals(run.mode());
         if (perQuestion) {
             for (CoachQuestion q : questions) {
-                if (!noted.contains(q.questionId()) && q.answered() > 0 && q.closed(run.unlockedLap(), run.ended())) {
+                if (!noted.contains(q.questionId()) && q.answered() > 0 && q.closed(run.unlockedLap(), run.ended())
+                        && mayTry(run.runId(), q.questionId(), now)) {
+                    repo.countAttempt(run.runId(), q.questionId(), payer, now);
                     String text = clean(generator.generate(new QuestionGenerator.Prompt(SYSTEM,
                             questionPrompt(run, programme, q))));
-                    return repo.insert(run.runId(), q.questionId(), run.lecturerId(), text, now);
+                    return repo.insert(run.runId(), q.questionId(), payer, text, now);
                 }
             }
         }
         if (summary && run.ended() && !noted.contains(SUMMARY_KEY)
-                && questions.stream().anyMatch(q -> q.answered() > 0)) {
+                && questions.stream().anyMatch(q -> q.answered() > 0) && mayTry(run.runId(), SUMMARY_KEY, now)) {
+            repo.countAttempt(run.runId(), SUMMARY_KEY, payer, now);
             String text = clean(generator.generate(new QuestionGenerator.Prompt(SYSTEM,
                     summaryPrompt(run, programme, questions))));
-            return repo.insert(run.runId(), SUMMARY_KEY, run.lecturerId(), text, now);
+            return repo.insert(run.runId(), SUMMARY_KEY, payer, text, now);
         }
         return false;
+    }
+
+    /** At most {@link #MAX_TRIES} per question, each after a doubling wait (30 s, 60 s); then it is skipped. */
+    private boolean mayTry(long runId, long questionKey, Instant now) {
+        Tries tries = repo.tries(runId, questionKey);
+        if (tries == null) {
+            return true;
+        }
+        if (tries.count() >= MAX_TRIES) {
+            return false;
+        }
+        return !now.isBefore(tries.lastAt().plusSeconds(RETRY_BASE_SECONDS << (tries.count() - 1)));
     }
 
     private String programme(CoachRun run) {

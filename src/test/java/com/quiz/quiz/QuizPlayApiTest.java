@@ -52,6 +52,7 @@ class QuizPlayApiTest extends MariaDbTestBase {
     @Autowired RankingService ranking;
     @Autowired RunControlService control;
     @Autowired com.quiz.ai.CoachRepository coachRepository;
+    @Autowired com.quiz.course.CourseAccess courseAccess;
     @LocalServerPort int port;
 
     String admin;
@@ -583,7 +584,7 @@ class QuizPlayApiTest extends MariaDbTestBase {
                 return "**Most chose B.** Try a market stall example.";
             }
         };
-        com.quiz.ai.CoachService coach = new com.quiz.ai.CoachService(coachRepository, stub,
+        com.quiz.ai.CoachService coach = new com.quiz.ai.CoachService(coachRepository, courseAccess, stub,
                 java.time.Clock.systemUTC(), 300);
         assertThat(coach.run(java.time.Instant.now())).isEqualTo(1);   // question 1 closed (everyone answered)
         assertThat(coach.run(java.time.Instant.now())).isZero();      // question 2 is still open; no summary yet
@@ -600,10 +601,43 @@ class QuizPlayApiTest extends MariaDbTestBase {
         assertThat(notes).hasSize(2);
         assertThat(notes.getFirst().questionId()).isNull();
         // the coach's own allowance: at the limit nothing more is written
-        com.quiz.ai.CoachService capped = new com.quiz.ai.CoachService(coachRepository, stub,
+        com.quiz.ai.CoachService capped = new com.quiz.ai.CoachService(coachRepository, courseAccess, stub,
                 java.time.Clock.systemUTC(), 0);
         jdbc.update("DELETE FROM run_coach_notes WHERE run_id = ?", Long.parseLong(runId));
         assertThat(capped.run(java.time.Instant.now())).isZero();
+    }
+
+    @Test
+    void aFailingProviderIsCalledAtMostThreeTimesPerQuestionWithGrowingWaitsAndEveryCallCounts() throws Exception {
+        Map<String, Object> body = quizBody(false, null, 1, 0, "ready");
+        body.put("aiCoach", "questions");
+        JsonNode session = openWithQuiz(createQuiz(body).get("id").asString());
+        String runId = session.get("runId").asString();
+        String ama = checkedIn(session, prefix + "94", "Ama Mensah");
+        List<String> ids = lapIds(ama, runId, 1);
+        servedSecondsAgo(runId, ama, 1, 10);
+        answer(ama, runId, List.of(ans(ids.get(0), "B", 4000)));
+        int[] calls = {0};
+        com.quiz.ai.QuestionGenerator failing = new com.quiz.ai.QuestionGenerator() {
+            public String provider() { return "claude"; }
+            public String model() { return "stub"; }
+            public boolean configured() { return true; }
+            public String generate(Prompt prompt) {
+                calls[0]++;
+                throw new Unavailable("down", null);
+            }
+        };
+        var coach = new com.quiz.ai.CoachService(coachRepository, courseAccess, failing, java.time.Clock.systemUTC(), 300);
+        java.time.Instant t0 = java.time.Instant.now();
+        coach.run(t0);
+        coach.run(t0.plusSeconds(10));    // inside the 30 s wait
+        coach.run(t0.plusSeconds(31));    // second try
+        coach.run(t0.plusSeconds(60));    // inside the 60 s wait
+        coach.run(t0.plusSeconds(95));    // third try
+        coach.run(t0.plusSeconds(1000));  // skipped for good
+        assertThat(calls[0]).isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT attempts FROM coach_attempts WHERE run_id = ?", Integer.class,
+                Long.parseLong(runId))).isEqualTo(3);
     }
 
     // ── B51: late answers ──

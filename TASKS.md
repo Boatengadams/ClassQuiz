@@ -2012,8 +2012,11 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     title); never names. Replies are sanitised to plain text, max 1,200 characters, stored once
     (`run_coach_notes`), and shown newest first in `RunLive.coach`.
   - The owner did not tick "counts toward the AI cap" (30 generations a month), so the coach has its own monthly
-    allowance per lecturer, `app.ai.coach-monthly-notes` (default 300), counted from the notes table. B63 can make it
-    an admin setting.
+    allowance per lecturer, `app.ai.coach-monthly-notes` (default 300). B63 can make it an admin setting.
+  - Security review fixes: every provider call is counted before it is made (`coach_attempts`, V27), so failures
+    use the allowance too; at most 3 tries per question (waits of 30 s, then 60 s), then it is skipped; the
+    provider's own limit or a missing key stops the pass. A TA-opened lecture is charged to their lecturer
+    (`CourseAccess.allowanceOwner`, as for question generation). Tested with a failing stub provider.
   - B58, B59 and B60 share `QuizDtos` and `RunRepository`, so their code is one commit (their contracts are their
     own commits).
 
