@@ -2858,6 +2858,47 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /checkin/bundles:
+    get:
+      tags: [Check-in]
+      operationId: lapBundles
+      summary: Every lap of the lecture's quiz, locked, for a fast start
+      description: |
+        B57 (owner's decision, 25 Dec 2026: encrypted laps re-opened, without unlock or fallback codes). With a
+        valid code of an open lecture that has a quiz, a student on its register gets one bundle per lap: that
+        student's own questions for the lap, in their own order, without answers or explanations, encrypted with
+        AES-256-GCM. The phone downloads them while the student types their index number, keeps them in memory
+        only, and opens a lap with its key from `/quiz-runs/{runId}/laps/{lap}/key` once checked in and the lap is
+        open. Nothing in a bundle can be read without its key. The same code checks as the room lookup; never an
+        attempt. `404` when the lecture has no quiz.
+      x-roles: [STUDENT]
+      parameters:
+        - { name: code, in: query, required: true, schema: { type: string, minLength: 6, maxLength: 6 } }
+      responses:
+        "200":
+          description: The run and its locked laps.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LapBundles" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "`forbidden`, `passkey_required`, `not_enrolled`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: "`unknown_code`, `no_quiz` (the lecture has no quiz)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "`session_closed`, `code_expired`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
   /checkin/venue:
     get:
       tags: [Check-in]
@@ -3086,6 +3127,35 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/NotCheckedIn" }
         "404": { $ref: "#/components/responses/RunNotFound" }
+
+  /quiz-runs/{runId}/laps/{lap}/key:
+    parameters:
+      - { $ref: "#/components/parameters/RunId" }
+      - { name: lap, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      tags: [Quiz play]
+      operationId: lapKey
+      summary: The key that opens one locked lap
+      description: |
+        B57. Only for a student checked in to the run's lecture, only for a lap that is open. Exactly like fetching
+        the lap itself: the first call fixes this student's questions for the lap and starts their time
+        (`servedAt`), so a key costs time the same way. The key opens that lap's bundle and nothing else; it is
+        never stored or logged on the server (it is derived again each time).
+      x-roles: [STUDENT]
+      responses:
+        "200":
+          description: The lap's key and when this student's time for it started.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LapKey" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/NotCheckedIn" }
+        "404": { $ref: "#/components/responses/RunNotFound" }
+        "409":
+          description: "`lap_locked`, `run_ended`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /quiz-runs/{runId}/laps/{lap}:
     parameters:
@@ -4471,6 +4541,32 @@ components:
           type: object
           additionalProperties: true
           description: WebAuthn `AuthenticationResponseJSON` from `startAuthentication`.
+    LapBundles:
+      type: object
+      required: [runId, laps]
+      properties:
+        runId: { type: string }
+        laps:
+          type: array
+          items:
+            type: object
+            required: [lap, iv, data]
+            properties:
+              lap: { type: integer, minimum: 1 }
+              iv: { type: string, description: "Base64url, 12 bytes." }
+              data:
+                type: string
+                description: |
+                  Base64url AES-256-GCM ciphertext (with its 16-byte tag) of the JSON array of this student's
+                  `ServedQuestion`s for the lap, in their order.
+    LapKey:
+      type: object
+      required: [lap, key, servedAt, answeredQuestionIds]
+      properties:
+        lap: { type: integer, minimum: 1 }
+        key: { type: string, description: "Base64url, 32 bytes (AES-256)." }
+        servedAt: { type: string, format: date-time }
+        answeredQuestionIds: { type: array, items: { type: string } }
     TrendRow:
       type: object
       required: [key, label, lectures, registerSize, attendanceRate, quizzes, participationRate]
