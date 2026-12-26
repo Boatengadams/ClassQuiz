@@ -518,7 +518,8 @@ paths:
       summary: Finish registering a passkey
       description: |
         Stores the passkey and returns a new access token with `passkeyVerified: true`. Rotates the
-        refresh cookie into a passkey-verified family.
+        refresh cookie into a passkey-verified family. B52: the same one-phone rule as passkey sign-in applies
+        (`409 another_phone_signed_in`), and the browser gets its `cq_device` cookie.
       x-roles: [STUDENT]
       requestBody:
         required: true
@@ -567,6 +568,14 @@ paths:
       tags: [Passkeys]
       operationId: passkeyAuthenticate
       summary: Finish signing in with a passkey
+      description: |
+        B52, one phone per student: at most one passkey-verified session per student is live at a time. Each
+        browser gets a `cq_device` cookie (random, HttpOnly, Secure, SameSite=Strict, Path=/api/passkeys, 400 days)
+        the first time it signs in with a passkey; only its SHA-256 hash is stored with the session. Signing in again
+        from the same browser ends that browser's older session and starts a new one. A sign-in from any other
+        browser or phone is refused with `409 another_phone_signed_in` while that session is live; the student
+        signs out there, or asks for a phone change (B61). Refreshing never counts as a new sign-in. Check-in is
+        refused at once (`403 session_ended`) on a phone whose session has ended, not 15 minutes later.
       security: []
       x-roles: [PUBLIC]
       requestBody:
@@ -589,6 +598,11 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "401":
           description: "`passkey_invalid` (unknown credential, bad signature or sign-count regression)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "`another_phone_signed_in` (B52: this student's account is signed in on another phone)"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -2530,8 +2544,11 @@ paths:
       description: |
         The server runs these checks in order and rejects at the first failure:
 
-        1. Valid student token with `passkeyVerified: true` → `unauthenticated` / `passkey_required`
-        2. `code` matches an open session within its window → `unknown_code` / `session_closed`
+        1. Valid student token with `passkeyVerified: true`, whose session is still live (B52) → `unauthenticated` /
+           `passkey_required` / `session_ended`
+        2. `code` matches an open session within its window → `unknown_code` / `session_closed`. B55: for a
+           rotating code, the code shown now or the one just before it; an older code of the same lecture (from
+           the last five intervals) → `409 code_expired` (counts as a failed attempt)
         3. `indexNumber` equals the account's linked index → `index_mismatch`; and that course's register has a row
            with that index → `not_enrolled`
         4. Under the attempt limit (5 failed attempts per student per session) → `too_many_attempts`
@@ -2562,7 +2579,7 @@ paths:
         "400": { $ref: "#/components/responses/ValidationFailed" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403":
-          description: "`forbidden` (not a student), `passkey_required`, `index_mismatch`, `not_enrolled`"
+          description: "`forbidden` (not a student), `passkey_required`, `session_ended` (B52: this phone's session was ended), `index_mismatch`, `not_enrolled`"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -2573,7 +2590,8 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "409":
           description: "`session_closed` (the code's session closed in the last 12 hours), `already_checked_in`
-            (`details.checkedInAt`)"
+            (`details.checkedInAt`), `code_expired` (B55: a rotating code that has already changed twice; read
+            the screen again)"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -2991,6 +3009,8 @@ paths:
         (default 1 minute) after the lap's question time, counted from when the lap opened or from when check-in
         closed, whichever is later. While check-in is open nothing opens on its own. This route opens the next
         lap earlier; it and the autopilot use the same guarded update, so a lap is never opened twice.
+        B56: the autopilot never opens lap 1 (the lecturer starts the quiz, `/start`), and with the quiz's
+        `lapMode: lecturer` it opens no lap at all; the quiz still ends after its last lap and when idle.
       x-roles: [LECTURER, ADMIN, TA]
       requestBody:
         required: true
@@ -3013,6 +3033,33 @@ paths:
         "404": { $ref: "#/components/responses/RunNotFound" }
         "409":
           description: "`run_ended`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /quiz-runs/{runId}/start:
+    parameters: [{ $ref: "#/components/parameters/RunId" }]
+    post:
+      tags: [Quiz control]
+      operationId: startRun
+      summary: Start the quiz for everyone at once
+      description: |
+        B56: a quiz run starts with `unlockedLap: 0`, so checked-in students wait on a Ready screen. Starting opens
+        lap 1 for everyone at the same moment (`lapReleasedAt` = now) and sends `lap_unlocked`. It is the same
+        guarded step as unlocking lap 1, so it never happens twice; the autopilot never starts a quiz on its own.
+        Audited (`quiz_run.start`).
+      x-roles: [LECTURER, ADMIN, TA]
+      responses:
+        "200":
+          description: New state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunState" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/RunNotFound" }
+        "409":
+          description: "`run_ended`, `already_started`"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -4706,6 +4753,19 @@ components:
         venueId: { type: string }
         quizId: { type: [string, "null"], description: "Optional quiz for this lecture." }
         windowMinutes: { type: integer, minimum: 2, maximum: 60, default: 10 }
+        codeRotateSeconds:
+          type: integer
+          minimum: 30
+          maximum: 300
+          default: 60
+          description: |
+            B55: the check-in code changes every this many seconds (30–300, default 60), so a code forwarded to
+            someone outside the room stops working quickly. The previous code is still accepted for one more
+            interval.
+        fixedCode:
+          type: boolean
+          default: false
+          description: "B55: true keeps one code for the whole window (no rotation); `codeRotateSeconds` is then ignored."
     LectureSession:
       type: object
       required: [id, courseId, courseCode, courseTitle, venueId, venueName, code, opensAt, closesAt, status, registerSize, checkedIn, flagged]
@@ -4719,7 +4779,9 @@ components:
         quizId: { type: [string, "null"] }
         quizTitle: { type: [string, "null"] }
         runId: { type: [string, "null"], description: "The quiz run, when the session has a quiz." }
-        code: { type: string, pattern: "^[A-HJKMNP-Z2-9]{6}$", examples: ["K7MQ2X"] }
+        code: { type: string, pattern: "^[A-HJKMNP-Z2-9]{6}$", examples: ["K7MQ2X"], description: "The code to show now (B55: it changes when it rotates)." }
+        codeRotateSeconds: { type: [integer, "null"], description: "B55: seconds between code changes; null for a fixed code." }
+        codeChangesAt: { type: [string, "null"], format: date-time, description: "B55: when `code` next changes; null for a fixed code or once check-in has closed." }
         opensAt: { type: string, format: date-time }
         closesAt: { type: string, format: date-time }
         status: { $ref: "#/components/schemas/LectureSessionStatus" }
@@ -4823,7 +4885,8 @@ components:
       properties:
         lectureSessionId: { type: string }
         status: { $ref: "#/components/schemas/LectureSessionStatus" }
-        code: { type: string }
+        code: { type: string, description: "The code to show now; with B55 rotation a new snapshot carries each new code." }
+        codeChangesAt: { type: [string, "null"], format: date-time, description: "B55: when `code` next changes; null for a fixed code or once check-in has closed." }
         closesAt: { type: string, format: date-time }
         checkedIn: { type: integer, minimum: 0 }
         registerSize: { type: integer, minimum: 0 }
@@ -4901,6 +4964,13 @@ components:
           description: |
             Tell each student whether their answer was right as soon as it is stored (`AnswerAck.results`). Never
             the correct option. Left out means false.
+        lapMode:
+          type: string
+          enum: [auto, lecturer]
+          default: auto
+          description: |
+            B56: after the lecturer starts the quiz, the next lap opens on its own (`auto`, the autopilot rule) or
+            only when the lecturer opens it (`lecturer`). Left out means `auto`.
         defaultSeconds: { type: integer, minimum: 5, maximum: 300 }
         laps:
           type: array
@@ -4939,6 +5009,7 @@ components:
         status: { $ref: "#/components/schemas/QuizStatus" }
         randomise: { type: boolean }
         instantFeedback: { type: boolean, description: "Students see right/wrong after each answer." }
+        lapMode: { type: string, enum: [auto, lecturer], description: "B56: how laps after the first open." }
         laps:
           type: array
           items: { $ref: "#/components/schemas/LapSummary" }
@@ -4980,7 +5051,7 @@ components:
         courseCode: { type: string }
         status: { $ref: "#/components/schemas/RunStatus" }
         laps: { type: integer, minimum: 1, description: "Number of laps in the quiz." }
-        unlockedLap: { type: integer, minimum: 1, description: "The highest lap students may play now." }
+        unlockedLap: { type: integer, minimum: 0, description: "The highest lap students may play now. B56: 0 until the lecturer starts the quiz (students see a Ready screen)." }
         lapReleasedAt: { type: string, format: date-time }
         answeredLaps:
           type: array
