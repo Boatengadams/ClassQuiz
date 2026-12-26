@@ -50,6 +50,7 @@ public class QuizService {
         long id = quizzes.insertQuiz(courseId, Text.line(in.title()), in.status(), in.randomise(),
                 in.instantFeedbackOn(), in.defaultSeconds());
         quizzes.setLapMode(id, in.lapModeOrAuto());
+        quizzes.setAiCoach(id, in.aiCoachOrOff());
         quizzes.replaceLaps(id, sortedLaps(in));
         writeQuestions(id, in.questions(), Map.of());
         return quizzes.quiz(id).orElseThrow();
@@ -86,6 +87,7 @@ public class QuizService {
             throw ApiException.conflict("quiz_edit_conflict", "Someone changed this quiz. Reload it and try again.");
         }
         quizzes.setLapMode(owner.quizId(), in.lapModeOrAuto());
+        quizzes.setAiCoach(owner.quizId(), in.aiCoachOrOff());
         quizzes.replaceLaps(owner.quizId(), sortedLaps(in));
         List<Long> removed = existing.keySet().stream().filter(id -> !kept.contains(id)).toList();
         quizzes.hideQuestions(removed);

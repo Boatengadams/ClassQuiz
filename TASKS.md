@@ -1963,22 +1963,41 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   tests for each rule.
 
 ## B58 – The correct answer in the answer reply (when the quiz allows it)
-- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed — changes the rule
+- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** done — changes the rule
   "the correct option is never included in any student response"; owner to confirm option (a) of the review
 - **May change:** `api/openapi.yaml` (contract commit), `src/main/java/com/quiz/quiz/**`,
   `src/test/java/com/quiz/quiz/**`, this task's Status/Notes
 - **Done when:** with `instantFeedback` on, each stored answer's ack carries `correct` and `correctOption`; never before
   the answer is stored; never for questions not yet answered; tests.
+- **Notes:**
+  - Owner's decision (option a): the server checks; each instant-feedback result carries `correctOption`, and
+    timeouts now get a result too. After a security review of the contract: a timeout shows the letter only when
+    its server-side time reached the question's seconds less 2.5 s, so an instant batch of timeouts can't collect
+    the key (`anInstantBatchOfTimeoutsGetsNoRightLetters`). Left as accepted risk: tapping random letters still
+    reveals each right letter after the tap, as with any instant feedback (the editor already warns students may
+    share answers).
+  - `students.sound` (V25, default on), `User.sound`, and `PUT /students/me/settings` takes `haptics` and/or
+    `sound` (each left out stays; neither is `400`).
+  - B58, B59 and B60 share `QuizDtos` and `RunRepository`, so their code is one commit (their contracts are their
+    own commits).
+
 
 ## B59 – Live option counts per question on the lecturer stream
-- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed
+- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** done
 - **May change:** `api/openapi.yaml` (contract commit), `src/main/java/com/quiz/quiz/**`,
   `src/main/java/com/quiz/attendance/LectureLiveService.java`, `src/test/java/com/quiz/**`, this task's Status/Notes
 - **Done when:** the lecturer's and TA's live stream carries, per question of the open lap, counts for A–D, timed out,
   correct share and median time, updated at most once a second; no student names; tests, including load (B49 style).
+- **Notes:**
+  - `RunLive.questions`: per question of the open lap, in quiz order: served, answered, timed out, right, A–D,
+    average time and `closed` (everyone served answered, or the lap is over). One grouped query per snapshot.
+    Average, not median (MariaDB has no cheap median per group); noted for later if wanted.
+  - B58, B59 and B60 share `QuizDtos` and `RunRepository`, so their code is one commit (their contracts are their
+    own commits).
+
 
 ## B60 – AI coach per question and per quiz
-- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed
+- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** done
 - **Depends on:** B59.
 - **May change:** `api/openapi.yaml` (contract commit), `src/main/java/com/quiz/ai/**`, `src/main/java/com/quiz/quiz/**`,
   the next free migration, `src/test/java/com/quiz/ai/**`, this task's Status/Notes
@@ -1986,6 +2005,18 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   after a question closes it sends the question, options, correct option, counts, times and the class's programme
   (never student data) to Claude Haiku and returns a short note: the likely confusion and a real-life example for that
   programme; each call counts toward the lecturer's monthly cap and stops at the cap; tests with a stub generator.
+- **Notes:**
+  - Quiz setting `aiCoach` (off, questions, end, both; V26). `CoachService` runs every 5 s: at most one note per
+    run per pass, for a question that closed with at least one answer, then a summary after the run ends. It sends
+    only the question, options, right letter and counts/times, framed for the course's class names (else the course
+    title); never names. Replies are sanitised to plain text, max 1,200 characters, stored once
+    (`run_coach_notes`), and shown newest first in `RunLive.coach`.
+  - The owner did not tick "counts toward the AI cap" (30 generations a month), so the coach has its own monthly
+    allowance per lecturer, `app.ai.coach-monthly-notes` (default 300), counted from the notes table. B63 can make it
+    an admin setting.
+  - B58, B59 and B60 share `QuizDtos` and `RunRepository`, so their code is one commit (their contracts are their
+    own commits).
+
 
 ## B61 – Phone-change requests
 - **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed

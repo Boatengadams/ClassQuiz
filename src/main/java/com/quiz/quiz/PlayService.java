@@ -188,7 +188,9 @@ public class PlayService {
             AnswerItem item = entry.getValue();
             String chosen = t.chosen();
             boolean marked = t.marked();
+            Integer storedTime = t.timeMs();
             if (!t.answered()) {
+                storedTime = times.get(t.questionId());
                 int timeMs = times.get(t.questionId());
                 // B51: stored either way (so the app stops resending), but never correct once it's too late
                 boolean late = now.isAfter(deadlines.get(t.questionId()));
@@ -206,8 +208,13 @@ public class PlayService {
                 }
             }
             acknowledged.add(String.valueOf(t.questionId()));
-            if (results != null && chosen != null) {
-                results.add(new AnswerResult(String.valueOf(t.questionId()), marked));
+            // B58: the stored mark and the right letter, timeouts included, now that the answer is stored; a timeout
+            // shows the letter only once its question's time really ran out, so instant timeouts can't collect the key
+            if (results != null) {
+                boolean realTimeout = storedTime != null
+                        && storedTime >= t.seconds() * 1000L - TOLERANCE_MS;
+                String letter = chosen != null || realTimeout ? t.correct() : null;
+                results.add(new AnswerResult(String.valueOf(t.questionId()), marked, letter));
             }
         }
         return new Stored(acknowledged, results);

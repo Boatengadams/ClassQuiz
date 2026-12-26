@@ -12,6 +12,7 @@ import com.quiz.quiz.RunRepository.Run;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
+import java.util.List;
 import java.util.Map;
 
 /** The lecturer side of a run: unlock the next lap, end, release answers; and the live summary. */
@@ -146,15 +147,19 @@ public class RunControlService {
                 run.answersReleased());
     }
 
-    RunLive live(long runId) {
+    /** The live summary for the lecture's stream (B59 questions, B60 coach notes). Public for tests. */
+    public RunLive live(long runId) {
         Run run = runs.find(runId).orElse(null);
         if (run == null) {
             return null;
         }
         RunState s = toState(run);
+        // B59: the open lap's live counts (none before the start); B60: the coach's notes
+        List<QuizDtos.LiveQuestion> questions = run.unlockedLap() == 0 ? List.of()
+                : runs.liveQuestions(run.id(), run.quizId(), run.unlockedLap(), run.ended());
         return new RunLive(s.runId(), s.status(), s.laps(), s.unlockedLap(), s.lapReleasedAt(), s.endedAt(),
                 s.answersReleased(), run.title(), runs.playing(run.id()), runs.finishedLap(run.id(), run.unlockedLap()),
-                ranking.topTenForStaff(run));
+                ranking.topTenForStaff(run), questions, runs.coachNotes(run.id()));
     }
 
     private static Actor actor(Me me) {

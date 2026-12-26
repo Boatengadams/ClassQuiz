@@ -34,6 +34,6 @@ public class StudentSettingsController {
             throw ApiException.unauthorized("unauthenticated", "Please sign in.");
         }
         return auth.updateStudentSettings(studentId, Boolean.TRUE.equals(jwt.getClaimAsBoolean("pkv")),
-                body.haptics());
+                body.haptics(), body.sound());
     }
 }

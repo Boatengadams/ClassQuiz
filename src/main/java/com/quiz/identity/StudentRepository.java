@@ -16,7 +16,8 @@ public class StudentRepository {
 
     /** A student. {@code refHash} never leaves the server. */
     public record Student(long id, String indexNumber, String googleSub, String displayName, String refHash,
-                          Instant linkedAt, Instant consentAt, boolean haptics, String consentVersion) {
+                          Instant linkedAt, Instant consentAt, boolean haptics, String consentVersion,
+                          boolean sound) {
 
         boolean linked() {
             return googleSub != null;
@@ -31,7 +32,8 @@ public class StudentRepository {
     private static final RowMapper<Student> MAPPER = (rs, n) -> new Student(
             rs.getLong("id"), rs.getString("index_number"), rs.getString("google_sub"),
             rs.getString("display_name"), rs.getString("ref_hash"), instant(rs.getTimestamp("linked_at")),
-            instant(rs.getTimestamp("consent_at")), rs.getBoolean("haptics"), rs.getString("consent_version"));
+            instant(rs.getTimestamp("consent_at")), rs.getBoolean("haptics"), rs.getString("consent_version"),
+            rs.getBoolean("sound"));
 
     private final JdbcTemplate jdbc;
 
@@ -77,6 +79,11 @@ public class StudentRepository {
     }
 
     /** B22: the student's own vibration setting. */
+    /** B58: the student's own sound setting. */
+    public void setSound(long studentId, boolean sound) {
+        jdbc.update("UPDATE students SET sound = ? WHERE id = ?", sound, studentId);
+    }
+
     public void setHaptics(long studentId, boolean haptics) {
         jdbc.update("UPDATE students SET haptics = ? WHERE id = ?", haptics, studentId);
     }

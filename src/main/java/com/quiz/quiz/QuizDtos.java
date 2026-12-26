@@ -39,6 +39,7 @@ public final class QuizDtos {
                             @NotNull Boolean randomise,
                             Boolean instantFeedback,
                             @Pattern(regexp = "auto|lecturer") String lapMode,
+                            @Pattern(regexp = "off|questions|end|both") String aiCoach,
                             @NotNull @Min(5) @Max(300) Integer defaultSeconds,
                             @NotNull @Size(min = 1, max = 10) List<@Valid @NotNull LapSetting> laps,
                             @NotNull @Size(max = 500) List<@Valid @NotNull QuestionInput> questions,
@@ -53,13 +54,19 @@ public final class QuizDtos {
         String lapModeOrAuto() {
             return lapMode == null ? "auto" : lapMode;
         }
+
+        /** B60: left out means {@code off}. */
+        String aiCoachOrOff() {
+            return aiCoach == null ? "off" : aiCoach;
+        }
     }
 
     public record LapSummary(int lap, Integer questionsPerStudent, int questionCount, int approvedCount) {
     }
 
     public record QuizSummary(String id, String courseId, String courseCode, String title, String status,
-                              boolean randomise, boolean instantFeedback, String lapMode, List<LapSummary> laps,
+                              boolean randomise, boolean instantFeedback, String lapMode, String aiCoach,
+                              List<LapSummary> laps,
                               int questionCount, int draftCount, String updatedAt) {
     }
 
@@ -69,7 +76,8 @@ public final class QuizDtos {
     }
 
     public record Quiz(String id, String courseId, String courseCode, String title, String status, boolean randomise,
-                       boolean instantFeedback, String lapMode, List<LapSummary> laps, int questionCount, int draftCount,
+                       boolean instantFeedback, String lapMode, String aiCoach, List<LapSummary> laps, int questionCount,
+                       int draftCount,
                        String updatedAt,
                        int defaultSeconds, int version, List<QuizQuestion> questions) {
     }
@@ -111,7 +119,12 @@ public final class QuizDtos {
     }
 
     /** B22: whether a stored answer was marked right. Never the correct option. */
-    public record AnswerResult(String questionId, boolean correct) {
+    /**
+     * B58: {@code correctOption} only ever for a question this student has answered, or whose time really ran out
+     * (null otherwise, and then left out of the JSON).
+     */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    public record AnswerResult(String questionId, boolean correct, String correctOption) {
     }
 
     /** {@code results} only when the run's quiz has instant feedback on (B22); otherwise the field is absent. */
@@ -149,6 +162,20 @@ public final class QuizDtos {
 
     public record RunLive(String runId, String status, int laps, int unlockedLap, String lapReleasedAt,
                           String endedAt, boolean answersReleased, String title, int playing,
-                          int finishedCurrentLap, List<RankRow> topTen) {
+                          int finishedCurrentLap, List<RankRow> topTen, List<LiveQuestion> questions,
+                          List<CoachNote> coach) {
+    }
+
+    /** B59: how the class is answering one question of the open lap right now (counts only, never who). */
+    public record LiveQuestion(String questionId, int lap, int position, String text, String correctOption, int served,
+                               int answered, int timedOut, int correct, OptionCounts optionCounts, Integer avgTimeMs,
+                               boolean closed) {
+    }
+
+    public record OptionCounts(int A, int B, int C, int D) {
+    }
+
+    /** B60: one AI coach note; {@code questionId} null for the end-of-quiz summary. */
+    public record CoachNote(String questionId, String text, String createdAt) {
     }
 }

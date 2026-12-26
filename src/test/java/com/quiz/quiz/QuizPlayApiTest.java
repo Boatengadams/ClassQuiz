@@ -50,6 +50,8 @@ class QuizPlayApiTest extends MariaDbTestBase {
     @Autowired JwtService jwt;
     @Autowired ObjectMapper mapper;
     @Autowired RankingService ranking;
+    @Autowired RunControlService control;
+    @Autowired com.quiz.ai.CoachRepository coachRepository;
     @LocalServerPort int port;
 
     String admin;
@@ -522,6 +524,88 @@ class QuizPlayApiTest extends MariaDbTestBase {
         send(post("/quizzes"), lecturer, body).andExpect(status().isBadRequest());
     }
 
+    // ── B59: live counts per question; B60: the AI coach ──
+
+    @Test
+    void theLecturersLiveViewCountsEachQuestionAsTheClassAnswers() throws Exception {
+        JsonNode session = openWithoutStarting(createQuiz(quizBody(false, null, 2, 0, "ready")).get("id").asString());
+        String runId = session.get("runId").asString();
+        String ama = checkedIn(session, prefix + "91", "Ama Mensah");
+        String kofi = checkedIn(session, prefix + "92", "Kofi Asante");
+        assertThat(control.live(Long.parseLong(runId)).questions()).isEmpty();   // not started yet
+        send(post("/quiz-runs/" + runId + "/start"), lecturer, Map.of()).andExpect(status().isOk());
+        List<String> amaIds = lapIds(ama, runId, 1);
+        List<String> kofiIds = lapIds(kofi, runId, 1);
+        servedSecondsAgo(runId, ama, 1, 10);
+        servedSecondsAgo(runId, kofi, 1, 10);
+        answer(ama, runId, List.of(ans(amaIds.get(0), "A", 4000)));
+        answer(kofi, runId, List.of(ans(kofiIds.get(0), "C", 6000)));
+
+        var questions = control.live(Long.parseLong(runId)).questions();
+        assertThat(questions).hasSize(2);
+        var first = questions.get(0);
+        assertThat(first.position()).isEqualTo(1);
+        assertThat(first.correctOption()).isEqualTo("A");
+        assertThat(first.served()).isEqualTo(2);
+        assertThat(first.answered()).isEqualTo(2);
+        assertThat(first.correct()).isEqualTo(1);
+        assertThat(first.optionCounts().A()).isEqualTo(1);
+        assertThat(first.optionCounts().C()).isEqualTo(1);
+        // the server's own clock: 10 s after serving, a claim may take at most 2.5 s off
+        assertThat(first.avgTimeMs()).isBetween(7_000, 10_000);
+        assertThat(first.closed()).isTrue();
+        assertThat(questions.get(1).answered()).isZero();
+        assertThat(questions.get(1).closed()).isFalse();
+        // counts only: no names anywhere in the live questions
+        assertThat(mapper.writeValueAsString(questions)).doesNotContain("Ama", "Kofi");
+    }
+
+    @Test
+    void theCoachWritesOneNotePerClosedQuestionAndASummaryAtTheEndFromCountsOnly() throws Exception {
+        Map<String, Object> body = quizBody(false, null, 2, 0, "ready");
+        body.put("aiCoach", "both");
+        JsonNode quiz = createQuiz(body);
+        assertThat(quiz.get("aiCoach").asString()).isEqualTo("both");
+        JsonNode session = openWithQuiz(quiz.get("id").asString());
+        String runId = session.get("runId").asString();
+        String ama = checkedIn(session, prefix + "93", "Ama Mensah");
+        List<String> ids = lapIds(ama, runId, 1);
+        servedSecondsAgo(runId, ama, 1, 10);
+        answer(ama, runId, List.of(ans(ids.get(0), "B", 4000)));
+
+        List<String> prompts = new ArrayList<>();
+        com.quiz.ai.QuestionGenerator stub = new com.quiz.ai.QuestionGenerator() {
+            public String provider() { return "claude"; }
+            public String model() { return "stub"; }
+            public boolean configured() { return true; }
+            public String generate(Prompt prompt) {
+                prompts.add(prompt.user());
+                return "**Most chose B.** Try a market stall example.";
+            }
+        };
+        com.quiz.ai.CoachService coach = new com.quiz.ai.CoachService(coachRepository, stub,
+                java.time.Clock.systemUTC(), 300);
+        assertThat(coach.run(java.time.Instant.now())).isEqualTo(1);   // question 1 closed (everyone answered)
+        assertThat(coach.run(java.time.Instant.now())).isZero();      // question 2 is still open; no summary yet
+        var notes = control.live(Long.parseLong(runId)).coach();
+        assertThat(notes).hasSize(1);
+        assertThat(notes.getFirst().questionId()).isEqualTo(ids.get(0));
+        assertThat(notes.getFirst().text()).isEqualTo("Most chose B. Try a market stall example.");
+        assertThat(prompts.getFirst()).contains("Right answer: A", "B 1").doesNotContain("Ama", prefix + "93");
+
+        send(post("/quiz-runs/" + runId + "/end"), lecturer, Map.of()).andExpect(status().isOk());
+        coach.run(java.time.Instant.now());   // question 2's lap is over now, but nobody answered it: no note
+        coach.run(java.time.Instant.now());   // the summary
+        notes = control.live(Long.parseLong(runId)).coach();
+        assertThat(notes).hasSize(2);
+        assertThat(notes.getFirst().questionId()).isNull();
+        // the coach's own allowance: at the limit nothing more is written
+        com.quiz.ai.CoachService capped = new com.quiz.ai.CoachService(coachRepository, stub,
+                java.time.Clock.systemUTC(), 0);
+        jdbc.update("DELETE FROM run_coach_notes WHERE run_id = ?", Long.parseLong(runId));
+        assertThat(capped.run(java.time.Instant.now())).isZero();
+    }
+
     // ── B51: late answers ──
 
     @Test
@@ -944,7 +1028,7 @@ class QuizPlayApiTest extends MariaDbTestBase {
     }
 
     @Test
-    void withInstantFeedbackTheAckSaysRightOrWrongAndNothingElse() throws Exception {
+    void withInstantFeedbackTheAckSaysRightOrWrongAndTheRightLetterOfAnsweredQuestionsOnly() throws Exception {
         Map<String, Object> body = quizBody(false, null, 4, 0, "ready");
         body.put("instantFeedback", true);
         JsonNode session = openWithQuiz(createQuiz(body).get("id").asString());
@@ -960,43 +1044,62 @@ class QuizPlayApiTest extends MariaDbTestBase {
         assertThat(right.get("results").size()).isEqualTo(1);
         assertThat(right.get("results").get(0).get("questionId").asString()).isEqualTo(ids.get(0));
         assertThat(right.get("results").get(0).get("correct").asBoolean()).isTrue();
+        assertThat(right.get("results").get(0).get("correctOption").asString()).isEqualTo("A");
 
-        // wrong, and a timeout in the same request: the timeout is acknowledged but has no result
+        // B58: wrong, and a timeout sent long before its 30 s could run out: both get a result, but only the
+        // answered one shows the right letter (an instant timeout can't collect the key)
         answeredSecondsAgo(runId, 5);
         JsonNode mixed = answer(s, runId, List.of(ans(ids.get(1), "C", 1500), ans(ids.get(2), null, null)));
         acks.add(mixed);
         assertThat(mixed.get("acknowledged").size()).isEqualTo(2);
-        assertThat(mixed.get("results").size()).isEqualTo(1);
-        assertThat(mixed.get("results").get(0).get("questionId").asString()).isEqualTo(ids.get(1));
+        assertThat(mixed.get("results").size()).isEqualTo(2);
         assertThat(mixed.get("results").get(0).get("correct").asBoolean()).isFalse();
+        assertThat(mixed.get("results").get(0).get("correctOption").asString()).isEqualTo("A");
+        assertThat(mixed.get("results").get(1).get("questionId").asString()).isEqualTo(ids.get(2));
+        assertThat(mixed.get("results").get(1).get("correct").asBoolean()).isFalse();
+        assertThat(mixed.get("results").get(1).has("correctOption")).isFalse();
 
-        // repeats get the stored mark, whatever they send now; a stored timeout still has no result
+        // a real timeout, its 30 s run out on the server: the right letter shows
+        answeredSecondsAgo(runId, 31);
+        JsonNode real = answer(s, runId, List.of(ans(ids.get(3), null, null)));
+        acks.add(real);
+        assertThat(real.get("results").get(0).get("correct").asBoolean()).isFalse();
+        assertThat(real.get("results").get(0).get("correctOption").asString()).isEqualTo("A");
+
+        // repeats get the stored mark, whatever they send now
         JsonNode repeat = answer(s, runId, List.of(ans(ids.get(0), "D", 1500), ans(ids.get(1), "A", 1500),
                 ans(ids.get(2), "A", 1500)));
         acks.add(repeat);
         assertThat(repeat.get("acknowledged").size()).isEqualTo(3);
-        assertThat(repeat.get("results").size()).isEqualTo(2);
-        assertThat(repeat.get("results").get(0).get("questionId").asString()).isEqualTo(ids.get(0));
+        assertThat(repeat.get("results").size()).isEqualTo(3);
         assertThat(repeat.get("results").get(0).get("correct").asBoolean()).isTrue();
-        assertThat(repeat.get("results").get(1).get("questionId").asString()).isEqualTo(ids.get(1));
         assertThat(repeat.get("results").get(1).get("correct").asBoolean()).isFalse();
+        assertThat(repeat.get("results").get(2).get("correct").asBoolean()).isFalse();
+        // the early timeout stays early: a repeat still doesn't show its letter
+        assertThat(repeat.get("results").get(2).has("correctOption")).isFalse();
         assertThat(repeat.get("ranking").get("own").get("correct").asInt()).isEqualTo(1);
 
-        // a lone timeout: the list is there (the setting is on) and empty
-        answeredSecondsAgo(runId, 5);
-        JsonNode timeout = answer(s, runId, List.of(ans(ids.get(3), null, null)));
-        acks.add(timeout);
-        assertThat(timeout.get("results").isArray()).isTrue();
-        assertThat(timeout.get("results").size()).isZero();
-
-        // no ack ever carries the correct letter, the options or the explanation
+        // no ack carries the options or the explanation
         for (JsonNode ack : acks) {
             assertThat(fieldNames(ack)).containsExactlyInAnyOrder("acknowledged", "results", "ranking");
-            ack.get("results").forEach(r ->
-                    assertThat(fieldNames(r)).containsExactlyInAnyOrder("questionId", "correct"));
-            assertThat(ack.toString()).doesNotContain("correctOption", "correctAnswer", "explanation",
-                    "Because of demand", "Raise prices", "options");
+            ack.get("results").forEach(r -> assertThat(fieldNames(r)).containsAnyOf("questionId"));
+            assertThat(ack.toString()).doesNotContain("correctAnswer", "explanation", "Because of demand",
+                    "Raise prices", "options");
         }
+    }
+
+    @Test
+    void anInstantBatchOfTimeoutsGetsNoRightLetters() throws Exception {
+        Map<String, Object> body = quizBody(false, null, 3, 0, "ready");
+        body.put("instantFeedback", true);
+        JsonNode session = openWithQuiz(createQuiz(body).get("id").asString());
+        String runId = session.get("runId").asString();
+        String s = checkedIn(session, prefix + "84", "Yaw Harvest");
+        List<String> ids = lapIds(s, runId, 1);
+        JsonNode ack = answer(s, runId, List.of(ans(ids.get(0), null, null), ans(ids.get(1), null, null),
+                ans(ids.get(2), null, null)));
+        assertThat(ack.get("results").size()).isEqualTo(3);
+        ack.get("results").forEach(r -> assertThat(r.has("correctOption")).isFalse());
     }
 
     @Test

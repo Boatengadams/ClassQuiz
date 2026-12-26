@@ -312,15 +312,23 @@ public class AuthService {
     User studentUser(Student student, boolean passkeyVerified) {
         String name = student.displayName() == null ? student.indexNumber() : student.displayName();
         return new User(String.valueOf(student.id()), name, "STUDENT", null, student.indexNumber(), passkeyVerified,
-                passkeyCount.of(student.id()), student.haptics(), null, null, student.consentVersion())
+                passkeyCount.of(student.id()), student.haptics(), null, null, student.consentVersion(), student.sound())
                 .withShareUsage(analytics.shareUsage(OWNER_STUDENT, student.id()));
     }
 
     /** B22: the signed-in student's own vibration setting. Only ever the caller's row. */
     @Transactional
-    public User updateStudentSettings(long studentId, boolean passkeyVerified, boolean haptics) {
+    public User updateStudentSettings(long studentId, boolean passkeyVerified, Boolean haptics, Boolean sound) {
         studentMe(studentId, passkeyVerified);
-        students.setHaptics(studentId, haptics);
+        if (haptics == null && sound == null) {
+            throw ApiException.badRequest("validation_failed", "Send at least one setting.");
+        }
+        if (haptics != null) {
+            students.setHaptics(studentId, haptics);
+        }
+        if (sound != null) {
+            students.setSound(studentId, sound);
+        }
         return studentMe(studentId, passkeyVerified);
     }
 

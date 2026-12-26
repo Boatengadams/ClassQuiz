@@ -116,4 +116,19 @@ class StudentSettingsApiTest extends MariaDbTestBase {
         set(bearer(mine, true), "{\"haptics\":\"loud\"}").andExpect(status().isBadRequest());
         assertThat(stored(mine)).isTrue();
     }
+
+    @Test
+    void b58SoundIsOnUntilTheStudentSwitchesItOffAndEachSettingChangesAlone() throws Exception {
+        mvc.perform(get("/auth/me").header("Authorization", bearer(mine, true)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.sound").value(true));
+        set(bearer(mine, true), "{\"sound\":false}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.sound").value(false)).andExpect(jsonPath("$.haptics").value(true));
+        set(bearer(mine, true), "{\"haptics\":false}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.sound").value(false)).andExpect(jsonPath("$.haptics").value(false));
+        set(bearer(mine, true), "{}").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("validation_failed"));
+        mvc.perform(get("/auth/me").header("Authorization", TestAuth.bearer(jwt,
+                TestAuth.createLecturer(jdbc, TestAuth.uniqueEmail("b58"), "pw-123456789"), "LECTURER")))
+                .andExpect(jsonPath("$.sound").doesNotExist());
+    }
 }

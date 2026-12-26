@@ -72,17 +72,19 @@ public class QuizRepository {
 
     private static final String SUMMARY_SELECT = """
             SELECT q.id, q.course_id, c.code AS course_code, q.title, q.status, q.randomise, q.instant_feedback,
-                   q.lap_mode, q.default_seconds,
+                   q.lap_mode, q.ai_coach, q.default_seconds,
                    q.version, q.updated_at
             FROM quizzes q JOIN courses c ON c.id = q.course_id""";
 
     private record Head(long id, long courseId, String courseCode, String title, String status, boolean randomise,
-                        boolean instantFeedback, String lapMode, int defaultSeconds, int version, String updatedAt) {
+                        boolean instantFeedback, String lapMode, String aiCoach, int defaultSeconds, int version,
+                        String updatedAt) {
     }
 
     private static final RowMapper<Head> HEAD = (rs, n) -> new Head(rs.getLong("id"), rs.getLong("course_id"),
             rs.getString("course_code"), rs.getString("title"), rs.getString("status"), rs.getBoolean("randomise"),
-            rs.getBoolean("instant_feedback"), rs.getString("lap_mode"), rs.getInt("default_seconds"), rs.getInt("version"), rs.getTimestamp("updated_at").toInstant().toString());
+            rs.getBoolean("instant_feedback"), rs.getString("lap_mode"), rs.getString("ai_coach"),
+            rs.getInt("default_seconds"), rs.getInt("version"), rs.getTimestamp("updated_at").toInstant().toString());
 
     /** {@code lecturerId} null for an admin, else the courses that lecturer teaches. Most recently updated first. */
     public List<QuizSummary> list(Long lecturerId, Long courseId) {
@@ -113,7 +115,8 @@ public class QuizRepository {
         int questions = laps.stream().mapToInt(LapSummary::questionCount).sum();
         int approved = laps.stream().mapToInt(LapSummary::approvedCount).sum();
         return new QuizSummary(String.valueOf(h.id()), String.valueOf(h.courseId()), h.courseCode(), h.title(),
-                h.status(), h.randomise(), h.instantFeedback(), h.lapMode(), laps, questions, questions - approved,
+                h.status(), h.randomise(), h.instantFeedback(), h.lapMode(), h.aiCoach(), laps, questions,
+                questions - approved,
                 h.updatedAt());
     }
 
@@ -136,7 +139,8 @@ public class QuizRepository {
                     q.lap(), q.position(), q.topic(), q.text(), q.options(), q.correct(), q.explanation(), q.seconds(),
                     q.status(), q.aiGenerated())).toList();
             return new QuizDtos.Quiz(s.id(), s.courseId(), s.courseCode(), s.title(), s.status(), s.randomise(),
-                    s.instantFeedback(), s.lapMode(), s.laps(), s.questionCount(), s.draftCount(), s.updatedAt(),
+                    s.instantFeedback(), s.lapMode(), s.aiCoach(), s.laps(), s.questionCount(), s.draftCount(),
+                    s.updatedAt(),
                     h.defaultSeconds(), h.version(),
                     questions);
         });
@@ -173,6 +177,11 @@ public class QuizRepository {
     /** B56: how laps after the first open (auto or lecturer). */
     public void setLapMode(long quizId, String lapMode) {
         jdbc.update("UPDATE quizzes SET lap_mode = ? WHERE id = ?", lapMode, quizId);
+    }
+
+    /** B60: when the AI coach writes notes (off, questions, end, both). */
+    public void setAiCoach(long quizId, String aiCoach) {
+        jdbc.update("UPDATE quizzes SET ai_coach = ? WHERE id = ?", aiCoach, quizId);
     }
 
     /** Updates the settings if {@code version} still matches; returns false on a stale version. */

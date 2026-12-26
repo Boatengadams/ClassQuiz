@@ -223,7 +223,7 @@ public class RunRepository {
      */
     /** One served question with what the answer path needs; {@code number} is its position in the student's lap. */
     public record Target(long questionId, int lap, int number, String correct, int seconds, Instant servedAt,
-                         Instant lastAnswerAt, boolean answered, String chosen, boolean marked) {
+                         Instant lastAnswerAt, boolean answered, String chosen, boolean marked, Integer timeMs) {
     }
 
     public List<Target> targets(long runId, long studentId) {
@@ -231,7 +231,7 @@ public class RunRepository {
                 SELECT sq.question_id, sq.lap, sq.number, q.correct_option, q.seconds, sl.served_at,
                        (SELECT MAX(a2.received_at) FROM run_answers a2 WHERE a2.run_id = sq.run_id
                           AND a2.student_id = sq.student_id AND a2.lap = sq.lap) AS last_answer_at,
-                       a.question_id IS NOT NULL AS answered, a.chosen, a.correct AS marked
+                       a.question_id IS NOT NULL AS answered, a.chosen, a.correct AS marked, a.time_ms
                 FROM served_questions sq
                 LEFT JOIN run_answers a ON a.run_id = sq.run_id AND a.student_id = sq.student_id
                       AND a.question_id = sq.question_id
@@ -243,7 +243,8 @@ public class RunRepository {
                         rs.getInt("seconds"), rs.getTimestamp("served_at").toInstant(),
                         rs.getTimestamp("last_answer_at") == null ? null
                                 : rs.getTimestamp("last_answer_at").toInstant(),
-                        rs.getBoolean("answered"), rs.getString("chosen"), rs.getBoolean("marked")),
+                        rs.getBoolean("answered"), rs.getString("chosen"), rs.getBoolean("marked"),
+                        (Integer) rs.getObject("time_ms", Integer.class)),
                 runId, studentId);
     }
 
@@ -285,6 +286,42 @@ public class RunRepository {
     }
 
     // ── lecturer live ──
+
+    /** B59: per question of a lap, in quiz order: served, answered, timeouts, right, A–D and average time. */
+    public List<QuizDtos.LiveQuestion> liveQuestions(long runId, long quizId, int lap, boolean lapOver) {
+        return jdbc.query("""
+                SELECT q.id, q.position, q.text, q.correct_option,
+                       (SELECT COUNT(*) FROM served_questions sq WHERE sq.run_id = ? AND sq.question_id = q.id) AS served,
+                       COUNT(a.question_id) AS answered,
+                       COALESCE(SUM(a.question_id IS NOT NULL AND a.chosen IS NULL), 0) AS timed_out,
+                       COALESCE(SUM(a.correct), 0) AS correct,
+                       COALESCE(SUM(a.chosen = 'A'), 0) AS a, COALESCE(SUM(a.chosen = 'B'), 0) AS b,
+                       COALESCE(SUM(a.chosen = 'C'), 0) AS c, COALESCE(SUM(a.chosen = 'D'), 0) AS d,
+                       AVG(a.time_ms) AS avg_time
+                FROM questions q
+                LEFT JOIN run_answers a ON a.run_id = ? AND a.question_id = q.id
+                WHERE q.quiz_id = ? AND q.lap = ? AND q.status = 'approved' AND q.deleted_at IS NULL
+                GROUP BY q.id, q.position, q.text, q.correct_option
+                ORDER BY q.position""", (rs, n) -> {
+            int served = rs.getInt("served");
+            int answered = rs.getInt("answered");
+            Object avg = rs.getObject("avg_time");
+            return new QuizDtos.LiveQuestion(String.valueOf(rs.getLong("id")), lap, rs.getInt("position"),
+                    rs.getString("text"), rs.getString("correct_option"), served, answered, rs.getInt("timed_out"),
+                    rs.getInt("correct"), new QuizDtos.OptionCounts(rs.getInt("a"), rs.getInt("b"), rs.getInt("c"),
+                    rs.getInt("d")), avg == null ? null : (int) Math.round(((Number) avg).doubleValue()),
+                    lapOver || (served > 0 && answered >= served));
+        }, runId, runId, quizId, lap);
+    }
+
+    /** B60: the run's coach notes, newest first. */
+    public List<QuizDtos.CoachNote> coachNotes(long runId) {
+        return jdbc.query("SELECT question_key, text, created_at FROM run_coach_notes WHERE run_id = ? "
+                        + "ORDER BY created_at DESC, id DESC",
+                (rs, n) -> new QuizDtos.CoachNote(rs.getLong("question_key") == 0 ? null
+                        : String.valueOf(rs.getLong("question_key")), rs.getString("text"),
+                        rs.getTimestamp("created_at").toInstant().toString()), runId);
+    }
 
     public int playing(long runId) {
         return jdbc.queryForObject("SELECT COUNT(DISTINCT student_id) FROM served_laps WHERE run_id = ?",
