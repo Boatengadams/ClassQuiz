@@ -4975,6 +4975,16 @@ components:
           description: |
             B56: after the lecturer starts the quiz, the next lap opens on its own (`auto`, the autopilot rule) or
             only when the lecturer opens it (`lecturer`). Left out means `auto`.
+        aiCoach:
+          type: string
+          enum: [off, questions, end, both]
+          default: "off"
+          description: |
+            B60: the AI coach on the lecturer's live screen: a short note after each question closes (`questions`),
+            one summary after the whole quiz (`end`), or both. It reads only the question, its options, the right
+            letter and the class's counts and times, never who answered what, and frames its examples for the
+            course's programme. It has its own monthly allowance per lecturer (300 notes), separate from question
+            generation. Left out means `off`.
         defaultSeconds: { type: integer, minimum: 5, maximum: 300 }
         laps:
           type: array
@@ -5014,6 +5024,7 @@ components:
         randomise: { type: boolean }
         instantFeedback: { type: boolean, description: "Students see right/wrong after each answer." }
         lapMode: { type: string, enum: [auto, lecturer], description: "B56: how laps after the first open." }
+        aiCoach: { type: string, enum: [off, questions, end, both], description: "B60: when the AI coach writes notes." }
         laps:
           type: array
           items: { $ref: "#/components/schemas/LapSummary" }
@@ -5295,6 +5306,44 @@ components:
               type: array
               maxItems: 10
               items: { $ref: "#/components/schemas/RankRow" }
+            questions:
+              type: array
+              description: |
+                B59: the open lap's questions in the quiz's order, with how the class is answering them right now
+                (counts only, never who). Empty before the quiz starts. Each snapshot of the lecture's live stream
+                carries the latest counts; lecturers, admins and the course's TAs see it.
+              items: { $ref: "#/components/schemas/LiveQuestion" }
+            coach:
+              type: array
+              description: |
+                B60: the AI coach's notes for this run, newest first (empty when the quiz's `aiCoach` is `off`). A
+                note appears in a later snapshot a few seconds after its question closes, or after the quiz ends.
+              items: { $ref: "#/components/schemas/CoachNote" }
+    CoachNote:
+      type: object
+      required: [questionId, text, createdAt]
+      properties:
+        questionId: { type: [string, "null"], description: "The question it is about; null for the end-of-quiz summary." }
+        text: { type: string, maxLength: 1200, description: "Plain text: the likely confusion and what to try next, with a real-world example for the class's programme." }
+        createdAt: { type: string, format: date-time }
+    LiveQuestion:
+      type: object
+      required: [questionId, lap, position, text, correctOption, served, answered, timedOut, correct, optionCounts, avgTimeMs, closed]
+      properties:
+        questionId: { type: string }
+        lap: { type: integer, minimum: 1 }
+        position: { type: integer, minimum: 1, description: "The question's place in the quiz (students may see their own order)." }
+        text: { type: string }
+        correctOption: { $ref: "#/components/schemas/OptionLetter" }
+        served: { type: integer, minimum: 0, description: "Students given this question." }
+        answered: { type: integer, minimum: 0, description: "Students who answered it or let its time run out." }
+        timedOut: { type: integer, minimum: 0 }
+        correct: { type: integer, minimum: 0 }
+        optionCounts: { $ref: "#/components/schemas/OptionCounts" }
+        avgTimeMs: { type: [integer, "null"], minimum: 0, description: "Average answer time on the server's clock; null before any answer." }
+        closed:
+          type: boolean
+          description: "Everyone given the question has answered it (or let its time run out), or its lap is over."
 
     # ── AI ──
     AiQuestionsRequest:
