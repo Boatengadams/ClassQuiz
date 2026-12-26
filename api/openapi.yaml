@@ -1364,6 +1364,59 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
+  /admin/settings:
+    get:
+      tags: [Admin]
+      operationId: adminSettings
+      summary: Limits the admin can change without a deploy
+      description: |
+        B63. Admin only. Each setting with its current value, its default (what the server uses when nobody
+        changed it), its allowed range, and who changed it last. Changes take effect within 30 seconds.
+      x-roles: [ADMIN]
+      responses:
+        "200":
+          description: Every setting.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/AppSetting" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /admin/settings/{name}:
+    parameters:
+      - { name: name, in: path, required: true, schema: { $ref: "#/components/schemas/AppSettingName" } }
+    put:
+      tags: [Admin]
+      operationId: updateAdminSetting
+      summary: Change one setting (with a reason)
+      description: |
+        B63. Admin only. The value must be inside the setting's range. Audited (`settings.changed`) with the old
+        and new values and the reason. Send the default to undo a change.
+      x-roles: [ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AppSettingUpdate" }
+      responses:
+        "200":
+          description: The setting now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppSetting" }
+        "400":
+          description: "`validation_failed`, `setting_out_of_range` (`details.min`, `details.max`)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "`setting_not_found`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /admin/students:
     get:
       tags: [Admin]
@@ -4346,6 +4399,30 @@ components:
           type: object
           additionalProperties: true
           description: WebAuthn `AuthenticationResponseJSON` from `startAuthentication`.
+    AppSettingName:
+      type: string
+      enum: [checkin_max_accuracy_m, checkin_flag_accuracy_m, checkin_max_failures, checkin_last_minute_s,
+             lecture_default_window_min, code_default_rotate_s, quiz_lap_grace_s, quiz_idle_end_min,
+             ai_monthly_cap, ai_coach_monthly]
+    AppSetting:
+      type: object
+      required: [name, label, unit, value, defaultValue, min, max]
+      properties:
+        name: { $ref: "#/components/schemas/AppSettingName" }
+        label: { type: string }
+        unit: { type: string, description: "m, s, min, tries or a count." }
+        value: { type: integer }
+        defaultValue: { type: integer }
+        min: { type: integer }
+        max: { type: integer }
+        updatedAt: { type: [string, "null"], format: date-time }
+        updatedBy: { type: [string, "null"], description: "The admin's display name." }
+    AppSettingUpdate:
+      type: object
+      required: [value, reason]
+      properties:
+        value: { type: integer }
+        reason: { type: string, minLength: 3, maxLength: 300 }
     ActivityRow:
       type: object
       required: [id, at, actorType, action]
