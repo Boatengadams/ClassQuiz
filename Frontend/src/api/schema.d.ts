@@ -395,7 +395,7 @@ export interface paths {
         };
         get?: never;
         /**
-         * Change the signed-in student's own settings (vibration)
+         * Change the signed-in student's own settings (vibration, sound)
          * @description Only the caller's own settings; there is no student ID to pass.
          */
         put: operations["updateMySettings"];
@@ -2318,6 +2318,8 @@ export interface components {
             passkeyCount?: number;
             /** @description Students only. Whether the app may vibrate the phone (default true). */
             haptics?: boolean;
+            /** @description Students only (B58). Whether the quiz plays short sounds (default true). */
+            sound?: boolean;
             /** @description Teaching assistants only (B46). The lecturer they work under. */
             lecturerName?: string;
             /** @description B41. Whether this account's devices send usage events (default true). */
@@ -2539,8 +2541,11 @@ export interface components {
             lastAt: string;
             active: boolean;
         };
+        /** @description Each setting left out stays as it is. */
         StudentSettings: {
-            haptics: boolean;
+            haptics?: boolean;
+            /** @description B58: short sounds in the quiz (default true). */
+            sound?: boolean;
         };
         AuthResponse: {
             /** @description Access JWT. Keep it in memory only. */
@@ -3246,8 +3251,8 @@ export interface components {
             /** @description Each student gets their own stable question order within each lap. */
             randomise: boolean;
             /**
-             * @description Tell each student whether their answer was right as soon as it is stored (`AnswerAck.results`). Never
-             *     the correct option. Left out means false.
+             * @description Tell each student whether their answer was right as soon as it is stored (`AnswerAck.results`), and
+             *     (B58) the right letter of that question. Left out means false.
              * @default false
              */
             instantFeedback: boolean;
@@ -3258,6 +3263,16 @@ export interface components {
              * @enum {string}
              */
             lapMode: "auto" | "lecturer";
+            /**
+             * @description B60: the AI coach on the lecturer's live screen: a short note after each question closes (`questions`),
+             *     one summary after the whole quiz (`end`), or both. It reads only the question, its options, the right
+             *     letter and the class's counts and times, never who answered what, and frames its examples for the
+             *     course's programme. It has its own monthly allowance per lecturer (300 notes), separate from question
+             *     generation. Left out means `off`.
+             * @default off
+             * @enum {string}
+             */
+            aiCoach: "off" | "questions" | "end" | "both";
             defaultSeconds: number;
             /** @description One entry per lap, laps 1..n with no gaps. */
             laps: components["schemas"]["LapSetting"][];
@@ -3288,6 +3303,11 @@ export interface components {
              * @enum {string}
              */
             lapMode?: "auto" | "lecturer";
+            /**
+             * @description B60: when the AI coach writes notes.
+             * @enum {string}
+             */
+            aiCoach?: "off" | "questions" | "end" | "both";
             laps: components["schemas"]["LapSummary"][];
             questionCount: number;
             draftCount: number;
@@ -3361,7 +3381,9 @@ export interface components {
             /**
              * @description Only when the run's quiz has `instantFeedback` on (read at the time of this request): whether each
              *     answer in this request was marked right, from the stored mark, so a repeat gets the first answer's
-             *     mark. A timeout (null option) is left out. Absent when the setting is off. Never the correct option.
+             *     mark. B58: each result carries the question's `correctOption`, and a timeout (null option) is included
+             *     too (`correct: false`), so a student who ran out of time still sees the right letter (see
+             *     `AnswerResult.correctOption` for when a timeout gets it). Absent when the setting is off.
              */
             results?: components["schemas"]["AnswerResult"][];
             ranking: components["schemas"]["RankingSnapshot"];
@@ -3370,6 +3392,15 @@ export interface components {
             questionId: string;
             /** @description The stored mark. An answer under 300 ms gets no credit, so it is false. */
             correct: boolean;
+            /**
+             * @description B58 (owner's decision, 25 Dec 2026): the right letter, so the app can show it at once. Only in the ack of
+             *     an answer that is now stored, only when the quiz has instant feedback on. The answer key never ships
+             *     with a lap; a student only ever learns the right letter of a question they have already answered. A
+             *     timeout (null option) gets it only once that question's time has really run out on the server's clock
+             *     (since the student's previous answer in the lap, or the lap's start, less 2.5 s for the network), so
+             *     sending timeouts at once can't collect the key; an early timeout's result has no `correctOption`.
+             */
+            correctOption?: components["schemas"]["OptionLetter"];
         };
         RankRow: {
             rank: number;
@@ -3485,6 +3516,44 @@ export interface components {
             /** @description Students who answered all of the unlocked lap. */
             finishedCurrentLap: number;
             topTen: components["schemas"]["RankRow"][];
+            /**
+             * @description B59: the open lap's questions in the quiz's order, with how the class is answering them right now
+             *     (counts only, never who). Empty before the quiz starts. Each snapshot of the lecture's live stream
+             *     carries the latest counts; lecturers, admins and the course's TAs see it.
+             */
+            questions?: components["schemas"]["LiveQuestion"][];
+            /**
+             * @description B60: the AI coach's notes for this run, newest first (empty when the quiz's `aiCoach` is `off`). A
+             *     note appears in a later snapshot a few seconds after its question closes, or after the quiz ends.
+             */
+            coach?: components["schemas"]["CoachNote"][];
+        };
+        CoachNote: {
+            /** @description The question it is about; null for the end-of-quiz summary. */
+            questionId: string | null;
+            /** @description Plain text: the likely confusion and what to try next, with a real-world example for the class's programme. */
+            text: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        LiveQuestion: {
+            questionId: string;
+            lap: number;
+            /** @description The question's place in the quiz (students may see their own order). */
+            position: number;
+            text: string;
+            correctOption: components["schemas"]["OptionLetter"];
+            /** @description Students given this question. */
+            served: number;
+            /** @description Students who answered it or let its time run out. */
+            answered: number;
+            timedOut: number;
+            correct: number;
+            optionCounts: components["schemas"]["OptionCounts"];
+            /** @description Average answer time on the server's clock; null before any answer. */
+            avgTimeMs: number | null;
+            /** @description Everyone given the question has answered it (or let its time run out), or its lap is over. */
+            closed: boolean;
         };
         AiQuestionsRequest: {
             /** @description The quiz the drafts are saved into. Its course scopes the prompt. */
