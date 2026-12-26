@@ -117,6 +117,11 @@ public class QuizService {
             }
             ids.add(id);
         }
+        // B65: AI-written questions a TA wants to serve still need their lecturer's approval
+        if (!me.admin() && quizzes.isAssistant(me.id()) && quizzes.anyAiGenerated(ids)) {
+            throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "ai_needs_lecturer",
+                    "Your lecturer approves AI-written questions.");
+        }
         quizzes.approve(owner.quizId(), ids);
         quizzes.touch(owner.quizId());
         return quizzes.quiz(owner.quizId()).orElseThrow();

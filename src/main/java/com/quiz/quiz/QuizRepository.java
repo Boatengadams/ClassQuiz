@@ -263,4 +263,20 @@ public class QuizRepository {
         jdbc.update("DELETE FROM questions WHERE quiz_id = ?", quizId);
         jdbc.update("DELETE FROM quizzes WHERE id = ?", quizId);
     }
+
+    /** B65: whether this staff account is a teaching assistant. */
+    public boolean isAssistant(long staffId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM lecturers WHERE id = ? "
+                + "AND role = 'TA')", Boolean.class, staffId));
+    }
+
+    /** B65: whether any of these questions was written by the AI. */
+    public boolean anyAiGenerated(List<Long> questionIds) {
+        if (questionIds.isEmpty()) {
+            return false;
+        }
+        String marks = String.join(",", java.util.Collections.nCopies(questionIds.size(), "?"));
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM questions WHERE id IN ("
+                + marks + ") AND ai_generated = TRUE)", Boolean.class, questionIds.toArray()));
+    }
 }

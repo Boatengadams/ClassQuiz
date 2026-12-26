@@ -22,15 +22,15 @@ public class AssistantRepository {
 
     /** An active TA account (never the password hash). */
     public record AssistantRow(long id, String name, String email, long lecturerId, String lecturerName,
-                               Instant createdAt) {
+                               Instant createdAt, boolean mayExport) {
     }
 
     private static final RowMapper<AssistantRow> ROW = (rs, n) -> new AssistantRow(
             rs.getLong("id"), rs.getString("display_name"), rs.getString("email"), rs.getLong("lecturer_id"),
-            rs.getString("lecturer_name"), rs.getTimestamp("created_at").toInstant());
+            rs.getString("lecturer_name"), rs.getTimestamp("created_at").toInstant(), rs.getBoolean("may_export"));
 
     private static final String SELECT = "SELECT t.id, t.display_name, t.email, t.lecturer_id, "
-            + "o.display_name AS lecturer_name, t.created_at FROM lecturers t JOIN lecturers o ON o.id = t.lecturer_id "
+            + "o.display_name AS lecturer_name, t.created_at, t.may_export FROM lecturers t JOIN lecturers o ON o.id = t.lecturer_id "
             + "WHERE t.role = 'TA' AND t.disabled_at IS NULL ";
 
     private final JdbcTemplate jdbc;
@@ -99,5 +99,10 @@ public class AssistantRepository {
                     String.valueOf(rs.getLong("id")), rs.getString("code"), rs.getString("title")));
         }, ids.toArray());
         return out;
+    }
+
+    /** B65: the lecturer's switch for whether this TA may download attendance exports. */
+    public void setMayExport(long taId, boolean mayExport) {
+        jdbc.update("UPDATE lecturers SET may_export = ? WHERE id = ? AND role = 'TA'", mayExport, taId);
     }
 }

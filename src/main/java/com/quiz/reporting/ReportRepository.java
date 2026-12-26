@@ -151,4 +151,10 @@ class ReportRepository {
                 WHERE created_at < ? AND (lat IS NOT NULL OR lng IS NOT NULL OR accuracy_m IS NOT NULL
                                           OR inside_venue IS NOT NULL)""", Timestamp.from(before));
     }
+
+    /** B65: true for a teaching assistant whose lecturer hasn't let them export. */
+    public boolean isAssistantWithoutExport(long staffId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM lecturers WHERE id = ? "
+                + "AND role = 'TA' AND may_export = FALSE)", Boolean.class, staffId));
+    }
 }

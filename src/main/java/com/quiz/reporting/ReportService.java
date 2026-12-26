@@ -62,6 +62,11 @@ class ReportService {
                     "Choose an end date on or after the start date, at most " + MAX_RANGE_DAYS + " days later.");
         }
         CourseRef course = ownedCourse(me, courseId);
+        // B65: a teaching assistant exports only when their lecturer has switched it on
+        if (!me.admin() && repo.isAssistantWithoutExport(me.id())) {
+            throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "export_not_allowed",
+                    "Your lecturer hasn't let you download exports. Ask them to switch it on.");
+        }
         List<Session> sessions = repo.sessions(course.id(), from.atStartOfDay().toInstant(ZoneOffset.UTC),
                 to.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC));
         List<Student> students = repo.register(course.id());

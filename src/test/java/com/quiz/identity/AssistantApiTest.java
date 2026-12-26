@@ -203,6 +203,13 @@ class AssistantApiTest extends MariaDbTestBase {
                 .andExpect(status().isCreated());
         mvc.perform(get("/quizzes").param("courseId", String.valueOf(ticked)).header("Authorization", ta))
                 .andExpect(status().isOk());
+        // B65: exports wait for the lecturer's switch
+        mvc.perform(get("/reports/attendance").param("courseId", String.valueOf(ticked)).param("from", "2026-01-01")
+                        .param("to", "2026-12-31").param("format", "csv").header("Authorization", ta))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("export_not_allowed"));
+        mvc.perform(put("/assistants/" + taId + "/export").header("Authorization", lecturer)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"mayExport\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.mayExport").value(true));
         mvc.perform(get("/reports/attendance").param("courseId", String.valueOf(ticked)).param("from", "2026-01-01")
                         .param("to", "2026-12-31").param("format", "csv").header("Authorization", ta))
                 .andExpect(status().isOk());
@@ -234,6 +241,49 @@ class AssistantApiTest extends MariaDbTestBase {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE action = 'lecture_session.open' "
                 + "AND actor_type = 'TA' AND actor_id = ? AND JSON_VALUE(details, '$.lecturerId') = ?", Integer.class,
                 String.valueOf(taId), String.valueOf(lecturerId))).isOne();
+    }
+
+    @Test
+    void onlyTheTasOwnLecturerSetsTheExportSwitchAndItIsAudited() throws Exception {
+        long taId = assistant(TestAuth.uniqueEmail("b65e"));
+        mvc.perform(put("/assistants/" + taId + "/export").header("Authorization", otherLecturer)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"mayExport\":true}"))
+                .andExpect(status().isNotFound());
+        mvc.perform(put("/assistants/" + taId + "/export").header("Authorization", taBearer(taId))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"mayExport\":true}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(put("/assistants/" + taId + "/export").header("Authorization", lecturer)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"mayExport\":false}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.mayExport").value(false));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE action = 'assistant.export' AND target = ?",
+                Integer.class, "lecturer:" + taId)).isEqualTo(1);
+    }
+
+    @Test
+    void aTaCantApproveAiWrittenQuestionsButCanApproveTheirOwn() throws Exception {
+        long taId = assistant(TestAuth.uniqueEmail("b65a"));
+        String ta = taBearer(taId);
+        Map<String, Object> q = new java.util.HashMap<>(Map.of("lap", 1, "text", "A pricing case", "options",
+                List.of("A", "B", "C", "D"), "correct", "A", "seconds", 30));
+        JsonNode quiz = json(mvc.perform(post("/quizzes").header("Authorization", ta)
+                .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of(
+                        "courseId", String.valueOf(ticked), "title", "TA quiz " + prefix, "status", "draft",
+                        "randomise", false, "defaultSeconds", 30, "laps", List.of(Map.of("lap", 1)),
+                        "questions", List.of(q, q))))).andExpect(status().isCreated()));
+        String first = quiz.get("questions").get(0).get("id").asString();
+        String second = quiz.get("questions").get(1).get("id").asString();
+        jdbc.update("UPDATE questions SET ai_generated = TRUE, status = 'draft' WHERE id = ?", Long.parseLong(first));
+        jdbc.update("UPDATE questions SET status = 'draft' WHERE id = ?", Long.parseLong(second));
+        String path = "/quizzes/" + quiz.get("id").asString() + "/questions/approve";
+        mvc.perform(post(path).header("Authorization", ta).contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of("questionIds", List.of(first)))))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ai_needs_lecturer"));
+        mvc.perform(post(path).header("Authorization", ta).contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of("questionIds", List.of(second)))))
+                .andExpect(status().isOk());
+        mvc.perform(post(path).header("Authorization", lecturer).contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of("questionIds", List.of(first)))))
+                .andExpect(status().isOk());
     }
 
     @Test

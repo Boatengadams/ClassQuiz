@@ -34,7 +34,7 @@ public class AssistantService {
     }
 
     public record Assistant(String id, String name, String email, Lecturer lecturer, List<CourseRef> courses,
-                            String createdAt) {
+                            boolean mayExport, String createdAt) {
     }
 
     public record AssistantInvite(String id, String email, List<CourseRef> courses, String createdAt,
@@ -134,6 +134,16 @@ public class AssistantService {
         return views(List.of(ta)).getFirst();
     }
 
+    /** B65: their lecturer lets a TA download attendance exports, or not. */
+    @Transactional
+    public Assistant setMayExport(long lecturerId, String assistantId, boolean mayExport) {
+        AssistantRow ta = own(lecturerId, assistantId);
+        assistants.setMayExport(ta.id(), mayExport);
+        audit.record(new Actor("LECTURER", String.valueOf(lecturerId)), "assistant.export", "lecturer:" + ta.id(),
+                null, Map.of("mayExport", mayExport));
+        return views(List.of(assistants.find(ta.id()).orElseThrow())).getFirst();
+    }
+
     /** The lecturer removes one of their own TAs. */
     @Transactional
     public void remove(long lecturerId, String assistantId) {
@@ -187,7 +197,7 @@ public class AssistantService {
         Map<Long, List<CourseRef>> courses = assistants.courses(rows.stream().map(AssistantRow::id).toList());
         return rows.stream().map(r -> new Assistant(String.valueOf(r.id()), r.name(), r.email(),
                 new Lecturer(String.valueOf(r.lecturerId()), r.lecturerName()),
-                courses.getOrDefault(r.id(), List.of()), r.createdAt().toString())).toList();
+                courses.getOrDefault(r.id(), List.of()), r.mayExport(), r.createdAt().toString())).toList();
     }
 
     private static java.util.Optional<Long> parse(String id) {

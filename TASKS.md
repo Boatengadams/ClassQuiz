@@ -2104,7 +2104,7 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
 
 
 ## B65 – TA: phone approvals, live board, export switch
-- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed
+- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** done
 - **Depends on:** B59, B61.
 - **May change:** `api/openapi.yaml` (contract commit), `src/main/java/com/quiz/identity/AssistantService.java`,
   `src/main/java/com/quiz/course/CourseAccess.java`, `src/main/java/com/quiz/reporting/**`, the next free migration,
@@ -2112,3 +2112,13 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
 - **Done when:** a TA approves phone changes only for students on their ticked courses; sees the live board; exports
   only when their lecturer has switched `mayExport` on for them; AI questions a TA generates stay drafts until the
   lecturer approves; tests for each.
+- **Notes:**
+  - `lecturers.may_export` (V30, off by default); `PUT /assistants/{id}/export` by the TA's own lecturer (audited
+    `assistant.export`); `Assistant.mayExport`. A TA without it gets `403 export_not_allowed` from
+    `/reports/attendance` (the B46 test now switches it on first).
+  - A TA can't approve AI-written questions (`403 ai_needs_lecturer`); their own questions they still approve, and
+    the lecturer approves the AI ones.
+  - Already true from B46/B61 and covered by their tests: a TA decides phone changes only for students on their
+    ticked courses (course access counts only live ticks) and sees the lecture's live board (stream ticket).
+  - `AssistantApiTest` (2 new tests plus the updated export check). `./mvnw verify` passes with everything through B65.
+

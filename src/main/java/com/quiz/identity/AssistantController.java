@@ -49,6 +49,16 @@ public class AssistantController {
         return assistants.list(AuthController.lecturerId(jwt));
     }
 
+    public record AssistantExport(@NotNull Boolean mayExport) {
+    }
+
+    /** B65: let one of the caller's assistants download attendance exports, or not. */
+    @PutMapping("/{assistantId}/export")
+    public Assistant setExport(@PathVariable String assistantId, @Valid @RequestBody AssistantExport body,
+                               @AuthenticationPrincipal Jwt jwt) {
+        return assistants.setMayExport(AuthController.lecturerId(jwt), assistantId, body.mayExport());
+    }
+
     @PostMapping("/invites")
     @ResponseStatus(HttpStatus.CREATED)
     public AssistantInviteCreated invite(@Valid @RequestBody AssistantInviteRequest body,
