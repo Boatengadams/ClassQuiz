@@ -896,6 +896,112 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
+  /passkeys/phone-change:
+    get:
+      tags: [Passkeys]
+      operationId: myPhoneChange
+      summary: The signed-in student's latest phone-change request
+      description: B61. Only the caller's own. `null` when they have never asked.
+      x-roles: [STUDENT]
+      responses:
+        "200":
+          description: The latest request, or null.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: "#/components/schemas/PhoneChange" }
+                  - { type: "null" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Passkeys]
+      operationId: requestPhoneChange
+      summary: Ask to move the account to this phone
+      description: |
+        B61 (owner's decision, 25 Dec 2026). From the new phone, after continuing with Google (a Google-only sign-in
+        is enough). The request remembers this browser (the `cq_device` cookie's hash, B52). One open request per
+        student; refused while a lecture on one of the student's registers has check-in open (so a phone can't be
+        swapped mid-lecture). An admin, or a lecturer or TA of one of the student's courses, decides it. Audited.
+      x-roles: [STUDENT]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PhoneChangeRequest" }
+      responses:
+        "201":
+          description: The new request.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PhoneChange" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: "`phone_change_pending` (one is open already), `checkin_open` (a lecture of theirs has check-in open; try after it)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /phone-changes:
+    get:
+      tags: [Passkeys]
+      operationId: listPhoneChanges
+      summary: Phone-change requests the caller may decide
+      description: |
+        B61. An admin sees every request; a lecturer or TA only those of students on the registers of the courses
+        they teach or help on. Newest first.
+      x-roles: [LECTURER, ADMIN, TA]
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [pending, approved, refused, cancelled] } }
+      responses:
+        "200":
+          description: Requests.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/PhoneChange" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /phone-changes/{requestId}/decision:
+    parameters:
+      - { name: requestId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Passkeys]
+      operationId: decidePhoneChange
+      summary: Approve or refuse a phone-change request
+      description: |
+        B61. With a reason, audited (`student.phone_change_approved` / `student.phone_change_refused`). Approving
+        removes the student's passkey, ends every session of theirs and deletes their push subscriptions, so the old
+        phone is signed out everywhere; the new phone then adds its passkey. Another approver's request is `404`.
+      x-roles: [LECTURER, ADMIN, TA]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PhoneChangeDecision" }
+      responses:
+        "200":
+          description: The decided request.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PhoneChange" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "`phone_change_not_found`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "`phone_change_decided` (already approved, refused or cancelled)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /students/me/passkeys:
     get:
       tags: [Passkeys]
@@ -4180,6 +4286,33 @@ components:
           type: object
           additionalProperties: true
           description: WebAuthn `AuthenticationResponseJSON` from `startAuthentication`.
+    PhoneChangeRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, enum: [lost, broken, new_phone, other] }
+        note: { type: [string, "null"], maxLength: 300 }
+    PhoneChangeDecision:
+      type: object
+      required: [approve, reason]
+      properties:
+        approve: { type: boolean }
+        reason: { type: string, minLength: 3, maxLength: 300 }
+    PhoneChange:
+      type: object
+      required: [id, studentId, studentName, indexNumber, reason, status, createdAt]
+      properties:
+        id: { type: string }
+        studentId: { type: string }
+        studentName: { type: string }
+        indexNumber: { type: string }
+        reason: { type: string, enum: [lost, broken, new_phone, other] }
+        note: { type: [string, "null"] }
+        status: { type: string, enum: [pending, approved, refused, cancelled] }
+        createdAt: { type: string, format: date-time }
+        decidedAt: { type: [string, "null"], format: date-time }
+        decidedBy: { type: [string, "null"], description: "The approver's display name." }
+        decisionReason: { type: [string, "null"] }
     Passkey:
       type: object
       required: [id, label, createdAt]
