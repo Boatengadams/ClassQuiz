@@ -121,6 +121,119 @@ class PasskeyAndAdminApiTest extends MariaDbTestBase {
                 "lat", 6.6744, "lng", -1.5725, "accuracy", 10));
     }
 
+    // ── B61: phone-change requests ──
+
+    /** A lecturer who teaches a course whose register has this test's student. */
+    private String lecturerOfTheStudent(String password) {
+        long lecturerId = TestAuth.createLecturer(jdbc, TestAuth.uniqueEmail("b61"), password);
+        String code = "PC" + (System.nanoTime() % 100_000);
+        jdbc.update("INSERT INTO courses (code, title, term, created_by) VALUES (?, 'Phones', '2026/27', ?)", code,
+                lecturerId);
+        TestAuth.teach(jdbc, code);
+        long courseId = jdbc.queryForObject("SELECT id FROM courses WHERE code = ?", Long.class, code);
+        jdbc.update("INSERT INTO register_rows (course_id, name, ref_id, index_number) VALUES (?, 'Kofi Mensah', ?, ?)",
+                courseId, "R" + index, index);
+        return TestAuth.bearer(jwt, lecturerId, "LECTURER");
+    }
+
+    private JsonNode askForNewPhone(Cookie device) throws Exception {
+        return body(json("/passkeys/phone-change", studentBearer, Map.of("reason", "lost", "note", "Phone stolen"),
+                device).andExpect(status().isCreated()));
+    }
+
+    private ResultActions decide(String bearer, String id, boolean approve, String password) throws Exception {
+        Map<String, Object> decision = new java.util.HashMap<>(Map.of("approve", approve, "reason", "Saw ID card"));
+        if (password != null) {
+            decision.put("password", password);
+        }
+        return json("/phone-changes/" + id + "/decision", bearer, decision);
+    }
+
+    @Test
+    void aStudentAsksFromTheNewPhoneAndTheirLecturerApprovesWithTheirPassword() throws Exception {
+        SoftAuthenticator oldKey = registerPasskey("Old phone");
+        String oldRefresh = signInFrom(oldKey, PHONE).andExpect(status().isOk())
+                .andReturn().getResponse().getCookie("cq_refresh").getValue();
+        String lecturer = lecturerOfTheStudent("pw-123456789");
+        String other = TestAuth.bearer(jwt, TestAuth.createLecturer(jdbc, TestAuth.uniqueEmail("b61o"), "pw-123456789"),
+                "LECTURER");
+
+        JsonNode request = askForNewPhone(OTHER_PHONE);
+        assertThat(request.get("status").asString()).isEqualTo("pending");
+        // one open request at a time
+        json("/passkeys/phone-change", studentBearer, Map.of("reason", "lost"), OTHER_PHONE)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("phone_change_pending"));
+        // only staff of the student's courses (or an admin) see and decide it
+        mvc.perform(get("/phone-changes").header("Authorization", other)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/phone-changes").param("status", "pending").header("Authorization", lecturer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].indexNumber").value(index));
+        decide(other, request.get("id").asString(), true, "pw-123456789").andExpect(status().isNotFound());
+        // approving needs the approver's own password
+        decide(lecturer, request.get("id").asString(), true, "wrong-password").andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("password_incorrect"));
+        decide(lecturer, request.get("id").asString(), true, "pw-123456789").andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("approved"));
+        decide(lecturer, request.get("id").asString(), false, null).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("phone_change_decided"));
+
+        // the old phone is signed out everywhere and its passkey is gone
+        mvc.perform(post("/auth/refresh").cookie(new Cookie("cq_refresh", oldRefresh))).andExpect(status().isUnauthorized());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM passkeys WHERE student_id = ?", Integer.class, studentId))
+                .isZero();
+        assertThat(audits("student.phone_change_approved")).isEqualTo(1);
+        // only the asking browser may add the new passkey
+        mvc.perform(post("/passkeys/registration/options").header("Authorization", studentBearer).cookie(PHONE))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("phone_not_approved"));
+        JsonNode options = body(mvc.perform(post("/passkeys/registration/options")
+                .header("Authorization", studentBearer).cookie(OTHER_PHONE)).andExpect(status().isOk()));
+        SoftAuthenticator newKey = new SoftAuthenticator(ORIGIN, "localhost");
+        json("/passkeys/registration", studentBearer, Map.of("ceremonyId", options.get("ceremonyId").asString(),
+                "label", "New phone", "credential", mapper.readTree(newKey.register(
+                        options.at("/publicKey/challenge").asString(), options.at("/publicKey/user/id").asString()))),
+                OTHER_PHONE).andExpect(status().isOk()).andExpect(jsonPath("$.user.passkeyVerified").value(true));
+        // the approval is used up
+        assertThat(jdbc.queryForObject("SELECT consumed_at IS NOT NULL FROM phone_change_requests WHERE id = ?",
+                Boolean.class, Long.parseLong(request.get("id").asString()))).isTrue();
+        mvc.perform(get("/passkeys/phone-change").header("Authorization", studentBearer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("approved"));
+    }
+
+    @Test
+    void noRequestOrApprovalWhileALectureOfTheStudentsHasCheckInOpen() throws Exception {
+        registerPasskey("Old phone");
+        String lecturer = lecturerOfTheStudent("pw-123456789");
+        JsonNode request = askForNewPhone(OTHER_PHONE);
+        long courseId = jdbc.queryForObject("SELECT course_id FROM register_rows WHERE index_number = ?", Long.class,
+                index);
+        long lecturerId = jdbc.queryForObject("SELECT created_by FROM courses WHERE id = ?", Long.class, courseId);
+        jdbc.update("INSERT INTO venues (name, area) VALUES (?, ST_PolygonFromText("
+                + "'POLYGON((-1.573 6.674, -1.572 6.674, -1.572 6.675, -1.573 6.674))', 4326))", "Hall " + index);
+        jdbc.update("INSERT INTO lecture_sessions (course_id, venue_id, code, opened_by, opens_at, closes_at) VALUES "
+                + "(?, (SELECT id FROM venues WHERE name = ?), 'ZZZZZZ', ?, NOW(3) - INTERVAL 1 MINUTE, "
+                + "NOW(3) + INTERVAL 9 MINUTE)", courseId, "Hall " + index, lecturerId);
+        decide(lecturer, request.get("id").asString(), true, "pw-123456789").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("checkin_open"));
+        decide(lecturer, request.get("id").asString(), false, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("refused"));
+        json("/passkeys/phone-change", studentBearer, Map.of("reason", "broken"), OTHER_PHONE)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("checkin_open"));
+        assertThat(audits("student.phone_change_refused")).isEqualTo(1);
+    }
+
+    @Test
+    void anAdminResetClearsAnApprovalWaitingForItsBrowser() throws Exception {
+        registerPasskey("Old phone");
+        JsonNode request = askForNewPhone(OTHER_PHONE);
+        decide(adminBearer, request.get("id").asString(), true, MariaDbTestBase.TEST_ADMIN_PASSWORD)
+                .andExpect(status().isOk());
+        json("/admin/students/" + studentId + "/passkeys/reset", adminBearer,
+                Map.of("password", MariaDbTestBase.TEST_ADMIN_PASSWORD)).andExpect(status().isOk());
+        // any browser may now add the passkey again
+        mvc.perform(post("/passkeys/registration/options").header("Authorization", studentBearer).cookie(PHONE))
+                .andExpect(status().isOk());
+    }
+
     // ── B52: one signed-in phone per student ──
 
     @Test

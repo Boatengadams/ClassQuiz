@@ -2022,7 +2022,7 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
 
 
 ## B61 – Phone-change requests
-- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed
+- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** done
 - **Depends on:** B52 (option b: a second phone is refused).
 - **May change:** `api/openapi.yaml` (contract commit), `src/main/java/com/quiz/identity/**`, the next free migration,
   `src/test/java/com/quiz/identity/**`, this task's Status/Notes
@@ -2030,6 +2030,23 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   or a lecturer or TA of one of the student's courses, approves or refuses with a reason; approval removes the old
   passkey, revokes every refresh token and push subscription, and lets the new phone register; refused while a lecture
   the student is enrolled in has check-in open; every step audited; tests for each role and rule.
+- **Notes:**
+  - Student: `GET/POST /passkeys/phone-change` (under /passkeys, so the `cq_device` cookie comes with it; a Google-only
+    sign-in is enough). Reasons lost/broken/new_phone/other plus an optional note; one open request (a persistent
+    `pending_student` unique column, V28); refused while a lecture on their registers has check-in open; 3 an hour.
+  - Staff: `GET /phone-changes` (admin all; lecturer/TA only students on their courses' registers) and
+    `POST /phone-changes/{id}/decision` with a reason. After the contract's security review: approving needs the
+    approver's own password (`AuthService.confirmPassword`, throttled like sign-in), is refused while check-in is
+    open (checked again under the student's lock), and binds the new passkey to the asking browser for 24 h, once
+    (`403 phone_not_approved` elsewhere). Approval removes the passkey, ends every session and push subscription.
+    An admin reset clears a waiting approval. Everything audited (requested, approved, refused).
+  - Tests in `PasskeyAndAdminApiTest`: full flow with a lecturer, other staff 404, wrong password, already decided,
+    old phone signed out, wrong browser refused, right browser registers, approval used up; check-in open blocks
+    both; an admin reset clears the binding.
+  - Also in this commit (found by the full suite): the coach's 5 s background pass is switched off in tests
+    (`app.ai.coach-tick-ms` = a day in `MariaDbTestBase`), so a stubbed provider in one test is never called for a
+    quiz another test left behind. `./mvnw verify`: 521 tests, the 1 affected rerun and passing.
+
 
 ## B62 – Admin activity log and live monitor API
 - **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed

@@ -130,6 +130,13 @@ public class PasskeyService {
     private final Origin origin;
     private final String rpId;
     private final RefreshTokenRepository refreshTokens;
+    private PhoneChangeService phoneChanges;
+
+    /** B61: set after construction (it shares beans with this service). */
+    @org.springframework.beans.factory.annotation.Autowired
+    void setPhoneChanges(PhoneChangeService phoneChanges) {
+        this.phoneChanges = phoneChanges;
+    }
 
     public PasskeyService(PasskeyRepository passkeys, StudentRepository students, AuthService auth,
                           RateLimiter rateLimiter, AuditService audit, Clock clock,
@@ -170,7 +177,9 @@ public class PasskeyService {
     }
 
     @Transactional
-    public RegistrationOptions registrationOptions(long studentId) {
+    public RegistrationOptions registrationOptions(long studentId, String deviceHash) {
+        // B61: after an approved phone change, only the asking browser may add the new passkey
+        phoneChanges.checkRegistration(studentId, deviceHash);
         Student student = linkedStudent(studentId);
         rateLimiter.check(REGISTRATION_OPTIONS, "student:" + studentId);
         List<StoredPasskey> existing = passkeys.forStudent(studentId);
@@ -199,6 +208,7 @@ public class PasskeyService {
         if (ceremony.studentId() == null || ceremony.studentId() != studentId) {
             throw ceremonyExpired();
         }
+        phoneChanges.checkRegistration(studentId, deviceHash);
         Student student = linkedStudent(studentId);
         RegistrationData data;
         try {
@@ -226,6 +236,7 @@ public class PasskeyService {
         } catch (DuplicateKeyException e) {
             throw invalid(HttpStatus.BAD_REQUEST);
         }
+        phoneChanges.consume(studentId);
         audit.record(new Actor("STUDENT", String.valueOf(studentId)), "student.passkey_register",
                 "student:" + studentId, null, Map.of("passkeyCount", passkeys.forStudent(studentId).size()));
         return auth.startStudentSession(student, true, deviceHash);

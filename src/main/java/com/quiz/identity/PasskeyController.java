@@ -53,8 +53,9 @@ public class PasskeyController {
 
     @PostMapping("/passkeys/registration/options")
     @PreAuthorize("hasRole('STUDENT')")
-    public RegistrationOptions registrationOptions(@AuthenticationPrincipal Jwt jwt) {
-        return passkeys.registrationOptions(studentId(jwt));
+    public RegistrationOptions registrationOptions(@AuthenticationPrincipal Jwt jwt, HttpServletRequest req,
+                                                   HttpServletResponse res) {
+        return passkeys.registrationOptions(studentId(jwt), devices.hash(req, res));
     }
 
     @PostMapping("/passkeys/registration")

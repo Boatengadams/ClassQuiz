@@ -32,6 +32,14 @@ import java.util.Map;
 @Service
 public class StudentAdminService {
 
+    private PhoneChangeService phoneChanges;
+
+    /** B61: set after construction. */
+    @org.springframework.beans.factory.annotation.Autowired
+    void setPhoneChanges(PhoneChangeService phoneChanges) {
+        this.phoneChanges = phoneChanges;
+    }
+
     public record StudentAccountStatus(String studentId, String indexNumber, List<String> names, List<String> courses,
                                        boolean refConflict, boolean linked, String linkedAt, boolean locked,
                                        int lockedAccounts, int failedAttempts24h, boolean alert, int passkeyCount,
@@ -180,6 +188,8 @@ public class StudentAdminService {
         int removed = passkeys.deleteAll(studentId);
         refreshTokens.revokeOwner(AuthService.OWNER_STUDENT, studentId, clock.instant());
         int removedPush = push.deleteAllForStudent(studentId);
+        // B61: an approved phone change waiting for its browser is cleared: the reset is the way back
+        phoneChanges.consume(studentId);
         audit.record(new Actor("LECTURER", String.valueOf(adminId)), "student.passkeys_reset",
                 "student:" + studentId, CONFIRMED_REASON,
                 Map.of("indexNumber", student.indexNumber(), "passkeysRemoved", removed,
