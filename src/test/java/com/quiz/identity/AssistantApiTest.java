@@ -260,7 +260,7 @@ class AssistantApiTest extends MariaDbTestBase {
     }
 
     @Test
-    void aTaCantApproveAiWrittenQuestionsButCanApproveTheirOwn() throws Exception {
+    void aTasQuestionsWaitAsDraftsAndOnlyTheLecturerApprovesThem() throws Exception {
         long taId = assistant(TestAuth.uniqueEmail("b65a"));
         String ta = taBearer(taId);
         Map<String, Object> q = new java.util.HashMap<>(Map.of("lap", 1, "text", "A pricing case", "options",
@@ -269,20 +269,27 @@ class AssistantApiTest extends MariaDbTestBase {
                 .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of(
                         "courseId", String.valueOf(ticked), "title", "TA quiz " + prefix, "status", "draft",
                         "randomise", false, "defaultSeconds", 30, "laps", List.of(Map.of("lap", 1)),
-                        "questions", List.of(q, q))))).andExpect(status().isCreated()));
-        String first = quiz.get("questions").get(0).get("id").asString();
-        String second = quiz.get("questions").get(1).get("id").asString();
-        jdbc.update("UPDATE questions SET ai_generated = TRUE, status = 'draft' WHERE id = ?", Long.parseLong(first));
-        jdbc.update("UPDATE questions SET status = 'draft' WHERE id = ?", Long.parseLong(second));
+                        "questions", List.of(q))))).andExpect(status().isCreated()));
+        // the TA's new question is a draft, not served until approved
+        assertThat(quiz.get("questions").get(0).get("status").asString()).isEqualTo("draft");
+        String id = quiz.get("questions").get(0).get("id").asString();
+        // an AI-written draft re-entered as a new question is a draft too (the B65 security review's path)
+        jdbc.update("UPDATE questions SET ai_generated = TRUE WHERE id = ?", Long.parseLong(id));
+        Map<String, Object> reentered = new java.util.HashMap<>(q);
+        JsonNode updated = json(mvc.perform(put("/quizzes/" + quiz.get("id").asString()).header("Authorization", ta)
+                .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of(
+                        "courseId", String.valueOf(ticked), "title", "TA quiz " + prefix, "status", "draft",
+                        "randomise", false, "defaultSeconds", 30, "laps", List.of(Map.of("lap", 1)),
+                        "questions", List.of(reentered), "version", quiz.get("version").asInt()))))
+                .andExpect(status().isOk()));
+        assertThat(updated.get("questions").get(0).get("status").asString()).isEqualTo("draft");
+        String newId = updated.get("questions").get(0).get("id").asString();
         String path = "/quizzes/" + quiz.get("id").asString() + "/questions/approve";
         mvc.perform(post(path).header("Authorization", ta).contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of("questionIds", List.of(first)))))
+                        .content(mapper.writeValueAsString(Map.of("questionIds", List.of(newId)))))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ai_needs_lecturer"));
-        mvc.perform(post(path).header("Authorization", ta).contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of("questionIds", List.of(second)))))
-                .andExpect(status().isOk());
         mvc.perform(post(path).header("Authorization", lecturer).contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of("questionIds", List.of(first)))))
+                        .content(mapper.writeValueAsString(Map.of("questionIds", List.of(newId)))))
                 .andExpect(status().isOk());
     }
 

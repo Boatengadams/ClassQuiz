@@ -235,12 +235,18 @@ public class QuizRepository {
 
     public void insertQuestion(long quizId, int lap, int position, String topic, String text, List<String> options,
                                String correct, String explanation, int seconds) {
+        insertQuestion(quizId, lap, position, topic, text, options, correct, explanation, seconds, true);
+    }
+
+    /** B65: a TA's new question is a draft ({@code approved} false) until their lecturer approves it. */
+    public void insertQuestion(long quizId, int lap, int position, String topic, String text, List<String> options,
+                               String correct, String explanation, int seconds, boolean approved) {
         jdbc.update("""
                 INSERT INTO questions (quiz_id, lap, position, topic, text, options, correct_option, seconds,
                                        explanation, status, ai_generated)
-                VALUES (?, ?, ?, ?, ?, JSON_OBJECT('A', ?, 'B', ?, 'C', ?, 'D', ?), ?, ?, ?, 'approved', FALSE)""",
+                VALUES (?, ?, ?, ?, ?, JSON_OBJECT('A', ?, 'B', ?, 'C', ?, 'D', ?), ?, ?, ?, ?, FALSE)""",
                 quizId, lap, position, topic, text, options.get(0), options.get(1), options.get(2), options.get(3),
-                correct, seconds, explanation);
+                correct, seconds, explanation, approved ? "approved" : "draft");
     }
 
     public void approve(long quizId, List<Long> ids) {
@@ -270,13 +276,4 @@ public class QuizRepository {
                 + "AND role = 'TA')", Boolean.class, staffId));
     }
 
-    /** B65: whether any of these questions was written by the AI. */
-    public boolean anyAiGenerated(List<Long> questionIds) {
-        if (questionIds.isEmpty()) {
-            return false;
-        }
-        String marks = String.join(",", java.util.Collections.nCopies(questionIds.size(), "?"));
-        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM questions WHERE id IN ("
-                + marks + ") AND ai_generated = TRUE)", Boolean.class, questionIds.toArray()));
-    }
 }

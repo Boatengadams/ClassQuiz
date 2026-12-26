@@ -2116,8 +2116,10 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - `lecturers.may_export` (V30, off by default); `PUT /assistants/{id}/export` by the TA's own lecturer (audited
     `assistant.export`); `Assistant.mayExport`. A TA without it gets `403 export_not_allowed` from
     `/reports/attendance` (the B46 test now switches it on first).
-  - A TA can't approve AI-written questions (`403 ai_needs_lecturer`); their own questions they still approve, and
-    the lecturer approves the AI ones.
+  - A TA can't approve questions (`403 ai_needs_lecturer`), and questions a TA adds or edits in the editor are saved
+    as drafts. Tightened after a security review: approving only AI-written questions left a path (re-enter an AI
+    draft as a new question, which the editor stored as approved). So, a little stricter than the task asked: the
+    lecturer (or an admin) approves everything a TA writes.
   - Already true from B46/B61 and covered by their tests: a TA decides phone changes only for students on their
     ticked courses (course access counts only live ticks) and sees the lecture's live board (stream ticket).
   - `AssistantApiTest` (2 new tests plus the updated export check). `./mvnw verify` passes with everything through B65.

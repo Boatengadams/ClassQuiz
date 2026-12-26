@@ -52,7 +52,7 @@ public class QuizService {
         quizzes.setLapMode(id, in.lapModeOrAuto());
         quizzes.setAiCoach(id, in.aiCoachOrOff());
         quizzes.replaceLaps(id, sortedLaps(in));
-        writeQuestions(id, in.questions(), Map.of());
+        writeQuestions(id, in.questions(), Map.of(), !me.admin() && quizzes.isAssistant(me.id()));
         return quizzes.quiz(id).orElseThrow();
     }
 
@@ -92,7 +92,7 @@ public class QuizService {
         List<Long> removed = existing.keySet().stream().filter(id -> !kept.contains(id)).toList();
         quizzes.hideQuestions(removed);
         quizzes.parkPositions(owner.quizId());
-        writeQuestions(owner.quizId(), in.questions(), existing);
+        writeQuestions(owner.quizId(), in.questions(), existing, !me.admin() && quizzes.isAssistant(me.id()));
         return quizzes.quiz(owner.quizId()).orElseThrow();
     }
 
@@ -117,10 +117,10 @@ public class QuizService {
             }
             ids.add(id);
         }
-        // B65: AI-written questions a TA wants to serve still need their lecturer's approval
-        if (!me.admin() && quizzes.isAssistant(me.id()) && quizzes.anyAiGenerated(ids)) {
+        // B65: only the lecturer (or an admin) approves what students are served; a TA's questions wait for them
+        if (!me.admin() && quizzes.isAssistant(me.id())) {
             throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "ai_needs_lecturer",
-                    "Your lecturer approves AI-written questions.");
+                    "Your lecturer approves questions before students get them.");
         }
         quizzes.approve(owner.quizId(), ids);
         quizzes.touch(owner.quizId());
@@ -128,7 +128,12 @@ public class QuizService {
     }
 
     /** Writes the questions in array order: position counts up within each lap. */
-    private void writeQuestions(long quizId, List<QuestionInput> questions, Map<Long, Boolean> existing) {
+    /**
+     * B65: {@code byAssistant} saves a TA's new questions as drafts and never approves an edited one, so only the
+     * lecturer (or an admin) approves what students are served.
+     */
+    private void writeQuestions(long quizId, List<QuestionInput> questions, Map<Long, Boolean> existing,
+                                boolean byAssistant) {
         Map<Integer, Integer> positions = new HashMap<>();
         for (QuestionInput q : questions) {
             int position = positions.merge(q.lap(), 1, Integer::sum);
@@ -144,11 +149,11 @@ public class QuizService {
             Long id = q.id() == null || q.id().isBlank() ? null : parseOrNull(q.id());
             if (id == null) {
                 quizzes.insertQuestion(quizId, q.lap(), position, topic, text, options, q.correct(),
-                        explanation, q.seconds());
+                        explanation, q.seconds(), !byAssistant);
             } else {
                 boolean handEntered = !existing.get(id);
                 quizzes.updateQuestion(id, q.lap(), position, topic, text, options, q.correct(),
-                        explanation, q.seconds(), handEntered);
+                        explanation, q.seconds(), handEntered && !byAssistant);
             }
         }
     }
