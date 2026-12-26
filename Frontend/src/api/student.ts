@@ -54,6 +54,12 @@ export const studentTokens = {
 export const STUDENT_CHANGED = "student_changed";
 
 let studentHapticsOn = true;
+let studentSoundOn = true;
+
+/** F87 (B58): the signed-in student's sound setting, as last heard from the server (on until then). */
+export const studentSound = {
+  get: () => studentSoundOn,
+};
 
 /** The signed-in student's vibration setting, as last heard from the server (on until then). */
 export const studentHaptics = {
@@ -63,6 +69,7 @@ export const studentHaptics = {
 function asStudent(user: User): StudentUser | null {
   if (user.role !== "STUDENT" || !user.indexNumber) return null;
   studentHapticsOn = user.haptics !== false;
+  studentSoundOn = user.sound !== false;
   // F61: nothing is sent until the student has seen the notice that explains it
   setUsageSharing(user.consentVersion === CONSENT_VERSION ? user.shareUsage !== false : null);
   return {
@@ -216,6 +223,16 @@ export async function saveHaptics(haptics: boolean): Promise<boolean> {
   });
   studentHapticsOn = user.haptics !== false;
   return studentHapticsOn;
+}
+
+/** F87 (B58): saves the student's sound setting; returns what the server stored. */
+export async function saveSound(sound: boolean): Promise<boolean> {
+  const user = await studentRequest<User>(endpoints.mySettings, {
+    method: "PUT",
+    body: JSON.stringify({ sound } satisfies StudentSettings),
+  });
+  studentSoundOn = user.sound !== false;
+  return studentSoundOn;
 }
 
 export const myPasskeys = (): Promise<Passkey[]> => studentRequest<Passkey[]>(endpoints.myPasskeys);

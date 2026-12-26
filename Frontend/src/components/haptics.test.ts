@@ -42,3 +42,14 @@ describe("haptics", () => {
     ).toBe(false);
   });
 });
+
+describe("F87: a wrong answer's buzz", () => {
+  it("is one longer buzz, different from the happy rhythm", async () => {
+    const { wrongBuzz, WRONG_PATTERN, HAPPY_PATTERN } = await import("./haptics");
+    const device = { vibrate: vi.fn(() => true) };
+    expect(wrongBuzz(true, device)).toBe(true);
+    expect(device.vibrate).toHaveBeenCalledWith([...WRONG_PATTERN]);
+    expect(WRONG_PATTERN).not.toEqual(HAPPY_PATTERN);
+    expect(wrongBuzz(false, device)).toBe(false);
+  });
+});

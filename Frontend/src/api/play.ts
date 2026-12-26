@@ -89,6 +89,24 @@ export function resultFor(ack: AnswerAck, questionId: string): boolean | null {
   return typeof result?.correct === "boolean" ? result.correct : null;
 }
 
+/** F87 (B58): what an ack reveals about one answer: right/wrong and, when sent, the right letter. */
+export type Reveal = { correct: boolean; correctOption: OptionLetter | null };
+
+export function revealFor(ack: AnswerAck, questionId: string): Reveal | null {
+  const result = ack.results?.find((r) => r.questionId === questionId);
+  if (typeof result?.correct !== "boolean") return null;
+  return { correct: result.correct, correctOption: result.correctOption ?? null };
+}
+
+/** F87: the streak badge after this many right answers in a row. */
+export const STREAKS = [3, 5, 10] as const;
+
+/** The streak to celebrate now, or null: only exactly at 3, 5 and 10 (then every 5 after). */
+export function streakToShow(run: number): number | null {
+  if ((STREAKS as readonly number[]).includes(run)) return run;
+  return run > 10 && run % 5 === 0 ? run : null;
+}
+
 /** True when the run's quiz sends results at all (read from the latest ack). */
 export const sendsResults = (ack: AnswerAck) => Array.isArray(ack.results);
 

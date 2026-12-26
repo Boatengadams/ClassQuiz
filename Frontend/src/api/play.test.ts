@@ -361,3 +361,22 @@ describe("play events", () => {
     expect(timers).toHaveLength(0);
   });
 });
+
+describe("F87: what an answer reveals", () => {
+  it("reads right/wrong and the right letter from the ack", async () => {
+    const { revealFor, streakToShow } = await import("./play");
+    const ack = {
+      acknowledged: ["1", "2"],
+      results: [
+        { questionId: "1", correct: false, correctOption: "C" as const },
+        { questionId: "2", correct: false },
+      ],
+      ranking: { status: "provisional" as const, studentCount: 1, own: null, topTen: [], answersReleased: false },
+    };
+    expect(revealFor(ack, "1")).toEqual({ correct: false, correctOption: "C" });
+    // an early timeout: no letter
+    expect(revealFor(ack, "2")).toEqual({ correct: false, correctOption: null });
+    expect(revealFor(ack, "9")).toBeNull();
+    expect([1, 2, 3, 4, 5, 9, 10, 11, 15].map(streakToShow)).toEqual([null, null, 3, null, 5, null, 10, null, 15]);
+  });
+});

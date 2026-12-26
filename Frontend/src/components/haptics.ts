@@ -37,3 +37,9 @@ export const tapBuzz = (enabled: boolean, device?: Vibrator) => vibrate(TAP_MS, 
 
 export const happyBuzz = (enabled: boolean, device?: Vibrator) =>
   vibrate(HAPPY_PATTERN, enabled, device);
+
+/** F87: one longer, softer buzz for a wrong answer: clearly different from the happy rhythm. */
+export const WRONG_PATTERN: readonly number[] = [70];
+
+export const wrongBuzz = (enabled: boolean, device?: Vibrator) =>
+  vibrate(WRONG_PATTERN, enabled, device);

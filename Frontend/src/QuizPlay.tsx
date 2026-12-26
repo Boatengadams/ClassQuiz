@@ -10,8 +10,9 @@ import {
 } from "./components/Foundation";
 import { StudentLayout } from "./StudentEntryFlow";
 import AnswerBurst from "./components/AnswerBurst";
-import { happyBuzz, tapBuzz } from "./components/haptics";
-import { studentHaptics } from "./api/student";
+import { happyBuzz, tapBuzz, wrongBuzz } from "./components/haptics";
+import { studentHaptics, studentSound } from "./api/student";
+import { play } from "./components/sound";
 import {
   AnswerQueue,
   CHOSEN_MS,
@@ -27,8 +28,10 @@ import {
   playProblem,
   POPUP_MS,
   popupFor,
+  revealFor,
+  streakToShow,
+  type Reveal,
   RESULT_WAIT_MS,
-  resultFor,
   resumeIndex,
   sendsResults,
   type Celebration,
@@ -39,6 +42,7 @@ import { ApiError } from "./api/client";
 import { useResendOnReconnect } from "./offline/reconnect";
 import { answerStore } from "./api/answerStore";
 import { STUDENT_CHANGED } from "./api/student";
+import type { OptionLetter } from "./api/types";
 import type {
   AnalyticsScreenName,
   PlayReviewQuestion,
@@ -110,6 +114,30 @@ export function QuizHeader({
 
 type Sync = "saved" | "saving" | "retrying";
 
+/** F87: what the quiz flow passes back about one answer: the server's reveal and the right-answer streak so far. */
+type Outcome = Reveal & { streak: number | null };
+
+const LETTERS: readonly OptionLetter[] = ["A", "B", "C", "D"];
+/** A wrong answer's pop-up shows a little longer, so the right option can be read (the server allows for it). */
+const WRONG_POPUP_MS = 1150;
+/** How long "Time's up" (and the right answer, once known) stays before the next question. */
+const TIMEOUT_MS = 1800;
+
+/** F87: each option's look once an answer is chosen and, when known, the right letter is shown. */
+function optionState(
+  index: number,
+  selected: number | null,
+  right: OptionLetter | null,
+): "default" | "selected" | "disabled" | "correct" | "incorrect" {
+  const letter = LETTERS[index];
+  if (right !== null && selected !== null) {
+    if (letter === right) return "correct";
+    if (index === selected) return "incorrect";
+    return "disabled";
+  }
+  return selected === index ? "selected" : selected !== null ? "disabled" : "default";
+}
+
 function QuestionScreen({
   question,
   lap,
@@ -131,8 +159,8 @@ function QuestionScreen({
   sync: Sync;
   /** False once the server has said this quiz sends no right/wrong: then nothing waits for one. */
   expectResults: boolean;
-  /** Sends the answer at once; resolves with its result (null when the ack has none). May never resolve. */
-  onSubmit: (option: number | null, elapsedMs: number) => Promise<boolean | null>;
+  /** Sends the answer at once; resolves with what the ack reveals (null when it has none). May never resolve. */
+  onSubmit: (option: number | null, elapsedMs: number) => Promise<Outcome | null>;
   /** Moves on to the next question (or the end of the lap). */
   onNext: () => void;
 }) {
@@ -142,7 +170,10 @@ function QuestionScreen({
   const [popup, setPopup] = useState<{
     kind: "correct" | "wrong";
     celebration: Celebration;
+    streak: number | null;
   } | null>(null);
+  /** F87: the right letter once the server has told us (after an answer or a real timeout). */
+  const [rightLetter, setRightLetter] = useState<OptionLetter | null>(null);
   const resolved = useRef(false);
   const shownAt = useRef(performance.now());
   const interval = useRef<number | null>(null);
@@ -168,11 +199,11 @@ function QuestionScreen({
               resolved.current = true;
               setTimedOut(true);
               const elapsed = Math.round(performance.now() - shownAt.current);
-              // a timeout has no result and no vibration: it is sent and the quiz moves on
-              later(() => {
-                void submit.current(null, elapsed);
-                next.current();
-              }, 1500);
+              // F87: sent at once, so the right answer can show while "Time's up" is on screen; no vibration
+              void submit.current(null, elapsed).then((outcome) => {
+                if (alive.current && outcome?.correctOption) setRightLetter(outcome.correctOption);
+              });
+              later(() => next.current(), TIMEOUT_MS);
             }
             return 0;
           }
@@ -198,21 +229,30 @@ function QuestionScreen({
     const sentAt = performance.now();
     let settled = false;
     // whichever comes first decides: the answer's result, or the wait running out (slow or offline)
-    const settle = (kind: Popup) => {
+    const settle = (kind: Popup, outcome: Outcome | null) => {
       if (settled || !alive.current) return;
       settled = true;
       if (kind === "none") {
         later(() => next.current(), Math.max(0, CHOSEN_MS - (performance.now() - sentAt)));
         return;
       }
-      setPopup({ kind, celebration: pickCelebration() });
-      if (kind === "correct") happyBuzz(studentHaptics.get());
-      later(() => next.current(), POPUP_MS);
+      // F87: the right option glows, a wrong pick shakes; game-show sounds and haptics, all under 1.2 s
+      if (outcome?.correctOption) setRightLetter(outcome.correctOption);
+      setPopup({ kind, celebration: pickCelebration(), streak: kind === "correct" ? (outcome?.streak ?? null) : null });
+      if (kind === "correct") {
+        happyBuzz(studentHaptics.get());
+        play("correct", studentSound.get());
+      } else {
+        wrongBuzz(studentHaptics.get());
+        play("wrong", studentSound.get());
+      }
+      // a wrong answer stays a little longer, so the right one can be read
+      later(() => next.current(), kind === "wrong" && outcome?.correctOption ? WRONG_POPUP_MS : POPUP_MS);
     };
-    later(() => settle("none"), expectResults ? RESULT_WAIT_MS : CHOSEN_MS);
+    later(() => settle("none", null), expectResults ? RESULT_WAIT_MS : CHOSEN_MS);
     void submit
       .current(index, elapsed)
-      .then((result) => settle(popupFor(result, performance.now() - sentAt)));
+      .then((outcome) => settle(popupFor(outcome ? outcome.correct : null, performance.now() - sentAt), outcome));
   };
 
   return (
@@ -221,7 +261,9 @@ function QuestionScreen({
         <p className="visually-hidden" role="status">
           {popup ? (popup.kind === "correct" ? "Correct" : "Not correct") : ""}
         </p>
-        {popup && <AnswerBurst kind={popup.kind} celebration={popup.celebration} />}
+        {popup && (
+          <AnswerBurst kind={popup.kind} celebration={popup.celebration} streak={popup.streak} />
+        )}
         <QuizHeader
           lap={lap}
           totalLaps={totalLaps}
@@ -247,7 +289,14 @@ function QuestionScreen({
             <div className="times-up" role="status">
               <span>◷</span>
               <strong>Time's up</strong>
-              <p>No answer recorded. Moving on…</p>
+              {rightLetter ? (
+                <p className="times-up__answer">
+                  The answer was <strong>{rightLetter}</strong>:{" "}
+                  {question.options[LETTERS.indexOf(rightLetter)]}
+                </p>
+              ) : (
+                <p>No answer recorded. Moving on…</p>
+              )}
             </div>
           ) : (
             <div className="answer-options" aria-label="Answer options">
@@ -259,13 +308,11 @@ function QuestionScreen({
                 >
                   <OptionButton
                     letter={letterFor(index)}
-                    state={
-                      selected === index ? "selected" : selected !== null ? "disabled" : "default"
-                    }
+                    state={optionState(index, selected, rightLetter)}
                   >
                     {option}
                   </OptionButton>
-                  {selected === index && (
+                  {selected === index && rightLetter === null && (
                     <span className="option-check" aria-label="Selected">
                       <Icon name="check" size={20} />
                     </span>
@@ -335,7 +382,9 @@ export default function QuizPlayFlow({
   /** Laps finished on this device: the event state's `answeredLaps` only changes on the next event. */
   const finished = useRef(new Set<number>());
   /** F46: each sent answer's wait for its right/wrong, by question ID. */
-  const waiters = useRef(new Map<string, (result: boolean | null) => void>());
+  const waiters = useRef(new Map<string, (result: Reveal | null) => void>());
+  /** F87: right answers in a row on this device (reset by a wrong answer or a timeout). */
+  const streak = useRef(0);
   /** F46: true once an ack came without results (the lecturer has right/wrong off): nothing waits then. */
   const resultsOff = useRef(false);
   const withFinished = (s: PlayState): PlayState => ({
@@ -363,7 +412,7 @@ export default function QuizPlayFlow({
               setRanking(ack.ranking);
               resultsOff.current = !sendsResults(ack);
               for (const id of ack.acknowledged) {
-                waiters.current.get(id)?.(resultFor(ack, id));
+                waiters.current.get(id)?.(revealFor(ack, id));
                 waiters.current.delete(id);
               }
             }
@@ -419,6 +468,8 @@ export default function QuizPlayFlow({
       try {
         const fetched = await getLap(runId, lap);
         track("quiz.lap_loaded", { code: `lap${lap}` });
+        // F87: a quick "go" when a lap opens with questions still to answer
+        if (fetched.answeredQuestionIds.length < fetched.questions.length) play("lap", studentSound.get());
         // F82: answers still waiting on this device count as answered, so a reload never asks them again
         const waiting = queue.current.ids();
         const next = waiting.length
@@ -560,7 +611,7 @@ export default function QuizPlayFlow({
 
   /** Queues the answer and sends it at once. Resolves with its right/wrong when the ack carries one. */
   const submitAnswer = useCallback(
-    (option: number | null, elapsedMs: number): Promise<boolean | null> => {
+    (option: number | null, elapsedMs: number): Promise<Outcome | null> => {
       const question = served?.questions[index];
       if (!served || !question) return Promise.resolve(null);
       marks.current.set(served.lap, [...(marks.current.get(served.lap) ?? []), option !== null]);
@@ -569,8 +620,12 @@ export default function QuizPlayFlow({
         option: option === null ? null : letterFor(option),
         elapsedMs,
       });
-      const result = new Promise<boolean | null>((resolve) => {
-        waiters.current.set(question.id, resolve);
+      const result = new Promise<Outcome | null>((resolve) => {
+        waiters.current.set(question.id, (reveal) => {
+          if (!reveal) return resolve(null);
+          streak.current = reveal.correct ? streak.current + 1 : 0;
+          resolve({ ...reveal, streak: streakToShow(streak.current) });
+        });
       });
       void flush().catch(showProblem);
       return result;

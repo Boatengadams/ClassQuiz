@@ -761,3 +761,72 @@
   background: var(--glass-sheen), var(--glass-fill);
   box-shadow: var(--glass-edge), var(--shadow-glow);
 }
+
+/* F87: the reveal. The right option glows green, a wrong pick shakes once; a streak gets a flame badge; the timer
+   pulses in its last seconds. Short and transform-only, and off under reduced motion. */
+.answer-option-wrapper .option-button.is-correct {
+  border-color: var(--color-success);
+  background: color-mix(in srgb, var(--color-success) 22%, var(--glass-fill));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-success) 35%, transparent);
+  animation: cq-reveal-right var(--duration-spring) var(--ease-spring);
+}
+
+.answer-option-wrapper .option-button.is-incorrect {
+  border-color: var(--color-error);
+  background: color-mix(in srgb, var(--color-error) 18%, var(--glass-fill));
+  animation: cq-reveal-wrong 360ms var(--ease-standard);
+}
+
+.answer-burst__streak {
+  display: inline-block;
+  margin-top: var(--space-2);
+  padding: 4px var(--space-3);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-gold, #f5b301) 22%, transparent);
+  font: var(--type-label);
+  animation: cq-reveal-right var(--duration-spring) var(--ease-spring);
+}
+
+.times-up__answer strong {
+  color: var(--color-success);
+}
+
+.dynamic-countdown.is-low {
+  animation: cq-countdown-pulse 1s var(--ease-standard) infinite;
+}
+
+@keyframes cq-reveal-right {
+  from {
+    transform: scale(0.96);
+  }
+  60% {
+    transform: scale(1.03);
+  }
+}
+
+@keyframes cq-reveal-wrong {
+  25% {
+    transform: translateX(-6px);
+  }
+  50% {
+    transform: translateX(5px);
+  }
+  75% {
+    transform: translateX(-3px);
+  }
+}
+
+@keyframes cq-countdown-pulse {
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .answer-option-wrapper .option-button.is-correct,
+  .answer-option-wrapper .option-button.is-incorrect,
+  .answer-burst__streak,
+  .dynamic-countdown.is-low {
+    animation: none;
+  }
+}

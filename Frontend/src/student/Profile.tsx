@@ -14,12 +14,15 @@ import {
   myPasskeys,
   removeMyPasskey,
   saveHaptics,
+  saveSound,
+  studentSound,
   settingsErrorMessage,
   studentHaptics,
   type StudentUser,
 } from "../api/student";
 import Modal from "../components/Modal";
 import { canVibrate, tapBuzz } from "../components/haptics";
+import { play } from "../components/sound";
 import type {
   Passkey,
   PlayReviewQuestion,
@@ -86,6 +89,9 @@ export default function Profile({
   const [haptics, setHaptics] = useState(studentHaptics.get());
   const [savingHaptics, setSavingHaptics] = useState(false);
   const [hapticsProblem, setHapticsProblem] = useState("");
+  const [sound, setSound] = useState(studentSound.get());
+  const [savingSound, setSavingSound] = useState(false);
+  const [soundProblem, setSoundProblem] = useState("");
   const [shareUsage, setShareUsage] = useState(user.shareUsage !== false);
   const [savingUsage, setSavingUsage] = useState(false);
   const [usageProblem, setUsageProblem] = useState("");
@@ -133,6 +139,23 @@ export default function Profile({
       setHapticsProblem(settingsErrorMessage(error));
     } finally {
       setSavingHaptics(false);
+    }
+  }
+
+  async function changeSound(on: boolean) {
+    setSoundProblem("");
+    setSound(on);
+    setSavingSound(true);
+    try {
+      const stored = await saveSound(on);
+      setSound(stored);
+      // a short chime says "on" better than the switch alone
+      play("correct", stored);
+    } catch (error) {
+      setSound(studentSound.get());
+      setSoundProblem(settingsErrorMessage(error));
+    } finally {
+      setSavingSound(false);
     }
   }
 
@@ -335,6 +358,25 @@ export default function Profile({
                 </span>
               </label>
               {hapticsProblem && <SignInMessage>{hapticsProblem}</SignInMessage>}
+              <label className="toggle-row profile-setting">
+                <span>
+                  Sound
+                  <span className="profile-setting__hint">
+                    Short sounds for right, wrong and a new lap.
+                  </span>
+                </span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={sound}
+                  disabled={offline || savingSound}
+                  onChange={(event) => void changeSound(event.currentTarget.checked)}
+                />
+                <span className="toggle-track" aria-hidden="true">
+                  <span />
+                </span>
+              </label>
+              {soundProblem && <SignInMessage>{soundProblem}</SignInMessage>}
               <label className="toggle-row profile-setting">
                 <span>
                   Share usage data
