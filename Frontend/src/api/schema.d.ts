@@ -859,6 +859,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assistants/{assistantId}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assistantId: components["parameters"]["AssistantId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Let an assistant download attendance exports, or not
+         * @description B65. Their own lecturer only. Off for every assistant until switched on. Audited.
+         */
+        put: operations["setAssistantExport"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/assistants/{assistantId}": {
         parameters: {
             query?: never;
@@ -916,6 +938,93 @@ export interface paths {
          * @description As `DELETE /assistants/{assistantId}`, for any assistant. Audited.
          */
         delete: operations["adminRemoveAssistant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The activity log (who did what, when and why)
+         * @description B62. Admin only. The insert-only audit table, newest first, with names resolved: sign-ins and links,
+         *     check-in overrides and manual marks, phone changes, passkey resets, quiz runs started and ended, invites,
+         *     exports and every SYSTEM step. Filters combine. Reading it is itself recorded (`admin.activity_viewed`).
+         */
+        get: operations["adminActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lectures and quizzes running now
+         * @description B62. Admin only. Every lecture whose check-in is open, or whose quiz is still running, with its counts.
+         *     A snapshot; the dashboard reloads it when the admin asks or returns to the page.
+         */
+        get: operations["adminLive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Limits the admin can change without a deploy
+         * @description B63. Admin only. Each setting with its current value, its default (what the server uses when nobody
+         *     changed it), its allowed range, and who changed it last. Changes take effect within 30 seconds.
+         */
+        get: operations["adminSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/settings/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["schemas"]["AppSettingName"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change one setting (with a reason)
+         * @description B63. Admin only. The value must be inside the setting's range. Audited (`settings.changed`) with the old
+         *     and new values and the reason. Send the default to undo a change.
+         */
+        put: operations["updateAdminSetting"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1782,7 +1891,8 @@ export interface paths {
         put?: never;
         /**
          * Approve draft questions (one, several or all)
-         * @description Only approved questions can be served. Approving an approved question is a no-op.
+         * @description Only approved questions can be served. Approving an approved question is a no-op. B65: a teaching
+         *     assistant can't approve AI-written questions (`403 ai_needs_lecturer`): their lecturer approves those.
          */
         post: operations["approveQuestions"];
         delete?: never;
@@ -2154,6 +2264,30 @@ export interface paths {
         };
         /** The caller's AI usage this month */
         get: operations["getAiUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/reports/trends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Attendance and quiz participation by course, lecturer or term
+         * @description B64. Admin only. One row per course, lecturer or term (`groupBy`), over the dates given (default: the
+         *     last 90 days): lectures held, the average share of the register present, quizzes run and the average share
+         *     of present students who played. Groups whose registers total fewer than 5 students are left out, so no row
+         *     describes one or two people (B54's rounding decision is still the owner's). `format=csv` gives the same rows
+         *     as a CSV file (cells neutralised against spreadsheet formulas, every cell quoted).
+         */
+        get: operations["adminTrends"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2696,6 +2830,80 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        TrendRow: {
+            /** @description The course or lecturer id, or the term. */
+            key: string;
+            label: string;
+            lectures: number;
+            /** @description Students on the group's registers. */
+            registerSize: number;
+            /** @description Average share of the register present per lecture. */
+            attendanceRate: number | null;
+            quizzes: number;
+            /** @description Average share of present students who played, per quiz. */
+            participationRate: number | null;
+        };
+        /** @enum {string} */
+        AppSettingName: "checkin_max_accuracy_m" | "checkin_flag_accuracy_m" | "checkin_max_failures" | "checkin_last_minute_s" | "lecture_default_window_min" | "code_default_rotate_s" | "quiz_lap_grace_s" | "quiz_idle_end_min" | "ai_monthly_cap" | "ai_coach_monthly";
+        AppSetting: {
+            name: components["schemas"]["AppSettingName"];
+            label: string;
+            /** @description m, s, min, tries or a count. */
+            unit: string;
+            value: number;
+            defaultValue: number;
+            min: number;
+            max: number;
+            /** Format: date-time */
+            updatedAt?: string | null;
+            /** @description The admin's display name. */
+            updatedBy?: string | null;
+        };
+        AppSettingUpdate: {
+            value: number;
+            reason: string;
+        };
+        ActivityRow: {
+            id: string;
+            /** Format: date-time */
+            at: string;
+            actorType: string;
+            actorId?: string | null;
+            /** @description The person's display name (or index number), when known. */
+            actorName?: string | null;
+            action: string;
+            target?: string | null;
+            reason?: string | null;
+            details?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        ActivityPage: {
+            items: components["schemas"]["ActivityRow"][];
+            nextCursor: string | null;
+        };
+        LiveLectureSummary: {
+            lectureSessionId: string;
+            courseCode: string;
+            courseTitle: string;
+            venueName: string;
+            lecturerName: string;
+            /** Format: date-time */
+            opensAt: string;
+            /** Format: date-time */
+            closesAt: string;
+            checkInOpen: boolean;
+            checkedIn: number;
+            registerSize: number;
+            flagged: number;
+            quiz?: {
+                runId?: string;
+                title?: string;
+                unlockedLap?: number;
+                laps?: number;
+                playing?: number;
+            } | null;
+        };
         PhoneChangeRequest: {
             /** @enum {string} */
             reason: "lost" | "broken" | "new_phone" | "other";
@@ -2779,6 +2987,8 @@ export interface components {
             };
             /** @description The ticked courses their lecturer still teaches. */
             courses: components["schemas"]["CourseRef"][];
+            /** @description B65: whether this TA may download attendance exports (off until their lecturer turns it on). */
+            mayExport?: boolean;
             /** Format: date-time */
             createdAt: string;
         };
@@ -5356,6 +5566,45 @@ export interface operations {
             };
         };
     };
+    setAssistantExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assistantId: components["parameters"]["AssistantId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    mayExport: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The assistant with the new switch. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Assistant"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `assistant_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     removeAssistant: {
         parameters: {
             query?: never;
@@ -5430,6 +5679,131 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             /** @description `assistant_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminActivity: {
+        parameters: {
+            query?: {
+                actorType?: "ADMIN" | "LECTURER" | "TA" | "STUDENT" | "SYSTEM" | "ANONYMOUS" | "GOOGLE";
+                actorId?: string;
+                /** @description Exact action, or a prefix ending in `.` (for example `student.`). */
+                action?: string;
+                target?: string;
+                /** @description First date (inclusive, UTC) */
+                from?: string;
+                /** @description Last date (inclusive, UTC) */
+                to?: string;
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of activity. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityPage"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    adminLive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What is running now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveLectureSummary"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    adminSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every setting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppSetting"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    updateAdminSetting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["schemas"]["AppSettingName"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppSettingUpdate"];
+            };
+        };
+        responses: {
+            /** @description The setting now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppSetting"];
+                };
+            };
+            /** @description `validation_failed`, `setting_out_of_range` (`details.min`, `details.max`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `setting_not_found` */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7554,7 +7928,15 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
+            /** @description `forbidden`, `ai_needs_lecturer` (B65: a TA approving an AI-written question) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             404: components["responses"]["QuizNotFound"];
         };
     };
@@ -8156,6 +8538,37 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
+    adminTrends: {
+        parameters: {
+            query?: {
+                groupBy?: "course" | "lecturer" | "term";
+                /** @description First date (inclusive, UTC) */
+                from?: string;
+                /** @description Last date (inclusive, UTC) */
+                to?: string;
+                format?: "json" | "csv";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The trend rows (JSON), or the same as CSV. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrendRow"][];
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     exportAttendance: {
         parameters: {
             query: {
@@ -8192,7 +8605,15 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
+            /** @description `forbidden`, `export_not_allowed` (B65: a TA whose lecturer hasn't let them export) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             404: components["responses"]["CourseNotFound"];
         };
     };
