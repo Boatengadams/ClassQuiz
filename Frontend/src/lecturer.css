@@ -4142,3 +4142,26 @@
     animation: none;
   }
 }
+
+/* F88: on the projector an open question shows only how many have answered (no answers given away). */
+.live-board__progress {
+  height: 18px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-text-muted) 18%, transparent);
+}
+
+.live-board__progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-primary);
+  transform-origin: left center;
+  transition: transform var(--duration-slow) var(--ease-standard);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-board__progress > span {
+    transition: none;
+  }
+}

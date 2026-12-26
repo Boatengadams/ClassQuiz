@@ -111,3 +111,13 @@ export function countdownText(lap: number, nextUnlocked: boolean, seconds: numbe
     ? `Lap ${lap + 1} starts in ${seconds} s`
     : `Back to the waiting room in ${seconds} s`;
 }
+
+/**
+ * F88: the room sees what classmates see in the student app: first name and surname initial ("Kwame Asante" →
+ * "Kwame A."), never the full register name the lecturer's own screen shows.
+ */
+export function shortName(full: string): string {
+  const words = full.trim().split(/\s+/).filter(Boolean);
+  if (words.length < 2) return words[0] ?? "";
+  return `${words[0]} ${words[words.length - 1][0].toUpperCase()}.`;
+}

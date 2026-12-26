@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Button } from "../components/Foundation";
+import { shortName } from "../components/ui";
 import type { CoachNote, LiveQuestion, RunLive } from "../api/types";
 
 const LETTERS = ["A", "B", "C", "D"] as const;
@@ -7,6 +8,8 @@ const LETTERS = ["A", "B", "C", "D"] as const;
 /**
  * F88 (B59): how the class is answering each question of the open lap, as bars that fill as answers arrive. The
  * right letter is marked; counts only, never names. Used on the live lecture card and, larger, in projector mode.
+ * On the projector (`large`) the room is watching: an open question shows only how many have answered; its bars and
+ * right letter appear once it closes, so the screen never gives answers away to students still playing.
  */
 export function LiveBoard({
   questions,
@@ -20,6 +23,7 @@ export function LiveBoard({
     <ol className={`live-board ${large ? "is-large" : ""}`} aria-label="How the class is answering">
       {questions.map((q) => {
         const most = Math.max(1, ...LETTERS.map((l) => q.optionCounts[l]));
+        const reveal = !large || q.closed;
         return (
           <li key={q.questionId} className={`live-board__question ${q.closed ? "is-closed" : ""}`}>
             <div className="live-board__head">
@@ -29,21 +33,34 @@ export function LiveBoard({
                 {q.answered}/{q.served} answered{q.closed ? " · closed" : ""}
               </span>
             </div>
-            <div className="live-board__bars">
-              {LETTERS.map((letter) => (
-                <div
-                  key={letter}
-                  className={`live-board__bar ${letter === q.correctOption ? "is-right" : ""}`}
-                  aria-label={`${letter}: ${q.optionCounts[letter]}${letter === q.correctOption ? ", the right answer" : ""}`}
-                >
-                  <span className="live-board__letter">{letter}</span>
-                  <span className="live-board__track" aria-hidden="true">
-                    <span style={{ transform: `scaleX(${q.optionCounts[letter] / most})` }} />
-                  </span>
-                  <span className="live-board__count">{q.optionCounts[letter]}</span>
-                </div>
-              ))}
-            </div>
+            {reveal ? (
+              <div className="live-board__bars">
+                {LETTERS.map((letter) => (
+                  <div
+                    key={letter}
+                    className={`live-board__bar ${letter === q.correctOption ? "is-right" : ""}`}
+                    aria-label={`${letter}: ${q.optionCounts[letter]}${letter === q.correctOption ? ", the right answer" : ""}`}
+                  >
+                    <span className="live-board__letter">{letter}</span>
+                    <span className="live-board__track" aria-hidden="true">
+                      <span style={{ transform: `scaleX(${q.optionCounts[letter] / most})` }} />
+                    </span>
+                    <span className="live-board__count">{q.optionCounts[letter]}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div
+                className="live-board__progress"
+                role="progressbar"
+                aria-label="Answered so far"
+                aria-valuemin={0}
+                aria-valuemax={Math.max(1, q.served)}
+                aria-valuenow={q.answered}
+              >
+                <span style={{ transform: `scaleX(${q.served ? q.answered / q.served : 0})` }} />
+              </div>
+            )}
             {q.timedOut > 0 && (
               <small className="live-board__timeouts">{q.timedOut} ran out of time</small>
             )}
@@ -141,7 +158,7 @@ export default function ProjectorView({
                 {quiz.topTen.map((row) => (
                   <li key={row.rank + row.displayName}>
                     <span>{row.rank}</span>
-                    <strong>{row.displayName}</strong>
+                    <strong>{shortName(row.displayName)}</strong>
                     <span>
                       {row.correct}/{row.total}
                     </span>

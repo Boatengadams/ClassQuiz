@@ -2282,6 +2282,9 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
     an "AI coach during the quiz" choice (off, a note after each question, a summary after the quiz, both).
   - Checked at 1280 px with a made-up stream (a 4-way split question and a coach note); one layout bug found and
     fixed (the time-outs line made a second column).
+  - Security review fix: on the projector the room is watching, so an open question shows only an "answered so far"
+    bar; its A–D bars and right letter appear once it closes. The top ten shows first name + surname initial
+    (`shortName`, as in the student app), never the full register name. The lecturer's own card still shows all.
   - `pnpm test` 384 passed, `tsc --noEmit` clean, `pnpm build` passes.
 
 

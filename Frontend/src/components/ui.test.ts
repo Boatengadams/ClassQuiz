@@ -105,3 +105,13 @@ describe("F41: lap results helpers", () => {
     expect(countdownText(1, false, 5)).toBe("Back to the waiting room in 5 s");
   });
 });
+
+describe("F88: names on the projector", () => {
+  it("show first name and surname initial, never the full register name", async () => {
+    const { shortName } = await import("./ui");
+    expect(shortName("Kwame Asante")).toBe("Kwame A.");
+    expect(shortName("  Abena  Kyerewaa Ofori ")).toBe("Abena O.");
+    expect(shortName("Esi")).toBe("Esi");
+    expect(shortName("")).toBe("");
+  });
+});
