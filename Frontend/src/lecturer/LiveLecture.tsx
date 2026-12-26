@@ -8,6 +8,7 @@ import LectureRoomCard from "./LectureRoomCard";
 import { generate } from "lean-qr";
 import { toSvgPath } from "lean-qr/extras/svg";
 import { checkInLink } from "../api/checkin";
+import ProjectorView, { CoachNotes, LiveBoard } from "./ProjectorView";
 import { listCourses } from "../api/courses";
 import {
   closeLectureSession,
@@ -402,6 +403,8 @@ function LiveView({ session, onNew }: { session: LectureSession; onNew: () => vo
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
+  // F88: the full-screen projector view
+  const [projecting, setProjecting] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -500,6 +503,9 @@ function LiveView({ session, onNew }: { session: LectureSession; onNew: () => vo
           <p>{session.venueName}</p>
         </div>
         <div className="live-view__head-actions">
+          <Button variant="secondary" size="sm" onClick={() => setProjecting(true)}>
+            Projector view
+          </Button>
           <span className={`live-view__pill is-${pill.tone}`} role="status">
             <span aria-hidden="true" />
             {pill.text}
@@ -668,6 +674,8 @@ function LiveView({ session, onNew }: { session: LectureSession; onNew: () => vo
                   ),
                 )}
               </div>
+              <LiveBoard questions={quiz.questions ?? []} />
+              <CoachNotes notes={quiz.coach ?? []} questions={quiz.questions ?? []} />
               {quiz.status !== "ended" && (
                 <p className="live-lecture__quiet">
                   {quiz.unlockedLap === 0
@@ -823,6 +831,14 @@ function LiveView({ session, onNew }: { session: LectureSession; onNew: () => vo
           </>
         }
       />
+      {projecting && (
+        <ProjectorView
+          code={code}
+          checkInOpen={status === "open"}
+          quiz={quiz}
+          onClose={() => setProjecting(false)}
+        />
+      )}
     </section>
   );
 }

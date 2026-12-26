@@ -88,6 +88,7 @@ function quiz(questions: EditableQuestion[], overrides: Partial<EditableQuiz> = 
     randomise: false,
     instantFeedback: false,
     lapMode: "auto",
+    aiCoach: "off",
     defaultSeconds: 30,
     version: 4,
     laps: [
@@ -338,6 +339,7 @@ describe("new and duplicated quizzes", () => {
       randomise: false,
       instantFeedback: false,
       lapMode: "auto",
+      aiCoach: "off",
       defaultSeconds: 30,
       laps: [{ lap: 1, questionsPerStudent: null }],
       questions: [],

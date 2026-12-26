@@ -2248,20 +2248,42 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
   the quiz ends or the student signs out; unit tests for decrypt and drop.
 
 ## F87 – Answer reveal, sounds, haptics, streaks
-- **Agent:** Claude session · **Depends on:** B58 · **Status:** proposed
+- **Agent:** Claude session · **Depends on:** B58 · **Status:** done
 - **May change:** `src/QuizPlay.tsx`, `src/components/AnswerBurst.tsx`, `src/components/CelebrationLayer.tsx`,
   `src/components/haptics.ts`, new `src/components/sound.ts` (+ test), `src/quiz-play.css`, `src/student/Profile.tsx`
   (a Sound switch next to Vibration), this task's Status/Notes
 - **Done when:** right/wrong and the correct option show within one frame of the server's reply, the press animation
   starts at once; right/wrong sounds and haptic patterns with a mute switch (off under reduced motion for motion,
   sounds follow the switch); streak badges at 3/5/10; the whole reveal under 1.2 s; reduced motion respected.
+- **Notes:**
+  - With instant feedback on, the tapped option and the right one are marked (`is-incorrect` shakes once, `is-correct`
+    glows green); a wrong answer's pop-up stays 1.15 s so the right option can be read, a right one 0.9 s. A real
+    timeout shows "The answer was C: …" (B58 only sends the letter once the time has really run out).
+  - Sounds are made with Web Audio (`components/sound.ts`, no files): a rising pair for right, one soft low note for
+    wrong, a three-note "go" when a lap opens. On by default; a Sound switch sits next to Vibration in Profile and is
+    saved on the server (`PUT /students/me/settings {sound}`), never in localStorage. Wrong answers get their own
+    buzz (`WRONG_PATTERN`). Streak badges at 3, 5, 10 (then every 5) in a row. The timer pulses in its last 5 s.
+    Motion stops under reduced motion.
+  - Checked in the browser with a made-up ack: B picked, C right → B incorrect, C correct, the wrong pop-up, then the
+    next question.
+
 
 ## F88 – Lecturer projector mode: live board and AI coach
-- **Agent:** Claude session · **Depends on:** B59, B60 · **Status:** proposed
+- **Agent:** Claude session · **Depends on:** B59, B60 · **Status:** done
 - **May change:** `src/lecturer/LiveLecture.tsx`, new `src/lecturer/ProjectorView.tsx`, the quiz editor's AI coach
   setting, `src/lecturer.css`, `src/api/types.ts` (generated), this task's Status/Notes
 - **Done when:** a full-screen view shows answer bars filling per option, the leaderboard reshuffling after each lap,
   and AI coach cards per closed question and at the end; TAs get the same view; works on a projector at 1280×720.
+- **Notes:**
+  - The live quiz card shows each open-lap question as A–D bars filling from the snapshot (right letter green,
+    "answered/served", "closed", time-outs) and the AI coach's notes, newest first. "Projector view" opens a
+    full-screen layer (Fullscreen API when allowed; Escape or the button closes) with the code while check-in is
+    open, the large board, the top ten and the newest coach note. TAs see the same live screen. The quiz editor has
+    an "AI coach during the quiz" choice (off, a note after each question, a summary after the quiz, both).
+  - Checked at 1280 px with a made-up stream (a 4-way split question and a coach note); one layout bug found and
+    fixed (the time-outs line made a second column).
+  - `pnpm test` 384 passed, `tsc --noEmit` clean, `pnpm build` passes.
+
 
 ## F89 – Phone-change screens
 - **Agent:** Claude session · **Depends on:** B61 · **Status:** proposed

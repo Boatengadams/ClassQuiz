@@ -62,6 +62,8 @@ export type EditableQuestion = {
   aiGenerated: boolean;
 };
 
+export type AiCoach = "off" | "questions" | "end" | "both";
+
 export type EditableQuiz = {
   id: string;
   courseId: string;
@@ -73,6 +75,8 @@ export type EditableQuiz = {
   instantFeedback: boolean;
   /** B56: after the start, laps open on their own ("auto") or only when the lecturer opens them. */
   lapMode: "auto" | "lecturer";
+  /** B60: when the AI coach writes notes for the lecturer during the quiz. */
+  aiCoach: AiCoach;
   defaultSeconds: number;
   version: number;
   laps: LapSetting[];
@@ -115,6 +119,7 @@ export function fromDetail(quiz: QuizDetail): EditableQuiz {
     randomise: quiz.randomise,
     instantFeedback: quiz.instantFeedback === true,
     lapMode: quiz.lapMode === "lecturer" ? "lecturer" : "auto",
+    aiCoach: quiz.aiCoach ?? "off",
     defaultSeconds: quiz.defaultSeconds,
     version: quiz.version,
     laps: quiz.laps.map((l) => ({
@@ -172,6 +177,7 @@ export function toInput(quiz: EditableQuiz): QuizUpdate {
     randomise: quiz.randomise,
     instantFeedback: quiz.instantFeedback,
     lapMode: quiz.lapMode,
+    aiCoach: quiz.aiCoach,
     defaultSeconds: quiz.defaultSeconds,
     laps: quiz.laps.map((l) => ({
       lap: l.lap,
@@ -361,6 +367,7 @@ export function newQuizInput(courseId: string, title: string): QuizInput {
     randomise: false,
     instantFeedback: false,
     lapMode: "auto",
+    aiCoach: "off",
     defaultSeconds: 30,
     laps: [{ lap: 1, questionsPerStudent: null }],
     questions: [],

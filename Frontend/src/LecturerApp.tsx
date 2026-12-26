@@ -1868,6 +1868,24 @@ export function QuizEditorScreen({
             </small>
           </span>
         </label>
+        <label className="field quiz-coach">
+          <span>AI coach during the quiz</span>
+          <select
+            value={quiz.aiCoach}
+            onChange={(event) =>
+              change({ ...quiz, aiCoach: event.currentTarget.value as EditableQuiz["aiCoach"] }, 0)
+            }
+          >
+            <option value="off">Off</option>
+            <option value="questions">A note after each question</option>
+            <option value="end">A summary after the quiz</option>
+            <option value="both">Both</option>
+          </select>
+          <small>
+            Explains what the class seems to misunderstand, with a real-world example for their programme. It
+            sees only counts, never names.
+          </small>
+        </label>
         <LapSettings quiz={quiz} onChange={(laps) => change({ ...quiz, laps }, 0)} />
       </Card>
       <div className="editor-summary">
