@@ -3020,7 +3020,9 @@ paths:
       summary: Approve draft questions (one, several or all)
       description: |
         Only approved questions can be served. Approving an approved question is a no-op. B65: a teaching
-        assistant can't approve AI-written questions (`403 ai_needs_lecturer`): their lecturer approves those.
+        assistant can't approve questions (`403 ai_needs_lecturer`): questions a TA adds or edits in the quiz
+        editor are saved as drafts, and their lecturer (or an admin) approves them, so an AI-written question can't
+        reach students through a TA by being re-entered as a new one.
       x-roles: [LECTURER, ADMIN, TA]
       requestBody:
         required: true
@@ -3040,7 +3042,7 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403":
-          description: "`forbidden`, `ai_needs_lecturer` (B65: a TA approving an AI-written question)"
+          description: "`forbidden`, `ai_needs_lecturer` (B65: a TA approving questions; their lecturer does)"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
