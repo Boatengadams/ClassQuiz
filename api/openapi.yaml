@@ -5125,13 +5125,13 @@ components:
             Only when the run's quiz has `instantFeedback` on (read at the time of this request): whether each
             answer in this request was marked right, from the stored mark, so a repeat gets the first answer's
             mark. B58: each result carries the question's `correctOption`, and a timeout (null option) is included
-            too (`correct: false`), so a student who ran out of time still sees the right letter. Absent when the
-            setting is off.
+            too (`correct: false`), so a student who ran out of time still sees the right letter (see
+            `AnswerResult.correctOption` for when a timeout gets it). Absent when the setting is off.
           items: { $ref: "#/components/schemas/AnswerResult" }
         ranking: { $ref: "#/components/schemas/RankingSnapshot" }
     AnswerResult:
       type: object
-      required: [questionId, correct, correctOption]
+      required: [questionId, correct]
       properties:
         questionId: { type: string }
         correct: { type: boolean, description: "The stored mark. An answer under 300 ms gets no credit, so it is false." }
@@ -5140,7 +5140,10 @@ components:
           description: |
             B58 (owner's decision, 25 Dec 2026): the right letter, so the app can show it at once. Only in the ack of
             an answer that is now stored, only when the quiz has instant feedback on. The answer key never ships
-            with a lap; a student only ever learns the right letter of a question they have already answered.
+            with a lap; a student only ever learns the right letter of a question they have already answered. A
+            timeout (null option) gets it only once that question's time has really run out on the server's clock
+            (since the student's previous answer in the lap, or the lap's start, less 2.5 s for the network), so
+            sending timeouts at once can't collect the key; an early timeout's result has no `correctOption`.
     RankRow:
       type: object
       required: [rank, displayName, correct, total, totalTimeMs, own]
