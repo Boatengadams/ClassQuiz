@@ -109,27 +109,29 @@ class HealthMonitor {
     List<Firing> spikes(Instant now) {
         List<Firing> out = new ArrayList<>();
         Instant from = now.minus(Duration.ofHours(1));
-        Map<String, Long> current = codeCounts(from, now);
-        List<Map<String, Long>> before = new ArrayList<>();
+        Map<String, long[]> current = codeCounts(from, now);
+        List<Map<String, long[]>> before = new ArrayList<>();
         for (int week = 1; week <= 4; week++) {
             Duration back = Duration.ofDays(7L * week);
             before.add(codeCounts(from.minus(back), now.minus(back)));
         }
-        current.forEach((key, count) -> {
+        current.forEach((key, counted) -> {
+            long count = counted[0];
             List<Double> usualValues = new ArrayList<>();
-            before.forEach(m -> usualValues.add(m.getOrDefault(key, 0L).doubleValue()));
+            before.forEach(m -> usualValues.add((double) m.getOrDefault(key, new long[2])[0]));
             double usual = HealthQueries.median(usualValues);
             if (count >= MIN_SPIKE && count >= 3 * usual) {
                 String[] parts = key.split("\\|", 2);
-                out.add(new Firing(cut(parts[0] + ":" + parts[1], 80), cut(count + " × " + label(parts[0]) + " '"
-                        + parts[1] + "' in the last hour (usual " + format(usual) + ")", 200)));
+                out.add(new Firing(cut(parts[0] + ":" + parts[1], 80), cut(howMany(count, counted[1], usual,
+                        label(parts[0]) + " '" + parts[1] + "'", "", "in the last hour", "usual"), 200)));
             }
         });
 
-        Map<Long, Long> lectures = new HashMap<>();
-        jdbc.query("SELECT lecture_session_id, COUNT(*) FROM analytics_events WHERE name = 'student.checkin_refused' "
-                + "AND lecture_session_id IS NOT NULL AND at >= ? AND at < ? GROUP BY lecture_session_id", rs -> {
-                    lectures.put(rs.getLong(1), rs.getLong(2));
+        Map<Long, long[]> lectures = new HashMap<>();
+        jdbc.query("SELECT lecture_session_id, COUNT(*), COUNT(DISTINCT analytics_id) FROM analytics_events "
+                + "WHERE name = 'student.checkin_refused' AND lecture_session_id IS NOT NULL AND at >= ? AND at < ? "
+                + "GROUP BY lecture_session_id", rs -> {
+                    lectures.put(rs.getLong(1), new long[] {rs.getLong(2), rs.getLong(3)});
                 }, Timestamp.from(from), Timestamp.from(now));
         if (!lectures.isEmpty()) {
             List<Double> perLecture = jdbc.queryForList("SELECT COUNT(*) FROM analytics_events "
@@ -138,21 +140,36 @@ class HealthMonitor {
                     Timestamp.from(from)).stream().map(Long::doubleValue).toList();
             Double usualOrNull = HealthQueries.median(perLecture);
             double usual = usualOrNull == null ? 0 : usualOrNull;
-            lectures.forEach((lecture, count) -> {
+            lectures.forEach((lecture, counted) -> {
+                long count = counted[0];
                 if (count >= MIN_SPIKE && count >= 3 * usual) {
-                    out.add(new Firing("lecture:" + lecture, count + " check-in refusals in lecture " + lecture
-                            + " in the last hour (usual per lecture " + format(usual) + ")"));
+                    out.add(new Firing("lecture:" + lecture, howMany(count, counted[1], usual, "check-in refusals",
+                            " in lecture " + lecture, "in the last hour", "usual per lecture")));
                 }
             });
         }
         return out;
     }
 
-    private Map<String, Long> codeCounts(Instant from, Instant to) {
-        Map<String, Long> out = new HashMap<>();
-        jdbc.query("SELECT name, code, COUNT(*) FROM analytics_events WHERE name IN (?, ?, ?) AND code IS NOT NULL "
-                + "AND at >= ? AND at < ? GROUP BY name, code", rs -> {
-                    out.put(rs.getString(1) + "|" + rs.getString(2), rs.getLong(3));
+    /**
+     * B54: an alert's numbers follow System health's rules: with 1–4 accounts behind the spike no number is given,
+     * else the count and the usual are rounded to the nearest 5.
+     */
+    static String howMany(long count, long accounts, double usual, String what, String where, String when,
+                          String usualLabel) {
+        if (HealthQueries.fewerThan5(accounts)) {
+            return "A spike of " + what + where + " " + when + " (fewer than 5 accounts)";
+        }
+        return HealthDtos.rounded(count) + " × " + what + where + " " + when + " (" + usualLabel + " "
+                + format(HealthDtos.rounded(usual)) + ")";
+    }
+
+    /** {events, distinct accounts} per "name|code". */
+    private Map<String, long[]> codeCounts(Instant from, Instant to) {
+        Map<String, long[]> out = new HashMap<>();
+        jdbc.query("SELECT name, code, COUNT(*), COUNT(DISTINCT analytics_id) FROM analytics_events "
+                + "WHERE name IN (?, ?, ?) AND code IS NOT NULL AND at >= ? AND at < ? GROUP BY name, code", rs -> {
+                    out.put(rs.getString(1) + "|" + rs.getString(2), new long[] {rs.getLong(3), rs.getLong(4)});
                 }, HealthQueries.DIFFICULTIES.get(0), HealthQueries.DIFFICULTIES.get(1),
                 HealthQueries.DIFFICULTIES.get(2), Timestamp.from(from), Timestamp.from(to));
         return out;

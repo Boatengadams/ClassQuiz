@@ -111,13 +111,16 @@ class HealthQueries {
         return new Overview(today.toString(), metrics, open == null ? 0 : open);
     }
 
-    /** Today's value against the usual: out of line at 3× the usual or more (and at least 10). */
+    /**
+     * Today's value against the usual: out of line at 3× the usual or more (and at least 10), judged on the exact
+     * numbers. Both are shown rounded to the nearest 5 (B54).
+     */
     private static Metric metric(String key, long value, long accounts, Double usual) {
         if (accounts > 0 && accounts < HealthDtos.MIN_ACCOUNTS) {
-            return new Metric(key, null, usual, false, true);
+            return new Metric(key, null, HealthDtos.rounded(usual), false, true);
         }
         boolean high = value >= 10 && usual != null && value >= 3 * usual;
-        return new Metric(key, (double) value, usual, high, false);
+        return new Metric(key, (double) HealthDtos.rounded(value), HealthDtos.rounded(usual), high, false);
     }
 
     /** {events, distinct accounts} between the two instants, for these names (null = every name). */
@@ -132,28 +135,39 @@ class HealthQueries {
         return jdbc.queryForObject(sql, (rs, n) -> new long[] {rs.getLong(1), rs.getLong(2)}, args.toArray());
     }
 
-    /** The daily totals of one name (every device class) on each day that has them. */
-    private Map<LocalDate, Long> dailyTotals(String name, List<LocalDate> days, boolean accounts) {
-        Map<LocalDate, Long> out = new HashMap<>();
+    /**
+     * The daily totals of one name (every device class) on each day that has them, as {total, accounts}. The
+     * accounts are those of the largest group behind the total (B54): the groups may share accounts, so adding
+     * them up could make a small day look big.
+     */
+    private Map<LocalDate, long[]> dailyTotals(String name, List<LocalDate> days, boolean accounts) {
+        Map<LocalDate, long[]> out = new HashMap<>();
         for (LocalDate d : days) {
-            List<Long> v = jdbc.queryForList("SELECT SUM(" + (accounts ? "accounts" : "events") + ") FROM "
-                    + "analytics_daily WHERE day = ? AND name = ? AND device_class = 'all'", Long.class, d, name);
+            long[] v = jdbc.queryForObject("SELECT COALESCE(SUM(" + (accounts ? "accounts" : "events") + "), 0), "
+                    + "COALESCE(MAX(accounts), 0) FROM analytics_daily WHERE day = ? AND name = ? "
+                    + "AND device_class = 'all'", (rs, n) -> new long[] {rs.getLong(1), rs.getLong(2)}, d, name);
             Long has = jdbc.queryForObject("SELECT COUNT(*) FROM analytics_daily WHERE day = ?", Long.class, d);
             if (has != null && has > 0) {   // a day with totals but none of this name counts as 0
-                out.put(d, v.isEmpty() || v.get(0) == null ? 0L : v.get(0));
+                out.put(d, v);
             }
         }
         return out;
     }
 
-    private static Map<LocalDate, Long> sumOf(Map<LocalDate, Long> a, Map<LocalDate, Long> b) {
-        Map<LocalDate, Long> out = new HashMap<>(a);
-        b.forEach((k, v) -> out.merge(k, v, Long::sum));
+    private static Map<LocalDate, long[]> sumOf(Map<LocalDate, long[]> a, Map<LocalDate, long[]> b) {
+        Map<LocalDate, long[]> out = new HashMap<>(a);
+        b.forEach((k, v) -> out.merge(k, v, (x, y) -> new long[] {x[0] + y[0], Math.max(x[1], y[1])}));
         return out;
     }
 
-    private static Double median(Map<LocalDate, Long> values) {
-        return median(values.values().stream().map(Long::doubleValue).toList());
+    /** B54: the median of the days' totals, leaving out a day with 1–4 accounts behind it. */
+    private static Double median(Map<LocalDate, long[]> values) {
+        return median(values.values().stream().filter(v -> !fewerThan5(v[1])).map(v -> (double) v[0]).toList());
+    }
+
+    /** 1–4 accounts: too few to show anything about. */
+    static boolean fewerThan5(long accounts) {
+        return accounts > 0 && accounts < HealthDtos.MIN_ACCOUNTS;
     }
 
     static Double median(List<Double> values) {

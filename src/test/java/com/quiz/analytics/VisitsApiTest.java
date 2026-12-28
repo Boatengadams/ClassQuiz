@@ -38,6 +38,7 @@ class VisitsApiTest extends MariaDbTestBase {
     @Autowired JwtService jwt;
     @Autowired ObjectMapper mapper;
     @Autowired DailyTotals totals;
+    @Autowired VisitQueries visitQueries;
 
     String admin;
     LocalDate day;
@@ -45,6 +46,7 @@ class VisitsApiTest extends MariaDbTestBase {
     @BeforeEach
     @AfterEach
     void noVisits() {
+        visitQueries.forget();   // B54: answers are reused for 5 minutes; each test asks about its own views
         jdbc.update("DELETE FROM analytics_events WHERE name IN ('screen.view', 'ui.click')");
         jdbc.update("DELETE FROM analytics_daily WHERE name IN ('screen.view', 'ui.click', '_visits')");
         admin = TestAuth.adminBearer(jwt, jdbc);
@@ -256,11 +258,12 @@ class VisitsApiTest extends MariaDbTestBase {
             assertThat(c.get("value").isNull()).isTrue();
         });
 
-        // a fifth person on one screen shows that screen only
+        // a fifth person on one screen shows that screen only (asked again at once: past the 5-minute reuse)
         view(newId(), at("12:00:00"), "check-in");
+        visitQueries.forget();
         JsonNode five = visits(onDay());
         assertThat(five.get("people").get("value").asInt()).isEqualTo(5);
-        assertThat(five.get("screens").get(0).get("views").get("value").asInt()).isEqualTo(9);
+        assertThat(five.get("screens").get(0).get("views").get("value").asInt()).isEqualTo(10);   // B54: 9 → 10
         assertThat(five.get("screens").get(0).get("medianMs").isNull()).isTrue();
         assertThat(five.get("screens").get(1).get("views").get("fewerThan5").asBoolean()).isTrue();
     }
@@ -274,9 +277,10 @@ class VisitsApiTest extends MariaDbTestBase {
         }
         JsonNode clicks = visits(onDay()).get("clicks");
         assertThat(clicks.get(0).get("name").asString()).isEqualTo("checkin.submit");
-        assertThat(clicks.get(0).get("count").get("value").asInt()).isEqualTo(12);
-        assertThat(clicks.get(0).get("accounts").get("value").asInt()).isEqualTo(6);
-        assertThat(clicks.get(1).get("count").get("value").asInt()).isEqualTo(6);
+        // B54: rounded to the nearest 5: 12 → 10, 6 → 5
+        assertThat(clicks.get(0).get("count").get("value").asInt()).isEqualTo(10);
+        assertThat(clicks.get(0).get("accounts").get("value").asInt()).isEqualTo(5);
+        assertThat(clicks.get(1).get("count").get("value").asInt()).isEqualTo(5);
     }
 
     // ---- totals, overview and the busiest hours ---------------------------------------------------------------
@@ -306,8 +310,9 @@ class VisitsApiTest extends MariaDbTestBase {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM analytics_daily WHERE day = ? AND name = '_visits'",
                 Integer.class, before)).isZero();
         mvc.perform(get("/admin/health/overview").header("Authorization", admin))
-                .andExpect(jsonPath("$.metrics[?(@.key == 'visits')].usual").value(hasItem(6.0)))
-                .andExpect(jsonPath("$.metrics[?(@.key == 'visits')].today").value(hasItem(6.0)));
+                // B54: 6 rounds to 5 (a 0-visit day with no accounts behind it still counts in the usual)
+                .andExpect(jsonPath("$.metrics[?(@.key == 'visits')].usual").value(hasItem(5.0)))
+                .andExpect(jsonPath("$.metrics[?(@.key == 'visits')].today").value(hasItem(5.0)));
     }
 
     @Test
@@ -320,5 +325,106 @@ class VisitsApiTest extends MariaDbTestBase {
         mvc.perform(get("/admin/health/devices" + onDay()).header("Authorization", admin))
                 .andExpect(jsonPath("$.hourly[?(@.hour == 3)]").isEmpty())
                 .andExpect(jsonPath("$.hourly[?(@.hour == 4)].events.value").value(hasItem(5)));
+    }
+
+    // ---- B54: rounding, the 5-minute reuse and one scan at a time -----------------------------------------------
+
+    @Test
+    void viewsPerVisitComesFromTheRoundedCounts() throws Exception {
+        // 7 accounts with 3 views each in one visit: exactly 21 / 7 = 3.0, but shown as 20 views / 5 visits = 4.0,
+        // so the ratio gives neither exact number back
+        for (String id : ids(7)) {
+            view(id, at("09:00:00"), "check-in");
+            view(id, at("09:01:00"), "profile");
+            view(id, at("09:02:00"), "check-in");
+        }
+        JsonNode v = visits(onDay());
+        assertThat(v.get("visits").get("value").asLong()).isEqualTo(5);
+        assertThat(v.get("views").get("value").asLong()).isEqualTo(20);
+        assertThat(v.get("viewsPerVisit").asDouble()).isEqualTo(4.0);
+    }
+
+    /** A clock for the cache that the test moves on. */
+    static final class FakeTicker implements com.github.benmanes.caffeine.cache.Ticker {
+        final java.util.concurrent.atomic.AtomicLong nanos = new java.util.concurrent.atomic.AtomicLong();
+
+        @Override
+        public long read() {
+            return nanos.get();
+        }
+    }
+
+    HealthFilter onDayFilter(String device) {
+        return HealthFilter.parse(day.toString(), day.toString(), null, null, device, null, day.plusDays(60));
+    }
+
+    @Test
+    void theSameFiltersGiveTheSameAnswerFor5Minutes() {
+        FakeTicker ticker = new FakeTicker();
+        VisitQueries queries = new VisitQueries(jdbc, ticker);
+        for (String id : ids(5)) {
+            view(id, at("09:00:00"), "check-in");
+        }
+        Instant now = Instant.now();
+        assertThat(queries.visits(onDayFilter(null), now).people().value()).isEqualTo(5);
+        for (String id : ids(5)) {
+            view(id, at("10:00:00"), "check-in");
+        }
+        // within 5 minutes: the first answer again
+        ticker.nanos.addAndGet(java.time.Duration.ofMinutes(4).toNanos());
+        assertThat(queries.visits(onDayFilter(null), now).people().value()).isEqualTo(5);
+        // other filters are their own answer
+        assertThat(queries.visits(onDayFilter("phone"), now).people().value()).isEqualTo(10);
+        // after 5 minutes: worked out again
+        ticker.nanos.addAndGet(java.time.Duration.ofMinutes(1).toNanos() + 1);
+        assertThat(queries.visits(onDayFilter(null), now).people().value()).isEqualTo(10);
+    }
+
+    /** Counts the screen-view scans running at once, each held open a moment so others would overlap it. */
+    static final class CountingJdbc extends JdbcTemplate {
+        final java.util.concurrent.atomic.AtomicInteger running = new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicInteger most = new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicInteger scans = new java.util.concurrent.atomic.AtomicInteger();
+
+        CountingJdbc(JdbcTemplate real) {
+            super(real.getDataSource());
+        }
+
+        @Override
+        public void query(org.springframework.jdbc.core.PreparedStatementCreator psc,
+                          org.springframework.jdbc.core.RowCallbackHandler rch) {
+            scans.incrementAndGet();
+            most.accumulateAndGet(running.incrementAndGet(), Math::max);
+            try {
+                Thread.sleep(150);
+                super.query(psc, rch);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                running.decrementAndGet();
+            }
+        }
+    }
+
+    @Test
+    void onlyOneScanRunsAtATimeAndWaitersReuseItsAnswer() throws Exception {
+        for (String id : ids(5)) {
+            view(id, at("09:00:00"), "check-in");
+        }
+        CountingJdbc counting = new CountingJdbc(jdbc);
+        VisitQueries queries = new VisitQueries(counting, new FakeTicker());
+        Instant now = Instant.now();
+        List<java.util.concurrent.Callable<Long>> asks = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            String device = i % 2 == 0 ? null : "phone";   // two different filters, three requests each
+            asks.add(() -> queries.visits(onDayFilter(device), now).people().value());
+        }
+        try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            for (var answer : pool.invokeAll(asks)) {
+                assertThat(answer.get()).isEqualTo(5);
+            }
+        }
+        assertThat(counting.most.get()).isOne();     // never two scans at once
+        assertThat(counting.scans.get()).isEqualTo(2);   // one per filter: the waiters used its answer
     }
 }

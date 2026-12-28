@@ -1886,7 +1886,7 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - Nightly `_visits` totals; the overview compares visits with the usual, ignoring days before they were recorded.
   - No migration. 90 days with 500,000 screen views answers within 500 ms, or stop and report.
   - `./mvnw clean verify` passes.
-- **Status:** in progress: everything but the speed target, which waits for the owner's decision
+- **Status:** done (the owner accepted the missed speed target, 28 Dec 2026; see Notes)
 - **Notes:**
   - Contract `60a4b31`, then the approved plan's names (`views`, `endedVisits`) and 21 clicks (no `checkin.location`).
   - `VisitQueries` reads the screen views once, in order, and adds them up in memory.
@@ -1904,6 +1904,30 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
   - **Waiting for the owner:** keep 90 days with 5-minute reuse and one query at a time; and rounding, because a hidden
     group can be worked out by subtracting filters or dates (B42's views too).
   - `VisitsApiTest` (11 tests). `./mvnw clean verify`: 491 tests, 0 failures.
+  - **Owner's decisions, 28 Dec 2026:** keep 90 days with 5-minute reuse and one query at a time (the 500 ms
+    target is accepted as missed for a first 90-day load; no index migration), and round every count to the
+    nearest 5. Contract `2bc903f`.
+  - `VisitQueries` reuses each answer per filter set for 5 minutes (Caffeine, `expireAfterWrite`), and a fair
+    `ReentrantLock` lets one screen-view scan run at a time (not `synchronized`, which pins virtual threads);
+    a request that waited finds the answer ready and doesn't scan again. A new view can take up to 5 minutes to
+    show.
+  - Rounding is in `Count.of` (every count of Visits and of B42's views) and in the Overview's `metric()` (today
+    and usual; `apiP95Ms` and `uptimePercent` are not counts and stay exact). Out-of-line is judged on the exact
+    numbers. Funnel drop-offs come from the rounded counts, as before.
+  - From the commit security review, also fixed: `viewsPerVisit` comes from the rounded counts (an exact ratio gave
+    the exact numbers back); the Overview's usual leaves out a past day whose largest group behind it had 1–4
+    accounts; spike alerts count distinct accounts, give no number with 1–4 behind a spike, and otherwise round
+    the count and the usual.
+  - Found but not changed: a lecture spike alert still names the lecture's ID with 1–4 accounts behind it (a
+    lecture, not a person; admins see attendance anyway). Percentages in Speed and Devices still come from exact
+    numbers inside the shown groups.
+  - New `HealthRoundingTest` (4), `VisitsApiTest` + 3 (rounded ratio, 5-minute reuse with a fake ticker, one scan
+    at a time with waiters reusing it), `SystemHealthApiTest` + 1 (a small day left out of the usual); earlier
+    exact counts in these tests now expect the rounded ones.
+  - Full run on B54's changes alone: 541 tests, 539 pass; 2 in `AttendanceApiTest` fail only when it runs within
+    9 minutes after `PasskeyAndAdminApiTest`, which leaves an open lecture with the code `ZZZZZZ` that the
+    "unknown code" checks then find (`not_enrolled`, 403). `AttendanceApiTest` alone: 26 of 26. Found, not changed
+    (identity tests are outside B54).
 
 <!-- Proposed 25 Dec 2026 from the system review (frontend + backend). None starts until the owner names it. -->
 

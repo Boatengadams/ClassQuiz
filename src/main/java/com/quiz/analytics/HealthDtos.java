@@ -12,10 +12,23 @@ public final class HealthDtos {
     }
 
     public record Count(Long value, boolean fewerThan5) {
-        /** Zero is shown (it says nothing about anyone); 1–4 accounts are hidden. */
+        /**
+         * Zero is shown (it says nothing about anyone); 1–4 accounts are hidden; any other count is rounded to the
+         * nearest 5 (B54), so subtracting two answers can't reveal a hidden group.
+         */
         static Count of(long value, long accounts) {
-            return accounts > 0 && accounts < MIN_ACCOUNTS ? new Count(null, true) : new Count(value, false);
+            return accounts > 0 && accounts < MIN_ACCOUNTS ? new Count(null, true) : new Count(rounded(value), false);
         }
+    }
+
+    /** B54: the nearest multiple of 5, half-way up (12 → 10, 13 → 15). */
+    static long rounded(long value) {
+        return Math.floorDiv(value + 2, 5) * 5;
+    }
+
+    /** B54: as {@link #rounded(long)}, for a median that may be fractional; null stays null. */
+    static Double rounded(Double value) {
+        return value == null ? null : (double) (Math.round(value / 5.0) * 5);
     }
 
     public record Metric(String key, Double today, Double usual, boolean outOfLine, boolean fewerThan5) {

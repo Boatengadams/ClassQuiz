@@ -6,6 +6,10 @@ import com.quiz.analytics.HealthDtos.Day;
 import com.quiz.analytics.HealthDtos.NextScreen;
 import com.quiz.analytics.HealthDtos.VisitScreen;
 import com.quiz.analytics.HealthDtos.Visits;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Ticker;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.ArgumentPreparedStatementSetter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -22,6 +26,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * B54: visits, navigation and clicks. A visit is a run of one account's screen views with no gap of 30 minutes or
@@ -34,12 +39,34 @@ class VisitQueries {
 
     static final Duration GAP = Duration.ofMinutes(30);
     static final int TOP = 20;
+    /** B54 (owner, 28 Dec 2026): the same filters give the same answer for this long. */
+    static final Duration REUSE = Duration.ofMinutes(5);
     private static final int FETCH = 1_000;
 
     private final JdbcTemplate jdbc;
 
+    /** What a Visits answer depends on. {@code now} is left out: it only changes which visits may still go on. */
+    private record Key(LocalDate from, LocalDate to, String device, Boolean installed) {
+    }
+
+    private final Cache<Key, Visits> answers;
+
+    /**
+     * B54: a 90-day scan reads every screen view of the range, so only one runs at a time and the others wait for
+     * it. A {@link ReentrantLock}, not {@code synchronized}: on Java 21 a monitor also holds the virtual thread's
+     * carrier while it waits.
+     */
+    private final ReentrantLock scanning = new ReentrantLock(true);
+
+    @Autowired
     VisitQueries(JdbcTemplate jdbc) {
+        this(jdbc, Ticker.systemTicker());
+    }
+
+    /** {@code ticker} only for tests, to move the 5 minutes on. */
+    VisitQueries(JdbcTemplate jdbc, Ticker ticker) {
         this.jdbc = jdbc;
+        this.answers = Caffeine.newBuilder().expireAfterWrite(REUSE).maximumSize(200).ticker(ticker).build();
     }
 
     private record View(String account, String screen, long at) {
@@ -146,7 +173,17 @@ class VisitQueries {
         }
     }
 
+    /** One screen-view scan at a time (B54); a caller waits for the one running. */
     private Summary summary(Instant from, Instant to, String device, Boolean installed, Instant now) {
+        scanning.lock();
+        try {
+            return scan(from, to, device, installed, now);
+        } finally {
+            scanning.unlock();
+        }
+    }
+
+    private Summary scan(Instant from, Instant to, String device, Boolean installed, Instant now) {
         String sql = "SELECT e.analytics_id, e.screen, e.at FROM analytics_events e WHERE e.name = 'screen.view' "
                 + "AND e.at >= ? AND e.at < ?";
         List<Object> args = new ArrayList<>(List.of(Timestamp.from(from.minus(GAP)), Timestamp.from(to.plus(GAP))));
@@ -191,23 +228,57 @@ class VisitQueries {
         return new long[] {s.started.count, s.started.accounts};
     }
 
-    /** The stored visits of each day that has them. */
+    /** The stored visits of each day that has them, leaving out a day with 1–4 accounts behind it (B54). */
     List<Double> totals(List<LocalDate> days) {
         List<Double> out = new ArrayList<>();
         for (LocalDate d : days) {
-            out.addAll(jdbc.queryForList("SELECT events FROM analytics_daily WHERE day = ? AND name = '_visits' "
-                    + "AND device_class = 'all'", Double.class, d));
+            jdbc.query("SELECT events, accounts FROM analytics_daily WHERE day = ? AND name = '_visits' "
+                    + "AND device_class = 'all'", rs -> {
+                        if (!HealthQueries.fewerThan5(rs.getLong(2))) {
+                            out.add(rs.getDouble(1));
+                        }
+                    }, d);
         }
         return out;
     }
 
+    /**
+     * B54: the answer for these filters, reused for {@link #REUSE}. Requests that miss wait their turn for the
+     * scan; one that finds the answer ready when its turn comes uses it instead of scanning again.
+     */
     Visits visits(HealthFilter f, Instant now) {
+        Key key = new Key(f.from(), f.to(), f.device(), f.installed());
+        Visits ready = answers.getIfPresent(key);
+        if (ready != null) {
+            return ready;
+        }
+        scanning.lock();
+        try {
+            ready = answers.getIfPresent(key);
+            if (ready == null) {
+                ready = compute(f, now);
+                answers.put(key, ready);
+            }
+            return ready;
+        } finally {
+            scanning.unlock();
+        }
+    }
+
+    /** Drops every reused answer. Only for tests, which add views and ask again at once. */
+    void forget() {
+        answers.invalidateAll();
+    }
+
+    private Visits compute(HealthFilter f, Instant now) {
         Summary s = summary(f.from().atStartOfDay(ZoneOffset.UTC).toInstant(),
                 f.to().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant(), f.device(), f.installed(), now);
         Count visits = s.started.shown();
         Count people = s.all.people();
-        Double perVisit = visits.fewerThan5() || people.fewerThan5() || s.started.count == 0 ? null
-                : Math.round(10.0 * s.ownViews.count / s.started.count) / 10.0;
+        // B54: from the rounded counts, so the ratio can't give the exact ones back
+        long ownViews = HealthDtos.rounded(s.ownViews.count);
+        Double perVisit = visits.fewerThan5() || people.fewerThan5() || visits.value() == null || visits.value() == 0
+                ? null : Math.round(10.0 * ownViews / visits.value()) / 10.0;
 
         List<Day> days = new ArrayList<>();
         for (LocalDate d = f.from(); !d.isAfter(f.to()); d = d.plusDays(1)) {

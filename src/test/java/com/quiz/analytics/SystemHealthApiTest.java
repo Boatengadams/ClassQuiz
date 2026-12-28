@@ -153,8 +153,10 @@ class SystemHealthApiTest extends MariaDbTestBase {
                 .andExpect(jsonPath("$.funnels[0].name").value("student"))
                 .andExpect(jsonPath("$.funnels[0].steps[0].accounts.value").value(10))
                 .andExpect(jsonPath("$.funnels[0].steps[0].dropOffPercent").doesNotExist())
-                .andExpect(jsonPath("$.funnels[0].steps[1].dropOffPercent").value(20.0))
-                .andExpect(jsonPath("$.funnels[0].steps[3].accounts.value").value(6))
+                // B54: 10 → 8 is shown as 10 → 10 (8 rounds to 10), so no drop-off
+                .andExpect(jsonPath("$.funnels[0].steps[1].accounts.value").value(10))
+                .andExpect(jsonPath("$.funnels[0].steps[1].dropOffPercent").value(0.0))
+                .andExpect(jsonPath("$.funnels[0].steps[3].accounts.value").value(5))   // 6 rounds to 5
                 .andExpect(jsonPath("$.funnels[0].steps[4].accounts.fewerThan5").value(true))
                 .andExpect(jsonPath("$.funnels[0].steps[4].dropOffPercent").doesNotExist())
                 .andExpect(jsonPath("$.funnels[1].name").value("lecturer"))
@@ -164,7 +166,7 @@ class SystemHealthApiTest extends MariaDbTestBase {
                 .andExpect(jsonPath("$.funnels[0].steps[0].accounts.value").value(0));
         mvc.perform(get("/admin/health/funnels" + range(day) + "&lectureSessionId=4242&installed=false")
                         .header("Authorization", admin))
-                .andExpect(jsonPath("$.funnels[0].steps[2].accounts.value").value(8))
+                .andExpect(jsonPath("$.funnels[0].steps[2].accounts.value").value(10))   // B54: 8 → 10
                 .andExpect(jsonPath("$.funnels[0].steps[0].accounts.value").value(0));
     }
 
@@ -216,13 +218,13 @@ class SystemHealthApiTest extends MariaDbTestBase {
         mvc.perform(get("/admin/health/devices" + range(day)).header("Authorization", admin))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.os[0].name").value("android"))
-                .andExpect(jsonPath("$.os[0].accounts.value").value(6))
+                .andExpect(jsonPath("$.os[0].accounts.value").value(5))   // B54: 6 rounds to 5
                 .andExpect(jsonPath("$.browsers[0].name").value("chrome"))
                 .andExpect(jsonPath("$.installed[0].name").value("browser"))
-                .andExpect(jsonPath("$.activeAccounts.value").value(6))
+                .andExpect(jsonPath("$.activeAccounts.value").value(5))
                 .andExpect(jsonPath("$.hourly[0].weekday").value(day.getDayOfWeek().getValue()))
                 .andExpect(jsonPath("$.hourly[0].hour").value(9))
-                .andExpect(jsonPath("$.hourly[0].events.value").value(6));
+                .andExpect(jsonPath("$.hourly[0].events.value").value(5));
     }
 
     // ---- daily totals and overview ----------------------------------------------------------------------------
@@ -249,6 +251,37 @@ class SystemHealthApiTest extends MariaDbTestBase {
         totals.write(today.minusDays(7));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM analytics_daily WHERE day = ? AND name = "
                 + "'student.checkin_ok' AND device_class = 'all'", Integer.class, today.minusDays(7))).isOne();
+    }
+
+    @Test
+    void theUsualLeavesOutADayWithFewerThan5AccountsBehindIt() throws Exception {
+        // B54: 10, 20, 2 (two accounts) and 30 check-ins on the last 4 same weekdays; the 2-account day is left
+        // out, so the usual is the median of 10, 20 and 30 (20), not of all four (15)
+        int[] counts = {10, 20, 2, 30};
+        // the overview always reads the same 4 weekdays, which the test above uses too: start and end without them
+        clearCheckInsOnTheLast4Weekdays();
+        try {
+            for (int w = 0; w < 4; w++) {
+                LocalDate d = today.minusDays(7L * (w + 1));
+                events(counts[w], "student.checkin_ok", noon(d).minus(Duration.ofHours(4)), null);
+                totals.write(d);
+            }
+            mvc.perform(get("/admin/health/overview").header("Authorization", admin))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.metrics[?(@.key == 'checkIns')].usual").value(hasItem(20.0)));
+        } finally {
+            clearCheckInsOnTheLast4Weekdays();
+        }
+    }
+
+    private void clearCheckInsOnTheLast4Weekdays() {
+        for (int w = 1; w <= 4; w++) {
+            LocalDate d = today.minusDays(7L * w);
+            jdbc.update("DELETE FROM analytics_events WHERE name = 'student.checkin_ok' AND at >= ? AND at < ?",
+                    java.sql.Timestamp.from(d.atStartOfDay(ZoneOffset.UTC).toInstant()),
+                    java.sql.Timestamp.from(d.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant()));
+            totals.write(d);
+        }
     }
 
     @Test
