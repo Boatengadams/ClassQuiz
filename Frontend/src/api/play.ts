@@ -5,6 +5,7 @@ import { STUDENT_CHANGED, studentRequest, studentTokens } from "./student";
 import type {
   AnswerAck,
   AnswerItem,
+  LapKey,
   OptionLetter,
   PlayEvent,
   PlayReviewQuestion,
@@ -25,6 +26,10 @@ export const getPlayState = (runId: string) => studentRequest<PlayState>(endpoin
 /** This student's questions for a lap, in the server's order: show them exactly like this. */
 export const getLap = (runId: string, lap: number) =>
   studentRequest<ServedLap>(endpoints.runLap(runId, lap));
+
+/** F86 (B57): the key that opens this student's locked bundle for the lap. Starts the lap's time like `getLap`. */
+export const getLapKey = (runId: string, lap: number) =>
+  studentRequest<LapKey>(endpoints.runLapKey(runId, lap));
 
 export const sendAnswers = (runId: string, answers: AnswerItem[]) =>
   studentRequest<AnswerAck>(endpoints.runAnswers(runId), {

@@ -17,7 +17,6 @@ import {
   AnswerQueue,
   CHOSEN_MS,
   flushAnswers,
-  getLap,
   getPlayState,
   getResult,
   getReview,
@@ -41,6 +40,7 @@ import {
 import { ApiError } from "./api/client";
 import { useResendOnReconnect } from "./offline/reconnect";
 import { answerStore } from "./api/answerStore";
+import { dropBundles, loadServedLap } from "./api/lapBundle";
 import { STUDENT_CHANGED } from "./api/student";
 import type { OptionLetter } from "./api/types";
 import type {
@@ -466,7 +466,8 @@ export default function QuizPlayFlow({
     async (lap: number) => {
       // the current screen stays until the lap's questions are here: the student never sees it load (F40)
       try {
-        const fetched = await getLap(runId, lap);
+        // F86: opened from the locked bundle downloaded at check-in when there is one, else fetched
+        const fetched = await loadServedLap(runId, lap);
         track("quiz.lap_loaded", { code: `lap${lap}` });
         // F87: a quick "go" when a lap opens with questions still to answer
         if (fetched.answeredQuestionIds.length < fetched.questions.length) play("lap", studentSound.get());
@@ -545,6 +546,12 @@ export default function QuizPlayFlow({
     },
     [],
   );
+
+  // F86: the locked laps are dropped when the quiz ends and when this screen closes
+  useEffect(() => {
+    if (state?.status === "ended") dropBundles(runId);
+  }, [state?.status, runId]);
+  useEffect(() => () => dropBundles(runId), [runId]);
 
   // react to the run's state while waiting, and to its end anywhere
   useEffect(() => {

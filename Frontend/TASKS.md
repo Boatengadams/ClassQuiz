@@ -2240,12 +2240,32 @@ Full prompts for every task: https://claude.ai/artifact/AMvEtAiTy2siRsX2HK4rRG (
 
 
 ## F86 – Locked preload on the phone
-- **Agent:** Claude session · **Depends on:** B57 · **Status:** proposed
+- **Agent:** Claude session · **Depends on:** B57 · **Status:** done
 - **May change:** `src/api/play.ts`, `src/QuizPlay.tsx`, `src/student/CheckIn.tsx`, new `src/api/lapBundle.ts` (+ test),
+  `src/api/schema.d.ts`, `src/api/types.ts`, `src/api/endpoints.ts` (the API types, added by the owner on 28 Dec),
   this task's Status/Notes
 - **Done when:** bundles download right after a correct lecturer code while the index is typed; keys from the event
   stream open each lap with no further download; bundles and keys are never written to storage and are dropped when
   the quiz ends or the student signs out; unit tests for decrypt and drop.
+- **Notes:**
+  - API types in their own commit (`8f18195`, B54 and B57): `LapBundles`, `LapBundle`, `LapKey`,
+    `endpoints.lapBundles` and `endpoints.runLapKey`.
+  - Built to B57's contract: the key comes from `GET /quiz-runs/{runId}/laps/{lap}/key` when the event stream says a
+    lap is open, not inside the event itself. That call is tiny (a 32-byte key), and the lap's questions come from the
+    bundle, so a lap opens with no question download.
+  - `CheckIn.tsx` starts `preloadBundles(code)` next to the room lookup, once per complete code, best effort: any
+    failure (no quiz, a changed code, offline) is never shown, and the lap is then fetched as before.
+  - `QuizPlay.tsx` loads each lap with `loadServedLap`: the held bundle opened with WebCrypto AES-256-GCM, else
+    `getLap`. A key that doesn't open the bundle (a question changed after the download) falls back to `getLap` and
+    forgets that bundle. Timing is unchanged: the key call starts the lap's time on the server exactly as `getLap` did.
+  - Memory only (`lapBundle.ts`): never storage. Dropped when the run ends, when the quiz screen closes, and when the
+    student who downloaded them is no longer signed in: checked on every read and every 5 s while anything is held
+    (`student.ts` has no sign-out event, and it isn't in this task). Keys are used once and never kept.
+  - `lapBundle.test.ts` (12 tests): opens a bundle locked as the server does (Node's `aes-256-gcm`, tag after the
+    ciphertext), refuses a wrong key or a changed bundle; opens a lap with its key and no lap fetch, falls back when the
+    key doesn't fit, asks for no key when nothing is held, passes on `lap_locked`; drops one or all, on sign-out and on
+    another student signing in, within 5 s with nothing reading; no storage API in the module; preload keeps only for
+    the student who asked. `pnpm test`: 404 tests pass; `tsc` and `pnpm build` clean (student entry ~41 kB gzipped).
 
 ## F87 – Answer reveal, sounds, haptics, streaks
 - **Agent:** Claude session · **Depends on:** B58 · **Status:** done

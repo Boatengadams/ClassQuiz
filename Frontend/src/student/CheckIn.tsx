@@ -24,6 +24,7 @@ import {
   type TimedFix,
 } from "../api/checkin";
 import type { CheckInResult } from "../api/types";
+import { preloadBundles } from "../api/lapBundle";
 import Modal from "../components/Modal";
 import { SignInLayout, SignInMessage } from "./SignInParts";
 
@@ -95,6 +96,8 @@ export default function CheckIn({
     const next = roomLookupCode(code, lookedUp.current);
     if (!next) return;
     lookedUp.current = next;
+    // F86: the quiz's locked laps download while the index is typed (best effort, never shown)
+    void preloadBundles(next);
     let current = true;
     setLookup({ code: next, state: "loading" });
     checkInVenue(next)
