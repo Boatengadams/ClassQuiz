@@ -85,7 +85,8 @@ tags:
   - name: Health
     description: >-
       System health for admins (B42): counts and timings only. A group of fewer than 5 accounts is shown as
-      `fewerThan5` with no number; analytics IDs are never returned.
+      `fewerThan5` with no number; every other count is rounded to the nearest 5 (B54), so subtracting one filter
+      or date range from another can't reveal a hidden group. Analytics IDs are never returned.
   - name: Passkeys
     description: WebAuthn passkeys for students (at most 2 per student).
   - name: Students
@@ -864,7 +865,10 @@ paths:
       summary: Visits, navigation and clicks
       description: >-
         Signed-in people who share usage data. A visit is a run of one account's screen views with no gap of 30 minutes
-        or more; it belongs to the day it started (UTC). Any group with 1 to 4 accounts behind it is hidden.
+        or more; it belongs to the day it started (UTC). Any group with 1 to 4 accounts behind it is hidden, and
+        every count is rounded to the nearest 5. The same filters give the same answer for 5 minutes (B54: one
+        result is reused, and only one screen-view scan runs at a time), so a new view can take up to 5 minutes to
+        show.
       x-roles: [ADMIN]
       parameters:
         - { $ref: "#/components/parameters/HealthFrom" }
@@ -4238,18 +4242,30 @@ components:
           description: Students only. The consent notice version they have now seen.
     HealthCount:
       type: object
-      description: A count, hidden when the group behind it has fewer than 5 accounts.
+      description: A count, hidden when the group behind it has fewer than 5 accounts, else rounded to the nearest 5.
       required: [value, fewerThan5]
       properties:
-        value: { type: [integer, "null"], minimum: 0, description: "null when `fewerThan5`" }
+        value:
+          type: [integer, "null"]
+          minimum: 0
+          multipleOf: 5
+          description: "null when `fewerThan5`; otherwise a multiple of 5 (half-way rounds up: 7.5 → 10, 12 → 10)"
         fewerThan5: { type: boolean }
     HealthMetric:
       type: object
       required: [key, today, usual, outOfLine, fewerThan5]
       properties:
         key: { type: string, enum: [activeAccounts, visits, checkIns, refusals, errors, apiP95Ms, uptimePercent] }
-        today: { type: [number, "null"], description: "null when `fewerThan5`, or nothing measured yet" }
-        usual: { type: [number, "null"], description: "Median of the same weekday in the last 4 weeks; null without history." }
+        today:
+          type: [number, "null"]
+          description: >-
+            null when `fewerThan5`, or nothing measured yet. The counts (`activeAccounts`, `visits`, `checkIns`,
+            `refusals`, `errors`) are rounded to the nearest 5; `apiP95Ms` and `uptimePercent` are not.
+        usual:
+          type: [number, "null"]
+          description: >-
+            Median of the same weekday in the last 4 weeks; null without history. Rounded to the nearest 5 for the
+            same counts as `today`.
         outOfLine: { type: boolean }
         fewerThan5: { type: boolean }
     HealthOverview:
