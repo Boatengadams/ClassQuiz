@@ -25,6 +25,9 @@ export const endpoints = {
   myPasskeys: "/students/me/passkeys", myPhoneChange: "/passkeys/phone-change", phoneChanges: "/phone-changes", myCourses: "/students/me/courses", myQuizzes: "/students/me/quizzes",
   mySettings: "/students/me/settings",
   checkIn: "/checkin", checkInVenue: "/checkin/venue", playCurrent: "/play/current", streamTickets: "/stream-tickets",
+  // B57: the quiz's locked laps after a correct code, and the key that opens one once it is open
+  lapBundles: "/checkin/bundles",
+  runLapKey: (runId: string, lap: number) => `/quiz-runs/${encodeURIComponent(runId)}/laps/${lap}/key`,
   runState: (runId: string) => `/quiz-runs/${encodeURIComponent(runId)}/state`,
   runLap: (runId: string, lap: number) => `/quiz-runs/${encodeURIComponent(runId)}/laps/${lap}`,
   runAnswers: (runId: string) => `/quiz-runs/${encodeURIComponent(runId)}/answers`,

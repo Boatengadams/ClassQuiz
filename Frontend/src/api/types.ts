@@ -46,6 +46,10 @@ export type PlayEvent = Schemas["PlayEvent"];
 export type OptionLetter = Schemas["OptionLetter"];
 export type ServedLap = Schemas["ServedLap"];
 export type ServedQuestion = Schemas["ServedQuestion"];
+/** B57: every lap of the lecture's quiz, locked, and the key that opens one. */
+export type LapBundles = Schemas["LapBundles"];
+export type LapBundle = LapBundles["laps"][number];
+export type LapKey = Schemas["LapKey"];
 export type AnswerItem = Schemas["AnswerItem"];
 export type AnswerAck = Schemas["AnswerAck"];
 export type StreamTicket = Schemas["StreamTicket"];

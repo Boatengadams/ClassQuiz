@@ -564,7 +564,7 @@ export interface paths {
         };
         /**
          * Visits, navigation and clicks
-         * @description Signed-in people who share usage data. A visit is a run of one account's screen views with no gap of 30 minutes or more; it belongs to the day it started (UTC). Any group with 1 to 4 accounts behind it is hidden.
+         * @description Signed-in people who share usage data. A visit is a run of one account's screen views with no gap of 30 minutes or more; it belongs to the day it started (UTC). Any group with 1 to 4 accounts behind it is hidden, and every count is rounded to the nearest 5. The same filters give the same answer for 5 minutes (B54: one result is reused, and only one screen-view scan runs at a time), so a new view can take up to 5 minutes to show.
          */
         get: operations["healthVisits"];
         put?: never;
@@ -1807,6 +1807,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/checkin/bundles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every lap of the lecture's quiz, locked, for a fast start
+         * @description B57 (owner's decision, 25 Dec 2026: encrypted laps re-opened, without unlock or fallback codes). With a
+         *     valid code of an open lecture that has a quiz, a student on its register gets one bundle per lap: that
+         *     student's own questions for the lap, in their own order, without answers or explanations, encrypted with
+         *     AES-256-GCM. The phone downloads them while the student types their index number, keeps them in memory
+         *     only, and opens a lap with its key from `/quiz-runs/{runId}/laps/{lap}/key` once checked in and the lap is
+         *     open. Nothing in a bundle can be read without its key. The same code checks as the room lookup; never an
+         *     attempt. `404` when the lecture has no quiz.
+         */
+        get: operations["lapBundles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/checkin/venue": {
         parameters: {
             query?: never;
@@ -1892,7 +1918,9 @@ export interface paths {
         /**
          * Approve draft questions (one, several or all)
          * @description Only approved questions can be served. Approving an approved question is a no-op. B65: a teaching
-         *     assistant can't approve AI-written questions (`403 ai_needs_lecturer`): their lecturer approves those.
+         *     assistant can't approve questions (`403 ai_needs_lecturer`): questions a TA adds or edits in the quiz
+         *     editor are saved as drafts, and their lecturer (or an admin) approves them, so an AI-written question can't
+         *     reach students through a TA by being re-entered as a new one.
          */
         post: operations["approveQuestions"];
         delete?: never;
@@ -1933,6 +1961,33 @@ export interface paths {
         };
         /** The run's state for this student */
         get: operations["getPlayState"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quiz-runs/{runId}/laps/{lap}/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Quiz run ID (one run per lecture session that has a quiz). */
+                runId: components["parameters"]["RunId"];
+                lap: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The key that opens one locked lap
+         * @description B57. Only for a student checked in to the run's lecture, only for a lap that is open. Exactly like fetching
+         *     the lap itself: the first call fixes this student's questions for the lap and starts their time
+         *     (`servedAt`), so a key costs time the same way. The key opens that lap's bundle and nothing else; it is
+         *     never stored or logged on the server (it is derived again each time).
+         */
+        get: operations["lapKey"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2587,18 +2642,18 @@ export interface components {
             /** @description Students only. The consent notice version they have now seen. */
             consentVersion?: string;
         };
-        /** @description A count, hidden when the group behind it has fewer than 5 accounts. */
+        /** @description A count, hidden when the group behind it has fewer than 5 accounts, else rounded to the nearest 5. */
         HealthCount: {
-            /** @description null when `fewerThan5` */
+            /** @description null when `fewerThan5`; otherwise a multiple of 5 (half-way rounds up: 7.5 → 10, 12 → 10) */
             value: number | null;
             fewerThan5: boolean;
         };
         HealthMetric: {
             /** @enum {string} */
             key: "activeAccounts" | "visits" | "checkIns" | "refusals" | "errors" | "apiP95Ms" | "uptimePercent";
-            /** @description null when `fewerThan5`, or nothing measured yet */
+            /** @description null when `fewerThan5`, or nothing measured yet. The counts (`activeAccounts`, `visits`, `checkIns`, `refusals`, `errors`) are rounded to the nearest 5; `apiP95Ms` and `uptimePercent` are not. */
             today: number | null;
-            /** @description Median of the same weekday in the last 4 weeks; null without history. */
+            /** @description Median of the same weekday in the last 4 weeks; null without history. Rounded to the nearest 5 for the same counts as `today`. */
             usual: number | null;
             outOfLine: boolean;
             fewerThan5: boolean;
@@ -2829,6 +2884,27 @@ export interface components {
             credential: {
                 [key: string]: unknown;
             };
+        };
+        LapBundles: {
+            runId: string;
+            laps: {
+                lap: number;
+                /** @description Base64url, 12 bytes. */
+                iv: string;
+                /**
+                 * @description Base64url AES-256-GCM ciphertext (with its 16-byte tag) of the JSON array of this student's
+                 *     `ServedQuestion`s for the lap, in their order.
+                 */
+                data: string;
+            }[];
+        };
+        LapKey: {
+            lap: number;
+            /** @description Base64url, 32 bytes (AES-256). */
+            key: string;
+            /** Format: date-time */
+            servedAt: string;
+            answeredQuestionIds: string[];
         };
         TrendRow: {
             /** @description The course or lecturer id, or the term. */
@@ -7677,6 +7753,58 @@ export interface operations {
             };
         };
     };
+    lapBundles: {
+        parameters: {
+            query: {
+                code: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run and its locked laps. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LapBundles"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description `forbidden`, `passkey_required`, `not_enrolled` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unknown_code`, `no_quiz` (the lecture has no quiz) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `session_closed`, `code_expired` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
     checkInVenue: {
         parameters: {
             query: {
@@ -7928,7 +8056,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
-            /** @description `forbidden`, `ai_needs_lecturer` (B65: a TA approving an AI-written question) */
+            /** @description `forbidden`, `ai_needs_lecturer` (B65: a TA approving questions; their lecturer does) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7995,6 +8123,42 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["NotCheckedIn"];
             404: components["responses"]["RunNotFound"];
+        };
+    };
+    lapKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Quiz run ID (one run per lecture session that has a quiz). */
+                runId: components["parameters"]["RunId"];
+                lap: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lap's key and when this student's time for it started. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LapKey"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["NotCheckedIn"];
+            404: components["responses"]["RunNotFound"];
+            /** @description `lap_locked`, `run_ended` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     getServedLap: {
