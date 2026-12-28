@@ -1975,8 +1975,8 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
 
 
 ## B57 – Locked preload: encrypted lap bundles, keys on unlock
-- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** proposed — needs the owner to
-  re-open the dropped "encrypted laps" decision (no unlock/fallback codes, no placeholder keys)
+- **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** done (the owner re-opened
+  encrypted laps on 25 Dec and named this task on 28 Dec 2026)
 - **Depends on:** B51, B56.
 - **Idea:** after a correct lecturer code, the student downloads one encrypted bundle per lap (their own order, no
   answers); each lap's key goes only to checked-in students, only when that lap opens, over the event stream.
@@ -1985,6 +1985,30 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
 - **Done when:** keys are per run, per student, per lap and never logged; a student who isn't checked in never gets a
   key; bundles never contain the correct option; answer timing still counts from the lap opening on the server;
   tests for each rule.
+- **Notes:**
+  - Built to the contract of `8f19c44` (26 Dec): `GET /checkin/bundles?code=` and
+    `GET /quiz-runs/{runId}/laps/{lap}/key`. The key comes from its own call, not the event stream as the Idea
+    line said: the phone asks for it when the stream says a lap is open.
+  - **Keys (owner, 28 Dec):** HKDF-SHA256 of `JWT_SECRET` under the salt `classquiz/lap-bundles/v1`, with info
+    `lap|run|student|lap|` + SHA-256 of the lap's exact question JSON (`LapKeys`). Nothing is stored or logged;
+    `LapKey.toString()` leaves the key out. Rotating `JWT_SECRET` changes every key (bundles live one lecture).
+  - Binding the key to the questions means a bundle that no longer matches what the student is served (a
+    question edited or approved after the download) can't be opened, so the phone fetches the lap instead. No
+    fingerprint field was needed in the contract.
+  - A bundle download claims nothing: no lap is served and no time starts. The key call is the lap fetch
+    (`PlayService.serve`, shared with `GET …/laps/{lap}`): same checks, and the first one fixes the questions and
+    starts `servedAt`, so timing and the B51 deadlines are unchanged. A lap already served is bundled as served
+    (a reload keeps the same key).
+  - Bundles go to a student with a passkey, on the course's register, with a correct code: the room lookup's
+    checks, moved into one `CheckInService.openForStudent`. Never an attempt; they share the check-in rate
+    limit (20 per 10 minutes), so a phone that looks up the room and the bundles for one code uses 2.
+  - The bundle holds `ServedQuestion`s only (id, number, topic, text, options, seconds): never the correct option
+    or the explanation.
+  - `LapBundleApiTest` (8 tests): bundles start no time and can't be read in the clear or with another key; the
+    code checks (`unknown_code`, `passkey_required`, `not_enrolled`, `no_quiz`, staff refused, never an attempt);
+    a key opens exactly the served lap without answers; only checked in, only open laps; keys per run, student
+    and lap; the first key starts the time like the lap; an edited question locks the old bundle; a key never
+    in the log. `./mvnw clean verify`: 549 tests, 0 failures.
 
 ## B58 – The correct answer in the answer reply (when the quiz allows it)
 - **Agent:** Claude session · **From:** the system review of 25 Dec 2026 · **Status:** done — changes the rule

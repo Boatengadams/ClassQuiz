@@ -11,6 +11,7 @@ import com.quiz.attendance.AttendanceDtos.CheckInResult;
 import com.quiz.attendance.AttendanceDtos.ManualAttendanceRequest;
 import com.quiz.attendance.AttendanceDtos.RegisterLookup;
 import com.quiz.attendance.LectureSessionRepository.SessionRow;
+import org.springframework.security.oauth2.jwt.Jwt;
 import com.quiz.common.ApiException;
 import com.quiz.identity.RefreshTokenRepository;
 import com.quiz.common.AuditService;
@@ -95,6 +96,21 @@ public class CheckInService {
      * but never an attempt and nothing stored: the server still decides inside/outside at check-in.
      */
     public CheckInVenue venue(Who caller, String rawCode) {
+        SessionRow session = openForStudent(caller, rawCode);
+        Venue room = venues.get(session.venueId());
+        return new CheckInVenue(room.name(), room.area(), room.marginM());
+    }
+
+    /**
+     * B57: the open lecture behind a correct code, for its locked quiz bundles: the room lookup's checks (a
+     * student with a passkey, on the course's register; never an attempt, and the same rate limit).
+     */
+    public SessionRow bundleSession(Jwt jwt, String rawCode) {
+        return openForStudent(Who.of(jwt), rawCode);
+    }
+
+    /** The checks the room lookup and the bundles share: never an attempt, nothing stored. */
+    private SessionRow openForStudent(Who caller, String rawCode) {
         if (!caller.student()) {
             throw ApiException.forbidden("forbidden", "Only students check in.");
         }
@@ -122,8 +138,7 @@ public class CheckInService {
         if (!attendance.onRegister(session.courseId(), linked)) {
             throw ApiException.forbidden("not_enrolled", "You aren't on this course's register. Ask your lecturer.");
         }
-        Venue room = venues.get(session.venueId());
-        return new CheckInVenue(room.name(), room.area(), room.marginM());
+        return session;
     }
 
     /** Not transactional: a failed attempt is counted even though the check-in is refused. */

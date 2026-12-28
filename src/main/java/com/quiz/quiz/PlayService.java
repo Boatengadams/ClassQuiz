@@ -51,9 +51,11 @@ public class PlayService {
     private final RateLimiter limiter;
     private final Clock clock;
     private final TransactionTemplate tx;
+    private final LapKeys keys;
 
     public PlayService(RunRepository runs, RankingService ranking, RateLimiter limiter, Clock clock,
-                       TransactionTemplate tx) {
+                       TransactionTemplate tx, LapKeys keys) {
+        this.keys = keys;
         this.tx = tx;
         this.runs = runs;
         this.ranking = ranking;
@@ -93,7 +95,47 @@ public class PlayService {
     /** The first fetch fixes the student's questions for the lap; later fetches return the same list. */
     @Transactional
     public ServedLap lap(Me me, String runId, int lap) {
+        return serve(me, playable(me, runId), lap);
+    }
+
+    /**
+     * B57: the key that opens this student's bundle for the lap. Exactly like fetching the lap: the same checks,
+     * and the first call fixes the questions and starts the student's time ({@code servedAt}).
+     */
+    @Transactional
+    public QuizDtos.LapKey lapKey(Me me, String runId, int lap) {
         Run run = playable(me, runId);
+        ServedLap served = serve(me, run, lap);
+        return new QuizDtos.LapKey(lap, keys.keyFor(run.id(), me.id(), lap, served.questions()), served.servedAt(),
+                served.answeredQuestionIds());
+    }
+
+    /**
+     * B57: every lap of the run, locked, for a student on the register who typed a correct code (the caller
+     * checked both). Nothing is claimed: no lap is served and no time starts. A lap this student was already
+     * served is locked as it was served; any other in the order {@link QuestionOrder} will serve it.
+     */
+    public QuizDtos.LapBundles bundles(long runId, long studentId) {
+        Run run = runs.find(runId).orElseThrow(PlayService::runNotFound);
+        List<QuizDtos.LapBundle> laps = new ArrayList<>(run.laps());
+        for (int lap = 1; lap <= run.laps(); lap++) {
+            List<RunRepository.Served> rows = runs.served(run.id(), studentId, lap);
+            if (rows.isEmpty()) {
+                rows = runs.questions(QuestionOrder.serve(runs.approvedIds(run.quizId(), lap), run.randomise(),
+                        runs.questionsPerStudent(run.quizId(), lap), run.id(), studentId, lap), lap);
+            }
+            laps.add(keys.seal(run.id(), studentId, lap, rows.stream().map(PlayService::view).toList()));
+        }
+        return new QuizDtos.LapBundles(String.valueOf(run.id()), laps);
+    }
+
+    /** What a student sees of a served question: never the correct option or the explanation. */
+    static ServedQuestion view(RunRepository.Served q) {
+        return new ServedQuestion(String.valueOf(q.questionId()), q.number(), q.topic(), q.text(), q.options(),
+                q.seconds());
+    }
+
+    private ServedLap serve(Me me, Run run, int lap) {
         if (lap < 1 || lap > run.laps()) {
             throw ApiException.notFound("no_such_lap", "This quiz has no lap " + lap + ".");
         }
@@ -110,9 +152,7 @@ public class PlayService {
             runs.insertServed(run.id(), me.id(), lap, ids);
         }
         Instant servedAt = runs.servedAt(run.id(), me.id(), lap).orElse(now);
-        List<ServedQuestion> questions = runs.served(run.id(), me.id(), lap).stream()
-                .map(q -> new ServedQuestion(String.valueOf(q.questionId()), q.number(), q.topic(), q.text(),
-                        q.options(), q.seconds())).toList();
+        List<ServedQuestion> questions = runs.served(run.id(), me.id(), lap).stream().map(PlayService::view).toList();
         return new ServedLap(lap, servedAt.toString(), questions, runs.answeredIds(run.id(), me.id(), lap));
     }
 

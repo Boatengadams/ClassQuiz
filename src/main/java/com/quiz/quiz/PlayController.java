@@ -1,6 +1,10 @@
 package com.quiz.quiz;
 
+import com.quiz.attendance.CheckInService;
+import com.quiz.attendance.LectureSessionRepository.SessionRow;
 import com.quiz.attendance.StreamTickets;
+import com.quiz.quiz.QuizDtos.LapBundles;
+import com.quiz.quiz.QuizDtos.LapKey;
 import com.quiz.common.ApiException;
 import com.quiz.quiz.QuizDtos.AnswerAck;
 import com.quiz.quiz.QuizDtos.PlayState;
@@ -37,13 +41,37 @@ public class PlayController {
     private final StreamTickets tickets;
     private final RunRepository runs;
 
+    private final CheckInService checkIns;
+
     public PlayController(PlayService play, RunControlService control, PlayEvents events, StreamTickets tickets,
-                          RunRepository runs) {
+                          RunRepository runs, CheckInService checkIns) {
         this.play = play;
         this.control = control;
         this.events = events;
         this.tickets = tickets;
         this.runs = runs;
+        this.checkIns = checkIns;
+    }
+
+    /**
+     * B57: the lecture's quiz, locked lap by lap, after a correct code: the room lookup's checks (never an attempt),
+     * then a 404 {@code no_quiz} when the lecture has none.
+     */
+    @GetMapping("/checkin/bundles")
+    @PreAuthorize("hasRole('STUDENT')")
+    public LapBundles bundles(@RequestParam(required = false) String code, @AuthenticationPrincipal Jwt jwt) {
+        SessionRow session = checkIns.bundleSession(jwt, code);
+        if (session.runId() == null) {
+            throw ApiException.notFound("no_quiz", "This lecture has no quiz.");
+        }
+        return play.bundles(session.runId(), Me.of(jwt).id());
+    }
+
+    /** B57: the key that opens one locked lap, only when checked in and the lap is open (starts the lap's time). */
+    @GetMapping("/quiz-runs/{runId}/laps/{lap}/key")
+    @PreAuthorize("hasRole('STUDENT')")
+    public LapKey lapKey(@PathVariable String runId, @PathVariable int lap, @AuthenticationPrincipal Jwt jwt) {
+        return play.lapKey(Me.of(jwt), runId, lap);
     }
 
     @GetMapping("/play/current")

@@ -199,6 +199,31 @@ public class RunRepository {
                 runId, studentId, lap);
     }
 
+    /**
+     * B57: these questions in this order, numbered from 1, as {@link #served} would give them once they are served.
+     * Never the correct option or the explanation. An ID that no longer exists is left out.
+     */
+    public List<Served> questions(List<Long> ids, int lap) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        String in = String.join(",", java.util.Collections.nCopies(ids.size(), "?"));
+        java.util.Map<Long, Served> byId = new java.util.HashMap<>();
+        jdbc.query("SELECT q.id, q.topic, q.text, " + QuizRepository.OPTIONS_COLUMNS + ", q.seconds FROM questions q "
+                + "WHERE q.id IN (" + in + ")", rs -> {
+                    byId.put(rs.getLong("id"), new Served(rs.getLong("id"), lap, 0, rs.getString("topic"),
+                            rs.getString("text"), QuizRepository.options(rs), rs.getInt("seconds")));
+                }, ids.toArray());
+        List<Served> out = new java.util.ArrayList<>();
+        for (Long id : ids) {
+            Served q = byId.get(id);
+            if (q != null) {
+                out.add(new Served(q.questionId(), lap, out.size() + 1, q.topic(), q.text(), q.options(), q.seconds()));
+            }
+        }
+        return out;
+    }
+
     /** Every question served to the student in this run, with their answer (lap, then number). */
     public List<Scored> scored(long runId, long studentId) {
         return jdbc.query("SELECT sq.question_id, sq.lap, sq.number, q.topic, q.text, "

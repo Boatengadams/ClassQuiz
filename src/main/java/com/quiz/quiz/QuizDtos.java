@@ -100,6 +100,23 @@ public final class QuizDtos {
                             List<String> answeredQuestionIds) {
     }
 
+    /** B57: one locked lap (base64url IV and AES-256-GCM ciphertext with its tag). */
+    public record LapBundle(int lap, String iv, String data) {
+    }
+
+    /** B57: every lap of the lecture's quiz, locked. */
+    public record LapBundles(String runId, List<LapBundle> laps) {
+    }
+
+    /** B57: the key that opens one lap, and when this student's time for it started. Never logged. */
+    public record LapKey(int lap, String key, String servedAt, List<String> answeredQuestionIds) {
+
+        @Override
+        public String toString() {
+            return "LapKey[lap=" + lap + "]";
+        }
+    }
+
     public record AnswerItem(@NotBlank @Size(max = 20) String questionId,
                              @Pattern(regexp = "[ABCD]") String option,
                              @Min(0) Integer elapsedMs) {
