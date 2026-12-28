@@ -43,8 +43,8 @@ public abstract class MariaDbTestBase {
         registry.add("app.jwt.secret", () -> TEST_JWT_SECRET);
         registry.add("app.admin.email", () -> TEST_ADMIN_EMAIL);
         registry.add("app.admin.initial-password", () -> TEST_ADMIN_PASSWORD);
-        // B9: a fake key so the default (Gemini) generator can be built; AI tests replace the generator.
-        registry.add("app.ai.gemini-api-key", () -> "test-only-gemini-key");
+        // B9/B66: a fake key so the default (Claude) generator can be built; AI tests replace the generator.
+        registry.add("app.ai.anthropic-api-key", () -> "test-only-anthropic-key");
         // B60: the AI coach's background pass never runs in tests (tests call CoachService.run themselves), so a
         // stubbed provider in one test is never called by a quiz another test left behind
         registry.add("app.ai.coach-tick-ms", () -> "86400000");

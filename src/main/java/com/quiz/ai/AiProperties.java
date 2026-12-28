@@ -3,8 +3,8 @@ package com.quiz.ai;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * {@code app.ai.*} (application.properties). {@code provider} picks the generator: {@code gemini} (default) or
- * {@code claude}. Only the chosen provider's key is required at startup (common/RequiredEnvironmentCheck).
+ * {@code app.ai.*} (application.properties). {@code provider} picks the generator: {@code claude} (default, B66) or
+ * {@code gemini}. Only the chosen provider's key is required at startup (common/RequiredEnvironmentCheck).
  */
 @ConfigurationProperties("app.ai")
 public record AiProperties(String provider, String geminiModel, String geminiApiKey, String anthropicApiKey,

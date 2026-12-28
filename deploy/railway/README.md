@@ -84,8 +84,8 @@ variables), then go on with section 4 (the web service and the custom domain) an
    | `ADMIN_INITIAL_PASSWORD` | a strong password; change it after the first sign-in |
    | `GOOGLE_CLIENT_ID` | from Google Cloud |
    | `GOOGLE_CLIENT_SECRET` | from Google Cloud |
-   | `APP_AI_PROVIDER` | `gemini` or `claude` |
-   | `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` | the key for the chosen provider (**required**: the app won't start without it) |
+   | `APP_AI_PROVIDER` | `claude` (the default) or `gemini` |
+   | `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` | the key for the chosen provider (**required**: the app won't start without it) |
    | `PORT` | `8080` |
    | `TZ` | `UTC` |
 

@@ -13,12 +13,12 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
- * Google Gemini (Google Gen AI Java SDK), the default provider. Model from {@code app.ai.gemini-model}, key from
- * {@code GEMINI_API_KEY}. Asks for a JSON reply. Gemini caches repeated prompt prefixes implicitly, and the
- * system prompt is the fixed prefix.
+ * Google Gemini (Google Gen AI Java SDK), chosen with {@code app.ai.provider=gemini}. Model from
+ * {@code app.ai.gemini-model}, key from {@code GEMINI_API_KEY}. Asks for a JSON reply. Gemini caches repeated prompt
+ * prefixes implicitly, and the system prompt is the fixed prefix.
  */
 @Component
-@ConditionalOnProperty(name = "app.ai.provider", havingValue = AiProperties.GEMINI, matchIfMissing = true)
+@ConditionalOnProperty(name = "app.ai.provider", havingValue = AiProperties.GEMINI)
 class GeminiQuestionGenerator implements QuestionGenerator {
 
     static final int TIMEOUT_MS = 120_000;

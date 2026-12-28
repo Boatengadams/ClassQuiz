@@ -30,25 +30,34 @@ class StartupChecksTest {
                 .withProperty("app.jwt.secret", "${JWT_SECRET}");
         assertThat(RequiredEnvironmentCheck.problems(env))
                 .containsExactly("missing required environment variables: DB_URL, DB_PASSWORD, JWT_SECRET",
-                        "missing GEMINI_API_KEY (needed because APP_AI_PROVIDER is gemini)");
+                        "missing ANTHROPIC_API_KEY (needed because APP_AI_PROVIDER is claude)");
     }
 
     @Test
     void requiresOnlyTheChosenAiProvidersKey() {
-        // gemini is the default and needs only GEMINI_API_KEY
+        // B66: with APP_AI_PROVIDER unset, claude is the default and needs only ANTHROPIC_API_KEY
         assertThat(RequiredEnvironmentCheck.problems(complete())).isEmpty();
-        // claude needs ANTHROPIC_API_KEY, and the Gemini key doesn't count for it
-        MockEnvironment claude = complete().withProperty("app.ai.provider", "claude");
-        assertThat(RequiredEnvironmentCheck.problems(claude))
-                .containsExactly("missing ANTHROPIC_API_KEY (needed because APP_AI_PROVIDER is claude)");
-        claude.withProperty("app.ai.anthropic-api-key", "test-anthropic-key")
-                .withProperty("app.ai.gemini-api-key", "${GEMINI_API_KEY:}");
-        assertThat(RequiredEnvironmentCheck.problems(claude)).isEmpty();
-        // the startup error names the missing key
+        // explicitly claude: the same
+        assertThat(RequiredEnvironmentCheck.problems(complete().withProperty("app.ai.provider", " claude ")))
+                .isEmpty();
+        // gemini needs GEMINI_API_KEY, and the Anthropic key doesn't count for it
+        MockEnvironment gemini = complete().withProperty("app.ai.provider", "gemini");
+        assertThat(RequiredEnvironmentCheck.problems(gemini))
+                .containsExactly("missing GEMINI_API_KEY (needed because APP_AI_PROVIDER is gemini)");
+        gemini.withProperty("app.ai.gemini-api-key", "test-gemini-key")
+                .withProperty("app.ai.anthropic-api-key", "${ANTHROPIC_API_KEY:}");
+        assertThat(RequiredEnvironmentCheck.problems(gemini)).isEmpty();
+        // the startup error names the missing key of the default provider
         RequiredEnvironmentCheck check = new RequiredEnvironmentCheck();
-        check.setEnvironment(complete().withProperty("app.ai.gemini-api-key", ""));
+        check.setEnvironment(complete().withProperty("app.ai.anthropic-api-key", ""));
         assertThatThrownBy(() -> check.postProcessBeanFactory(null))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("GEMINI_API_KEY");
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("ANTHROPIC_API_KEY")
+                .hasMessageContaining("APP_AI_PROVIDER is claude");
+        // a Gemini key alone, with no provider set, is no longer enough (the B66 upgrade note)
+        MockEnvironment onlyGemini = complete().withProperty("app.ai.anthropic-api-key", "")
+                .withProperty("app.ai.gemini-api-key", "test-gemini-key");
+        assertThat(RequiredEnvironmentCheck.problems(onlyGemini))
+                .containsExactly("missing ANTHROPIC_API_KEY (needed because APP_AI_PROVIDER is claude)");
     }
 
     @Test
@@ -122,7 +131,7 @@ class StartupChecksTest {
                 .withProperty("spring.datasource.username", "quiz")
                 .withProperty("spring.datasource.password", "pw")
                 .withProperty("app.jwt.secret", SECRET)
-                .withProperty("app.ai.gemini-api-key", "test-gemini-key");
+                .withProperty("app.ai.anthropic-api-key", "test-anthropic-key");
     }
 
     static {

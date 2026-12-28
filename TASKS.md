@@ -2124,3 +2124,29 @@ Full prompts for every task: `../CLASSQUIZ_BUILD.md` §7
     ticked courses (course access counts only live ticks) and sees the lecture's live board (stream ticket).
   - `AssistantApiTest` (2 new tests plus the updated export check). `./mvnw verify` passes with everything through B65.
 
+## B66 – Claude is the default AI provider
+- **Agent:** Claude session · **From:** the code trace of 28 Dec 2026 · **Status:** done
+- **Depends on:** B9, B28.
+- **May change:** `src/main/resources/application.properties`, `src/main/java/com/quiz/ai/AiProperties.java`,
+  `src/main/java/com/quiz/ai/ClaudeQuestionGenerator.java`, `src/main/java/com/quiz/ai/GeminiQuestionGenerator.java`
+  (added by the owner, 28 Dec), `src/main/java/com/quiz/common/RequiredEnvironmentCheck.java`,
+  `deploy/docker-compose.yml`, `deploy/.env.example`, `deploy/railway/README.md`, `README.md`,
+  `src/test/java/com/quiz/MariaDbTestBase.java` (added by the owner, 28 Dec),
+  `src/test/java/com/quiz/common/StartupChecksTest.java`, `src/test/java/com/quiz/ai/**`, this task's Status/Notes
+- **Done when:** with `APP_AI_PROVIDER` unset, the app uses `claude` (`claude-haiku-5-5`) and needs only
+  `ANTHROPIC_API_KEY` at startup, failing with a clear message when it is missing; `APP_AI_PROVIDER=gemini` still
+  works as before with `GEMINI_API_KEY`; the defaults agree everywhere (`app.ai.provider`, the
+  `RequiredEnvironmentCheck` fallback, `deploy/docker-compose.yml`, the `AiProperties` comment); the docs say
+  Claude is the default and Gemini the option; tests for both providers' startup checks and for the unset default.
+- **Notes:**
+  - Before switching: a deployment that sets only `GEMINI_API_KEY` and not `APP_AI_PROVIDER` stops starting after
+    this change. Railway is safe (it sets `APP_AI_PROVIDER=claude`); check any `deploy/.env` that relied on the old
+    default and add `APP_AI_PROVIDER=gemini` or an Anthropic key.
+  - The default moved in five places: `app.ai.provider`, the `RequiredEnvironmentCheck` fallback, `matchIfMissing`
+    (from the Gemini generator to the Claude one), `deploy/docker-compose.yml` and the `AiProperties` comment. The
+    owner added both generators and `MariaDbTestBase` (now a fake Anthropic key) to "May change" on 28 Dec.
+  - `README.md` names no provider, so it needed no change.
+  - New `ProviderDefaultTest` (3 tests: unset → Claude, claude, gemini), `StartupChecksTest` updated (the default
+    needs only `ANTHROPIC_API_KEY`; a Gemini key alone no longer starts it). `./mvnw clean verify`: 533 tests,
+    0 failures.
+

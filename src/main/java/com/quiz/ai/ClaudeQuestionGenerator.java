@@ -18,12 +18,12 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * Anthropic Claude Haiku 5.5 (Anthropic Java SDK), chosen with {@code app.ai.provider=claude}. Key from
- * {@code ANTHROPIC_API_KEY}. The fixed system prompt carries {@code cache_control} so repeat calls read it from
- * the prompt cache.
+ * Anthropic Claude Haiku 5.5 (Anthropic Java SDK), the default provider (B66; {@code app.ai.provider=claude}). Key
+ * from {@code ANTHROPIC_API_KEY}. The fixed system prompt carries {@code cache_control} so repeat calls read it
+ * from the prompt cache.
  */
 @Component
-@ConditionalOnProperty(name = "app.ai.provider", havingValue = AiProperties.CLAUDE)
+@ConditionalOnProperty(name = "app.ai.provider", havingValue = AiProperties.CLAUDE, matchIfMissing = true)
 class ClaudeQuestionGenerator implements QuestionGenerator {
 
     static final long MAX_TOKENS = 16_000;

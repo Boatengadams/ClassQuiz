@@ -65,7 +65,8 @@ public class RequiredEnvironmentCheck implements BeanFactoryPostProcessor, Envir
             problems.add("missing required environment variables: " + String.join(", ", missing));
         }
         String provider = value(env, "app.ai.provider");
-        provider = provider == null ? "gemini" : provider.strip();
+        // B66: claude is the default, as in application.properties
+        provider = provider == null ? "claude" : provider.strip();
         String aiKey = AI_KEYS.get(provider);
         if (aiKey == null) {
             problems.add("APP_AI_PROVIDER must be gemini or claude");
